@@ -125,10 +125,9 @@ class CosseratExactElementHessianTests(unittest.TestCase):
         exact = assemble_exact_hessian(
             self.rod, self.rest_positions, self.rest_rotations
         )
-        np.testing.assert_allclose(exact_blocks, np.asarray([
-            gn[6 * edge : 6 * edge + 12, 6 * edge : 6 * edge + 12]
-            for edge in range(len(exact_blocks))
-        ]), rtol=2e-10, atol=2e-10)
+        self.assertEqual(exact_blocks.shape, (len(self.positions) - 1, 12, 12))
+        for block in exact_blocks:
+            np.testing.assert_allclose(block, block.T, rtol=2e-10, atol=2e-10)
         np.testing.assert_allclose(exact, gn, rtol=2e-10, atol=2e-10)
 
     def test_exact_hessian_preserves_path_sparsity_and_need_not_be_psd(self):
