@@ -35,8 +35,9 @@ jobs:
       - run: python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries straight curved twisted --dts 0.0005 0.00025 --final-time 0.01 --output build/cosserat-momentum-ablation.json > /dev/null
       - run: python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries straight curved twisted --dts 0.005 0.0025 --final-time 0.5 --output build/cosserat-momentum-ablation-long.json > /dev/null
       - run: python -m experiments.strand_dynamics.kirchhoff_dynamic_reference --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/kirchhoff-dynamic-reference.json > /dev/null
+      - run: python -m experiments.strand_dynamics.run_cosserat_discrete_mode_transient --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/cosserat-discrete-mode-transient.json > /dev/null
       - run: python -m experiments.strand_dynamics.run_kirchhoff_beam_reference --nodes 5 9 17 33 --output build/kirchhoff-cantilever.json > /dev/null
-      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/cosserat-momentum-ablation-long.json && test -s build/kirchhoff-dynamic-reference.json
+      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/cosserat-momentum-ablation-long.json && test -s build/kirchhoff-dynamic-reference.json && test -s build/cosserat-discrete-mode-transient.json
       - uses: actions/upload-artifact@v4
         with:
           name: lattice-sweep-${{ matrix.python-version }}
@@ -86,6 +87,11 @@ jobs:
         with:
           name: kirchhoff-dynamic-reference-${{ matrix.python-version }}
           path: build/kirchhoff-dynamic-reference.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-discrete-mode-transient-${{ matrix.python-version }}
+          path: build/cosserat-discrete-mode-transient.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
