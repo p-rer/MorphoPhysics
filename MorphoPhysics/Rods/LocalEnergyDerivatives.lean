@@ -385,21 +385,32 @@ theorem pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
         (x j)) :
     mixedCoordinateDerivative (pathEdgeEnergySum potentials) x i j =
       pathEdgeHessianSum potentials x i j := by
-  have h := mixedCoordinateDerivative_finiteEnergySum
-    (terms := Finset.univ)
-    (localEnergies := pathEdgeEnergyTerm potentials)
-    (x := x) (i := i) (j := j)
-    (by
-      intro s edge _
-      exact hInner s edge)
-    (by
-      intro edge _
-      exact hOuter edge)
-  have h' := h
-  dsimp [pathEdgeEnergyTerm] at h'
-  simpa [pathEdgeEnergySum, finiteEnergySum,
-    pathEdgeHessianSum, pathEdgePotentialHessian, edgeMatrixSum,
-    edgePotentialHessian] using h'
+  have hLocalSum :
+      mixedCoordinateDerivative (pathEdgeEnergySum potentials) x i j =
+        ∑ edge : Fin (n - 1),
+          mixedCoordinateDerivative
+            (edgePotential (potentials edge)
+              (pathEdgeSource edge) (pathEdgeTarget edge)) x i j := by
+    have h := mixedCoordinateDerivative_finiteEnergySum
+      (terms := Finset.univ)
+      (localEnergies := pathEdgeEnergyTerm potentials)
+      (x := x) (i := i) (j := j)
+      (by
+        intro s edge _
+        exact hInner s edge)
+      (by
+        intro edge _
+        exact hOuter edge)
+    simpa [pathEdgeEnergySum, finiteEnergySum, pathEdgeEnergyTerm] using h
+  have hMatrixSum :
+      pathEdgeHessianSum potentials x i j =
+        ∑ edge : Fin (n - 1),
+          mixedCoordinateDerivative
+            (edgePotential (potentials edge)
+              (pathEdgeSource edge) (pathEdgeTarget edge)) x i j := by
+    simp [pathEdgeHessianSum, edgeMatrixSum, pathEdgePotentialHessian,
+      edgePotentialHessian]
+  exact hLocalSum.trans hMatrixSum.symm
 
 /-- The Hessian of the total scalar path energy has the path-banded stencil
 whenever the termwise differentiability hypotheses needed to identify it
@@ -422,6 +433,7 @@ theorem pathEdgeEnergySum_hessian_pathBanded
       (fun i j => mixedCoordinateDerivative
         (pathEdgeEnergySum potentials) x i j) := by
   intro i j hFar
+  change mixedCoordinateDerivative (pathEdgeEnergySum potentials) x i j = 0
   have hInner' : ∀ (s : ℝ) (edge : Fin (n - 1)),
       DifferentiableAt ℝ
         (fun t => pathEdgeEnergyTerm potentials edge
