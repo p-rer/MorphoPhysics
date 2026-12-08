@@ -264,6 +264,19 @@ class TriangularSpringLattice:
 
         return apply
 
+    def _multi_line_block_jacobi(self, dt: float):
+        apply_lines = tuple(
+            self._line_block_jacobi(dt, orientation) for orientation in range(3)
+        )
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            result = sum(solve(residual) for solve in apply_lines) / 3.0
+            if not np.all(np.isfinite(result)):
+                raise FloatingPointError("additive multi-line preconditioner became non-finite")
+            return result
+
+        return apply
+
     def dense_stiffness_matrix(self) -> np.ndarray:
         size = self.degree_of_freedom_count
         matrix = np.zeros((size, size), dtype=np.float64)
@@ -295,11 +308,16 @@ class TriangularSpringLattice:
         external_force: np.ndarray | None = None,
         *,
         preconditioner: str = "block_jacobi",
+        line_orientation: int | None = None,
     ) -> dict[str, float | int | str]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
-        if preconditioner not in {"none", "jacobi", "block_jacobi", "line_jacobi"}:
-            raise ValueError("preconditioner must be none, jacobi, block_jacobi, or line_jacobi")
+        if preconditioner not in {
+            "none", "jacobi", "block_jacobi", "line_jacobi", "multi_line_jacobi"
+        }:
+            raise ValueError(
+                "preconditioner must be none, jacobi, block_jacobi, line_jacobi, or multi_line_jacobi"
+            )
         force = (
             np.zeros_like(self.positions)
             if external_force is None
@@ -347,14 +365,29 @@ class TriangularSpringLattice:
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
-        else:
-            orientation = int(np.argmax(self.directional_stiffness))
+        elif preconditioner == "line_jacobi":
+            orientation = (
+                int(np.argmax(self.directional_stiffness))
+                if line_orientation is None
+                else line_orientation
+            )
+            if orientation not in (0, 1, 2):
+                raise ValueError("line_orientation must be 0, 1, or 2")
             orientation_names = ("horizontal", "positive_slope", "negative_slope")
             result = conjugate_gradient(
                 matvec,
                 rhs,
                 preconditioner_solve=self._line_block_jacobi(dt, orientation),
                 preconditioner_name=f"line_jacobi_{orientation_names[orientation]}",
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        else:
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=self._multi_line_block_jacobi(dt),
+                preconditioner_name="multi_line_jacobi",
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
