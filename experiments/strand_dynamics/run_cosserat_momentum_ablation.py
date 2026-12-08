@@ -154,6 +154,7 @@ def run_case(
     return {
         "nodes": node_count,
         "geometry": geometry,
+        "rod_rest_length": float(np.sum(rod.rest_lengths)),
         "dt": dt,
         "steps_requested": steps,
         "steps_completed": len(iteration_history),
@@ -224,7 +225,7 @@ def run_study(
                         errors = _state_error(
                             candidate["final_state"],
                             reference["final_state"],
-                            float(np.sum(build_free_case(node_count, geometry)[0].rest_lengths)),
+                            float(reference["rod_rest_length"]),
                         )
                     comparisons.append({
                         "nodes": node_count,
