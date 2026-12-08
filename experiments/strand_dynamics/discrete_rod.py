@@ -113,7 +113,7 @@ class DiscreteRod:
         self.rest_twist_angles = twists.copy()
         self.initial_director = _initial_director(tangents[0], initial_director)
         self.rest_curvature = self._curvature_components(
-            tangents, self._material_frames(tangents, twists)
+            tangents, self._material_frames(tangents, twists, self.initial_director)
         )
 
     @staticmethod
