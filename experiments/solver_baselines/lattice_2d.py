@@ -368,6 +368,80 @@ class TriangularSpringLattice:
 
         return apply
 
+    def _multilevel_block_jacobi(
+        self,
+        dt: float,
+        aggregate_sizes: tuple[int, ...] = (2, 4, 8),
+    ):
+        if not aggregate_sizes or any(
+            not isinstance(size, int) or isinstance(size, bool) or size <= 1
+            for size in aggregate_sizes
+        ):
+            raise ValueError("aggregate_sizes must contain integers greater than one")
+        if tuple(sorted(set(aggregate_sizes))) != aggregate_sizes:
+            raise ValueError("aggregate_sizes must be strictly increasing")
+
+        mass_scale = 1.0 + dt * self.mass_damping
+        stiffness_scale = dt * self.stiffness_damping + dt * dt
+        levels = []
+        for aggregate_size in aggregate_sizes:
+            node_groups, coarse_count = self._coarse_grid_map(aggregate_size)
+            coarse_masses = np.bincount(
+                node_groups, weights=self.masses, minlength=coarse_count
+            )
+            coarse_blocks = (
+                mass_scale * coarse_masses[:, None, None] * np.eye(2)
+            )
+            for edge, (fine_i, fine_j) in enumerate(zip(self.edge_i, self.edge_j)):
+                coarse_i = int(node_groups[fine_i])
+                coarse_j = int(node_groups[fine_j])
+                if coarse_i == coarse_j:
+                    continue
+                kdd = (
+                    stiffness_scale
+                    * self.edge_stiffness[edge]
+                    * np.outer(self.directions[edge], self.directions[edge])
+                )
+                coarse_blocks[coarse_i] += kdd
+                coarse_blocks[coarse_j] += kdd
+            if not np.all(np.isfinite(coarse_blocks)):
+                raise FloatingPointError("coarse block diagonal became non-finite")
+            try:
+                np.linalg.cholesky(coarse_blocks)
+                inverse_blocks = np.linalg.inv(coarse_blocks)
+            except np.linalg.LinAlgError as error:
+                raise ArithmeticError(
+                    "coarse block-Jacobi diagonal is not numerically positive definite"
+                ) from error
+            if not np.all(np.isfinite(inverse_blocks)):
+                raise FloatingPointError("coarse block inverse became non-finite")
+            levels.append((node_groups, inverse_blocks))
+
+        fine_apply = self._block_jacobi(dt)
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            values = np.asarray(residual, dtype=np.float64)
+            if values.shape != (self.degree_of_freedom_count,) or not np.all(
+                np.isfinite(values)
+            ):
+                raise ValueError("residual must be a finite vector matching the lattice DOFs")
+            fine_values = values.reshape(self.node_count, 2)
+            result = fine_apply(values)
+            for node_groups, inverse_blocks in levels:
+                coarse_rhs = np.zeros(
+                    (inverse_blocks.shape[0], 2), dtype=np.float64
+                )
+                np.add.at(coarse_rhs, node_groups, fine_values)
+                coarse_correction = np.einsum(
+                    "nij,nj->ni", inverse_blocks, coarse_rhs
+                )
+                result += coarse_correction[node_groups].reshape(-1)
+            if not np.all(np.isfinite(result)):
+                raise FloatingPointError("multilevel preconditioner became non-finite")
+            return result
+
+        return apply
+
     def _multi_line_block_jacobi(self, dt: float):
         apply_lines = tuple(
             self._line_block_jacobi(dt, orientation) for orientation in range(3)
@@ -413,6 +487,7 @@ class TriangularSpringLattice:
         *,
         line_orientation: int | None = None,
         aggregate_size: int = 2,
+        multilevel_aggregate_sizes: tuple[int, ...] = (2, 4, 8),
     ) -> PreparedPreconditioner:
         """Build a reusable SPD preconditioner for fixed coefficients and dt.
 
@@ -426,6 +501,8 @@ class TriangularSpringLattice:
             apply = self._block_jacobi(dt)
         elif preconditioner == "two_level_block_jacobi":
             apply = self._two_level_block_jacobi(dt, aggregate_size)
+        elif preconditioner == "multilevel_block_jacobi":
+            apply = self._multilevel_block_jacobi(dt, multilevel_aggregate_sizes)
         elif preconditioner == "jacobi":
             diagonal = self._system_diagonal(dt)
             apply = lambda residual: np.asarray(residual, dtype=np.float64) / diagonal
@@ -455,7 +532,8 @@ class TriangularSpringLattice:
             raise ValueError("dt must be finite and greater than zero")
         if preconditioner not in {
             "none", "jacobi", "block_jacobi", "line_jacobi",
-            "multi_line_jacobi", "two_level_block_jacobi"
+            "multi_line_jacobi", "two_level_block_jacobi",
+            "multilevel_block_jacobi"
         }:
             raise ValueError(
                 "preconditioner must be none, jacobi, block_jacobi, line_jacobi, or multi_line_jacobi"
@@ -527,6 +605,15 @@ class TriangularSpringLattice:
                 rhs,
                 preconditioner_solve=self._two_level_block_jacobi(dt),
                 preconditioner_name="two_level_block_jacobi",
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        elif preconditioner == "multilevel_block_jacobi":
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=self._multilevel_block_jacobi(dt),
+                preconditioner_name="multilevel_block_jacobi",
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
