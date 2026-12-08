@@ -225,7 +225,7 @@ def run_case(
         },
         "cosserat_model": {
             "model": "shearable nodal Cosserat rod with configuration-dependent sectional inertia and exact elastic Hessian",
-            "fixed_nodes": [0, 1],
+            "fixed_nodes": [0],
             "maximum_absolute_newton_residual": max_residual,
             "maximum_relative_newton_residual": max_relative_residual,
             "maximum_newton_iterations": max_iterations_used,
