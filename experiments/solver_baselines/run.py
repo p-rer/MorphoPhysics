@@ -1,0 +1,85 @@
+from __future__ import annotations
+
+import argparse
+import json
+import time
+
+import numpy as np
+
+from .oscillator import OscillatorBatch
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Benchmark vectorized independent oscillator batches.")
+    parser.add_argument("--count", type=int, default=100_000)
+    parser.add_argument("--steps", type=int, default=240)
+    parser.add_argument("--dt", type=float, default=1.0 / 60.0)
+    parser.add_argument("--stiffness", type=float, default=10_000.0)
+    parser.add_argument("--output", type=str, default="")
+    return parser.parse_args()
+
+
+def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int | str | None]:
+    mass = np.ones(args.count, dtype=np.float64)
+    stiffness = np.full(args.count, args.stiffness, dtype=np.float64)
+    damping = np.full(args.count, 0.05 * 2.0 * np.sqrt(args.stiffness), dtype=np.float64)
+    positions = np.ones(args.count, dtype=np.float64)
+    velocities = np.zeros(args.count, dtype=np.float64)
+    batch = OscillatorBatch(mass, stiffness, damping, positions, velocities)
+
+    batch.step(args.dt, method)
+    start = time.perf_counter()
+    max_residual = None
+    max_energy_change = None
+    for _ in range(args.steps - 1):
+        report = batch.step(args.dt, method)
+        if report["max_equation_residual"] is not None:
+            max_residual = max(max_residual or 0.0, report["max_equation_residual"])
+        max_energy_change = max(max_energy_change or -float("inf"), report["max_energy_change"])
+    elapsed = time.perf_counter() - start
+
+    return {
+        "method": method,
+        "systems": args.count,
+        "steps": args.steps,
+        "elapsed_seconds": elapsed,
+        "microseconds_per_batch_step": elapsed * 1e6 / max(args.steps - 1, 1),
+        "system_steps_per_second": args.count * max(args.steps - 1, 1) / elapsed if elapsed > 0.0 else None,
+        "max_abs_position": float(np.max(np.abs(batch.positions))),
+        "max_abs_velocity": float(np.max(np.abs(batch.velocities))),
+        "max_energy_change_in_step": max_energy_change,
+        "max_implicit_equation_residual": max_residual,
+        "finite": bool(np.all(np.isfinite(batch.positions)) and np.all(np.isfinite(batch.velocities))),
+    }
+
+
+def main() -> None:
+    args = parse_args()
+    if args.count < 1 or args.steps < 1 or not np.isfinite(args.dt) or args.dt <= 0.0:
+        raise SystemExit("count and steps must be positive and dt must be finite and positive")
+    if not np.isfinite(args.stiffness) or args.stiffness < 0.0:
+        raise SystemExit("stiffness must be finite and non-negative")
+
+    result = {
+        "configuration": {
+            "count": args.count,
+            "steps": args.steps,
+            "dt": args.dt,
+            "stiffness": args.stiffness,
+            "damping_ratio": 0.05,
+        },
+        "results": [
+            run_method(args, method)
+            for method in ("explicit_euler", "symplectic_euler", "implicit_euler")
+        ],
+        "note": "NumPy vectorized batching of independent systems; this is not a multithreaded coupled-system solver.",
+    }
+    output = json.dumps(result, indent=2)
+    if args.output:
+        with open(args.output, "w", encoding="utf-8") as file:
+            file.write(output + "\n")
+    print(output)
+
+
+if __name__ == "__main__":
+    main()
