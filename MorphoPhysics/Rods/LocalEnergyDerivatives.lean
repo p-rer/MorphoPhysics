@@ -2,6 +2,8 @@ import MorphoPhysics.Rods.LocalSparsity
 
 namespace MorphoPhysics.Rods
 
+noncomputable section
+
 /-- Replace one scalar node degree of freedom while leaving all other
 coordinates unchanged. -/
 def coordinateUpdate {n : ℕ} (x : Fin n → ℝ) (i : Fin n) (value : ℝ) :
@@ -254,16 +256,16 @@ theorem pairSupported_contactGraph
     · by_cases hjB : j = b
       · subst j
         rcases hContact with hAB | hBA
-        · exact hNotIJ (by simpa using hAB)
-        · exact hNotJI (by simpa using hBA)
+        · exact (hNotIJ (by simpa using hAB)).elim
+        · exact (hNotJI (by simpa using hBA)).elim
       · exact hPair a j (Or.inr ⟨hjA, hjB⟩)
   · by_cases hiB : i = b
     · subst i
       by_cases hjA : j = a
       · subst j
         rcases hContact with hAB | hBA
-        · exact hNotJI (by simpa using hAB)
-        · exact hNotIJ (by simpa using hBA)
+        · exact (hNotJI (by simpa using hAB)).elim
+        · exact (hNotIJ (by simpa using hBA)).elim
       · by_cases hjB : j = b
         · subst j
           exact (hij rfl).elim
