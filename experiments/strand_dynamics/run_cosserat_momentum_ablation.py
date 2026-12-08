@@ -112,12 +112,12 @@ def run_case(
     excitation_shape = np.sin(np.pi * material_coordinate)
     transverse_velocity_amplitude = 0.04
     angular_velocity_amplitude = 0.6
-    state.linear_velocities += (
+    state.linear_velocities[:] += (
         transverse_velocity_amplitude
         * excitation_shape[:, None]
         * np.array((1.0, 0.0, 0.0))[None, :]
     )
-    state.angular_velocities += (
+    state.angular_velocities[:] += (
         angular_velocity_amplitude
         * excitation_shape[:, None]
         * np.array((0.0, 1.0, 0.0))[None, :]
