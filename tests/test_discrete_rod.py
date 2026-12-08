@@ -80,6 +80,22 @@ class DiscreteRodTests(unittest.TestCase):
         np.testing.assert_allclose(rod.strain_measures()["twist"], 0.0, atol=0.0)
         self.assertAlmostEqual(rod.elastic_energy()["total"], 0.0, places=12)
 
+    def test_rigid_body_rotation_preserves_rest_energy(self):
+        positions = helical_rod()
+        rod = self.make_rod(positions)
+        angle = 0.73
+        rotation = np.array([
+            [np.cos(angle), 0.0, np.sin(angle)],
+            [0.0, 1.0, 0.0],
+            [-np.sin(angle), 0.0, np.cos(angle)],
+        ])
+        rotated_positions = positions @ rotation.T + np.array([1.2, -0.4, 0.7])
+        rotated_director = rotation @ rod.initial_director
+        energy = rod.elastic_energy(
+            rotated_positions, initial_director=rotated_director
+        )
+        self.assertAlmostEqual(energy["total"], 0.0, places=11)
+
     def test_antiparallel_tangents_are_rejected(self):
         positions = np.array([
             [0.0, 0.0, 0.0],
