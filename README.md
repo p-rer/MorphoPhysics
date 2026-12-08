@@ -10,6 +10,7 @@ The project investigates how physically plausible motion and deformation can be 
 - Reuse general physical models across different structures instead of building isolated solvers for every use case.
 - Keep assumptions about topology, scale, attachment, and boundary conditions explicit and as limited as practical.
 - Validate numerical behavior in Python before implementing performance-critical components in C++.
+- Use Lean 4 to formalize mathematical properties of idealized solver models.
 - Evaluate stability, constraint error, observable motion, and computational cost rather than relying on visual plausibility alone.
 
 ## Areas of investigation
@@ -18,7 +19,7 @@ The intended scope includes flexible filaments such as hair, fur, and tails; clo
 
 ## Development approach
 
-Python experiments are the first stage. Each experiment should isolate a physical question, expose its assumptions and parameters, and produce reproducible results. C++ implementation will follow when a model and its numerical behavior are sufficiently understood.
+Python experiments are the first stage. Each experiment should isolate a physical question, expose its assumptions and parameters, and produce reproducible results. Lean formalization is used to check mathematical implications under explicit assumptions. C++ implementation will follow when a model and its numerical behavior are sufficiently understood.
 
 The initial experiment focuses on a flexible strand. It provides a small test bed for attachment constraints, stretch and bend behavior, time integration, and stability. The experiment is deliberately independent of a renderer or a specific character representation.
 
@@ -26,7 +27,8 @@ The initial experiment focuses on a flexible strand. It provides a small test be
 
 - `experiments/`: numerical experiments and scripts.
 - `tests/`: automated checks for numerical behavior.
-- `cpp/`: future C++ implementation.
+- `MorphoPhysics/`: Lean formalization of idealized mathematical properties.
+- `cpp/`: future C++ runtime implementation.
 
 The layout will evolve as the validated models and implementation boundaries become clearer.
 
