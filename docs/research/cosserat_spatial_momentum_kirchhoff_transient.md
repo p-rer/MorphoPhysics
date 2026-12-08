@@ -202,3 +202,26 @@ For a world-frame tangent perturbation η, the exact inertia derivative used in 
 The Jacobian maps an increment-chart direction δφ to η = J_l(φ)δφ before applying this derivative. The existing rotational-inertia oracle tests check the directional derivative against a centered finite difference of Exp(±εη) I Exp(±εη)ᵀ, verify the gyroscopic torque and its angular-velocity Jacobian, and check the spatial angular-momentum-rate identity. The full spatial-momentum residual Jacobian is separately checked against centered differences with configuration-dependent anisotropic inertia. The momentum Jacobian now reuses the same spatial-inertia directional-derivative implementation as the rotational oracle, avoiding two independent copies of the same tensor identity.
 
 These tests validate the inertia-transport/gyroscopic identity, its sign convention, and its integration into the residual Jacobian to the tested finite-difference tolerances. They do not, by themselves, establish the accuracy of the full nonlinear time integrator, the elastic torque discretization, or a general conservation property. The discrete angular-momentum balance experiment above remains a separate test of the complete accepted-step equations.
+
+
+## Independent planar DER transient reference
+
+The earlier analytical Euler–Bernoulli/Kirchhoff comparison is a continuum-limit check, not an independent discrete-rod code comparison. To close that validation gap, `experiments/strand_dynamics/der_dynamic_reference.py` adds a separate centerline-only planar discrete elastic rod (DER) reference. It does not call the Cosserat strain, energy, Hessian, mass assembly, or nonlinear residual routines when constructing or advancing the DER reference.
+
+For a straight, uniform rod with segment length h, small transverse displacement qᵢ, bending rigidity EI, and lumped translational masses mᵢ, the planar small-slope discrete curvature-binormal is the centered second difference divided by h². With the first two centerline vertices fixed to impose the clamped position and tangent, the DER bending energy is
+
+    E_b(q) = (EI / (2 h³)) ||D₂ q||²,
+    K_DER = (EI / h³) D₂ᵀ D₂.
+
+The free-node mass matrix is diagonal with the consistent lumped line mass ρAh (half weight at the free tip). The first bending frequency and mode are computed from the independent symmetric generalized eigenproblem
+
+    K_DER φ = ω_DER² M_DER φ.
+
+The DER transient is advanced with its own linear backward-Euler update, obtained from M(q̇ⁿ⁺¹−q̇ⁿ)+Δt Kqⁿ⁺¹=0 and qⁿ⁺¹−qⁿ=Δt q̇ⁿ⁺¹:
+
+    (M + Δt² K) qⁿ⁺¹ = M(qⁿ + Δt q̇ⁿ),
+    q̇ⁿ⁺¹ = (qⁿ⁺¹−qⁿ)/Δt.
+
+The Cosserat model uses the same E, radius, density, length, initial DER first-mode centerline displacement, root position/orientation clamp, zero initial velocity, and zero external loads/damping. Its directors are initialized from the local segment chords. The DER imposes the clamped centerline position and tangent directly; the Cosserat model represents the same root clamp through the root director and finite shear stiffness. Therefore the finite-shear response and sectional rotary inertia are intentionally retained as model differences, rather than suppressed by parameter fitting. The reference is restricted to small-amplitude planar bending of a straight cantilever; it does not validate twist, large rotations, self-contact, or general curved/twisted DER dynamics.
+
+The CI experiment runs 5, 9, and 17 nodes at 20 ms and 10 ms over 0.5 s. It records both models' modal projections and tip histories, their RMS and maximum differences, Newton residuals, and solver failures. The DER eigenfrequency is independently checked to approach the Euler–Bernoulli cantilever frequency under spatial refinement. These reference differences quantify agreement in the stated overlap regime; they are not a formal convergence-order claim and do not imply the two discrete models are identical.
