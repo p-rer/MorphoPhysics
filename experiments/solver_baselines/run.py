@@ -29,6 +29,7 @@ def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int |
     batch = OscillatorBatch(mass, stiffness, damping, initial_positions, initial_velocities)
 
     max_residual = None
+    max_normalized_residual = None
     max_energy_change = -float("inf")
     start = time.perf_counter()
     for _ in range(args.steps):
@@ -36,6 +37,10 @@ def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int |
         max_energy_change = max(max_energy_change, float(report["max_energy_change"]))
         if report["max_equation_residual"] is not None:
             max_residual = max(max_residual or 0.0, float(report["max_equation_residual"]))
+            max_normalized_residual = max(
+                max_normalized_residual or 0.0,
+                float(report["max_normalized_equation_residual"]),
+            )
     elapsed = time.perf_counter() - start
 
     accuracy_batch = OscillatorBatch(
@@ -86,6 +91,7 @@ def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int |
         "max_trajectory_velocity_error": max_velocity_error,
         "max_energy_change_in_step": max_energy_change,
         "max_implicit_equation_residual": max_residual,
+        "max_normalized_implicit_equation_residual": max_normalized_residual,
         "finite": bool(np.all(np.isfinite(batch.positions)) and np.all(np.isfinite(batch.velocities))),
     }
 
