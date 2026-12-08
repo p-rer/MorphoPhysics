@@ -387,3 +387,228 @@ class DiscreteRod:
             initial_director=initial_director,
             twist_angles=twists,
         ) + self.twist_energy_gradient(twists)
+
+
+    @property
+    def rest_material_phases(self) -> np.ndarray:
+        """Absolute material phases relative to the first edge's rest director."""
+        return np.cumsum(self.rest_twist_angles)
+
+    @staticmethod
+    def twist_increments_to_material_phases(
+        twist_increments: np.ndarray,
+    ) -> np.ndarray:
+        increments = np.asarray(twist_increments, dtype=np.float64)
+        if increments.ndim != 1 or not np.all(np.isfinite(increments)):
+            raise ValueError("twist_increments must be a finite one-dimensional array")
+        return np.cumsum(increments)
+
+    @staticmethod
+    def material_phases_to_twist_increments(
+        material_phases: np.ndarray,
+    ) -> np.ndarray:
+        phases = np.asarray(material_phases, dtype=np.float64)
+        if phases.ndim != 1 or not np.all(np.isfinite(phases)):
+            raise ValueError("material_phases must be a finite one-dimensional array")
+        return np.diff(np.concatenate(([0.0], phases)))
+
+    @staticmethod
+    def _reference_material_frames(
+        tangents: np.ndarray,
+        initial_director: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        director1 = np.empty_like(tangents)
+        director2 = np.empty_like(tangents)
+        director1[0] = _initial_director(tangents[0], initial_director)
+        director2[0] = np.cross(tangents[0], director1[0])
+        for joint in range(len(tangents) - 1):
+            director1[joint + 1] = _transport_director(
+                director1[joint], tangents[joint], tangents[joint + 1]
+            )
+            director2[joint + 1] = np.cross(
+                tangents[joint + 1], director1[joint + 1]
+            )
+        return director1, director2
+
+    @classmethod
+    def _material_frames_from_phases(
+        cls,
+        tangents: np.ndarray,
+        material_phases: np.ndarray,
+        initial_director: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        phases = np.asarray(material_phases, dtype=np.float64)
+        if phases.shape != (len(tangents) - 1,) or not np.all(np.isfinite(phases)):
+            raise ValueError("material_phases must be finite with one value per interior edge")
+        reference1, _ = cls._reference_material_frames(
+            tangents, initial_director
+        )
+        absolute_phases = np.concatenate(([0.0], phases))
+        director1 = np.empty_like(tangents)
+        director2 = np.empty_like(tangents)
+        for edge, phase in enumerate(absolute_phases):
+            director1[edge] = _unit(
+                _rotate_about_axis(
+                    reference1[edge], tangents[edge], float(phase)
+                ),
+                "material director",
+            )
+            director2[edge] = np.cross(tangents[edge], director1[edge])
+        return director1, director2
+
+    def strain_measures_from_material_phases(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        material_phases: np.ndarray | None = None,
+    ) -> dict[str, np.ndarray]:
+        points = self.rest_positions if positions is None else np.asarray(
+            positions, dtype=np.float64
+        )
+        if points.shape != self.rest_positions.shape or not np.all(np.isfinite(points)):
+            raise ValueError("positions must be finite and have the rest-position shape")
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+        tangents = edges / lengths[:, None]
+        phases = (
+            self.rest_material_phases
+            if material_phases is None
+            else np.asarray(material_phases, dtype=np.float64)
+        )
+        if phases.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(phases)):
+            raise ValueError("material_phases must be finite with one value per interior edge")
+        director = self.initial_director if initial_director is None else np.asarray(
+            initial_director, dtype=np.float64
+        )
+        frames = self._material_frames_from_phases(
+            tangents, phases, director
+        )
+        curvature = self._curvature_components(tangents, frames)
+        return {
+            "stretch": lengths - self.rest_lengths,
+            "curvature": curvature - self.rest_curvature,
+            "twist": self.material_phases_to_twist_increments(phases)
+            - self.rest_twist_angles,
+        }
+
+    def elastic_energy_from_material_phases(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        material_phases: np.ndarray | None = None,
+    ) -> dict[str, float]:
+        strains = self.strain_measures_from_material_phases(
+            positions,
+            initial_director=initial_director,
+            material_phases=material_phases,
+        )
+        joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
+        stretch_energy = 0.5 * self.axial_rigidity * float(
+            np.sum(strains["stretch"] ** 2 / self.rest_lengths)
+        )
+        bend_energy = 0.5 * float(np.sum(
+            (
+                self.bending_rigidity[0] * strains["curvature"][:, 0] ** 2
+                + self.bending_rigidity[1] * strains["curvature"][:, 1] ** 2
+            ) / joint_lengths
+        ))
+        twist_energy = 0.5 * self.torsional_rigidity * float(
+            np.sum(strains["twist"] ** 2 / joint_lengths)
+        )
+        return {
+            "stretch": stretch_energy,
+            "bend": bend_energy,
+            "twist": twist_energy,
+            "total": stretch_energy + bend_energy + twist_energy,
+        }
+
+    def elastic_material_phase_gradient(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        material_phases: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Gradient in absolute edge-phase coordinates; fixed geometry gives a local tridiagonal twist Hessian."""
+        points = self.rest_positions if positions is None else np.asarray(
+            positions, dtype=np.float64
+        )
+        if points.shape != self.rest_positions.shape or not np.all(np.isfinite(points)):
+            raise ValueError("positions must be finite and have the rest-position shape")
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+        tangents = edges / lengths[:, None]
+        phases = (
+            self.rest_material_phases
+            if material_phases is None
+            else np.asarray(material_phases, dtype=np.float64)
+        )
+        if phases.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(phases)):
+            raise ValueError("material_phases must be finite with one value per interior edge")
+        director = self.initial_director if initial_director is None else np.asarray(
+            initial_director, dtype=np.float64
+        )
+        frames = self._material_frames_from_phases(
+            tangents, phases, director
+        )
+        director1, director2 = frames
+        joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
+        curvature = self._curvature_components(tangents, frames)
+        curvature_delta = curvature - self.rest_curvature
+        curvature_gradient = (
+            curvature_delta * self.bending_rigidity[None, :] / joint_lengths[:, None]
+        )
+
+        from_contribution = np.empty(len(joint_lengths), dtype=np.float64)
+        to_contribution = np.empty(len(joint_lengths), dtype=np.float64)
+        for joint in range(len(joint_lengths)):
+            first = tangents[joint]
+            second = tangents[joint + 1]
+            denominator = 1.0 + float(np.clip(np.dot(first, second), -1.0, 1.0))
+            if denominator <= 1e-10:
+                raise ValueError("adjacent rod tangents must not be antiparallel")
+            curvature_binormal = 2.0 * np.cross(first, second) / denominator
+            from_derivative = np.array((
+                0.5 * float(np.dot(
+                    curvature_binormal, np.cross(first, director2[joint])
+                )),
+                -0.5 * float(np.dot(
+                    curvature_binormal, np.cross(first, director1[joint])
+                )),
+            ))
+            to_derivative = np.array((
+                0.5 * float(np.dot(
+                    curvature_binormal, np.cross(second, director2[joint + 1])
+                )),
+                -0.5 * float(np.dot(
+                    curvature_binormal, np.cross(second, director1[joint + 1])
+                )),
+            ))
+            from_contribution[joint] = float(
+                np.dot(curvature_gradient[joint], from_derivative)
+            )
+            to_contribution[joint] = float(
+                np.dot(curvature_gradient[joint], to_derivative)
+            )
+
+        bend_gradient = to_contribution.copy()
+        if bend_gradient.size > 1:
+            bend_gradient[:-1] += from_contribution[1:]
+
+        twist_strain = (
+            self.material_phases_to_twist_increments(phases)
+            - self.rest_twist_angles
+        )
+        torsion_joint_gradient = (
+            self.torsional_rigidity * twist_strain / joint_lengths
+        )
+        torsion_gradient = torsion_joint_gradient.copy()
+        if torsion_gradient.size > 1:
+            torsion_gradient[:-1] -= torsion_joint_gradient[1:]
+        return bend_gradient + torsion_gradient
