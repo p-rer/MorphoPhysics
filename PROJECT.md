@@ -42,6 +42,8 @@ Required modes:
 - Optional anisotropy and plasticity
 - Compression-driven buckling and wrinkles
 
+For fabric, warp and weft directions may have different tensile stiffness, while shear response and bending resistance require separate parameters. A candidate continuum description is a shell with a membrane constitutive law and an independent bending energy. For an isotropic thin plate, bending rigidity scales with Young's modulus and the cube of thickness; therefore thickness cannot be replaced by an arbitrary visual stiffness control. The initial experiments should compare isotropic and orthotropic material behavior without assuming that one model covers every textile.
+
 Wrinkles are geometric deformation modes. Their wavelength and amplitude depend on material properties, thickness, boundary conditions, loading, and spatial resolution. Visual wrinkle maps may later complement the simulation but must not be confused with resolved physical folds.
 
 ### Volumetric deformables
@@ -54,7 +56,7 @@ Required modes:
 - Volume preservation or compressibility
 - Contact and attachment to skeletons and shells
 
-A volumetric solver is a later stage; it should reuse material and contact concepts without forcing rods and shells into a volumetric mesh.
+Candidate constitutive models include corotated elasticity for a relatively simple baseline and hyperelastic models such as Neo-Hookean materials for larger reversible deformation. Nearly incompressible behavior requires particular care because some discretizations become poorly conditioned or exhibit volumetric locking. A volumetric solver is a later stage; it should reuse material and contact concepts without forcing rods and shells into a volumetric mesh.
 
 ### Rigid and articulated structures
 
@@ -78,14 +80,16 @@ The material layer should expose physical quantities where meaningful:
 - Material orientation and anisotropy
 - Optional yield/plastic response
 
-The exact parameterization depends on the geometry class. A rod's bending rigidity and a shell's bending modulus are not interchangeable fields merely because both affect bending. Solver compliance must be derived from or calibrated against these material quantities and the chosen discretization.
+Geometry-specific mappings are required. For a rod, useful continuum quantities include axial rigidity EA, principal bending rigidities EI, and torsional rigidity GJ. For a shell, membrane stiffness, in-plane shear response, and bending rigidity are distinct. For a volume, the constitutive law relates deformation gradients or strain measures to stress. These quantities share a material-data philosophy, not one universal stiffness scalar.
+
+The exact parameterization depends on the geometry class. A rod's bending rigidity and a shell's bending modulus are not interchangeable fields merely because both affect bending. Solver compliance must be derived from or calibrated against these material quantities, the discretization, and the timestep. A user-facing material definition should not expose XPBD compliance as though it were an intrinsic material property.
 
 ## Contact and non-penetration
 
 The contact pipeline is shared across geometry classes and consists of:
 
 1. Broad-phase candidate generation using spatial partitioning or bounding-volume hierarchies.
-2. Narrow-phase closest-feature and separation queries for the relevant primitive pairs.
+2. Narrow-phase closest-feature and separation queries for the relevant primitive pairs: segment-segment and segment-triangle for filaments, vertex-triangle and edge-edge for shells, and primitive/surface pairs for rigid and volumetric bodies.
 3. Contact persistence and filtering to avoid unstable contact churn.
 4. Normal contact resolution enforcing non-penetration within a declared numerical tolerance.
 5. Tangential friction response.
