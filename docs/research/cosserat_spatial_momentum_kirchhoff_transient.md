@@ -199,8 +199,6 @@ For a world-frame tangent perturbation η, the exact inertia derivative used in 
 
     D I(R)[η] = [η]× I − I [η]×.
 
-The Jacobian maps an increment-chart direction δφ to η = J_l(φ)δφ before applying this derivative. A focused regression test checks the directional derivative against a centered finite difference of Exp(±εη) I Exp(±εη)ᵀ and verifies the identity
+The Jacobian maps an increment-chart direction δφ to η = J_l(φ)δφ before applying this derivative. The existing rotational-inertia oracle tests check the directional derivative against a centered finite difference of Exp(±εη) I Exp(±εη)ᵀ, verify the gyroscopic torque and its angular-velocity Jacobian, and check the spatial angular-momentum-rate identity. The full spatial-momentum residual Jacobian is separately checked against centered differences with configuration-dependent anisotropic inertia. The momentum Jacobian now reuses the same spatial-inertia directional-derivative implementation as the rotational oracle, avoiding two independent copies of the same tensor identity.
 
-    (D I(R)[ω]) ω = ω × (Iω).
-
-This validates the inertia-transport/gyroscopic identity and its sign convention. It does not, by itself, establish the accuracy of the full nonlinear time integrator, the elastic torque discretization, or a general conservation property. The discrete angular-momentum balance experiment above remains a separate test of the complete accepted-step equations.
+These tests validate the inertia-transport/gyroscopic identity, its sign convention, and its integration into the residual Jacobian to the tested finite-difference tolerances. They do not, by themselves, establish the accuracy of the full nonlinear time integrator, the elastic torque discretization, or a general conservation property. The discrete angular-momentum balance experiment above remains a separate test of the complete accepted-step equations.
