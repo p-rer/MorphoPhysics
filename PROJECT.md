@@ -240,16 +240,16 @@ Contact:
 ## Current status
 
 - Python XPBD strand baseline: merged into `main` with automated tests and CI.
-- Shared physical and solver architecture: documented in the current research PR.
+- Shared physical and solver architecture: merged by PR #15, including solver layers, numerical safeguards, execution strategy, and Lean formalization.
 - Strand discretization and stiffness calibration: Issue #4.
 - Shared architecture and contact roadmap: Issue #5.
 - Material parameter model: Issue #6.
 - Contact and non-penetration: Issue #7.
 - Thin-shell and wrinkle mechanics: Issue #8.
 - Discrete rod mechanics: Issue #9.
-- Stable implicit solvers and batch execution: Issue #11; independent oscillator batch baseline merged by PR #14.
+- Stable implicit solvers and batch execution: Issue #11; independent oscillator batch baseline merged by PR #14 and matrix-free implicit spring-chain/CG baseline merged by PR #16.
 - Lean formalization of solver properties: Issue #12.
 - Lean scalar implicit-Euler stability module: compiled successfully in GitHub Actions on Lean 4.36.0 and Mathlib v4.36.0.
-- Finite-dimensional implicit system matrix positivity and invertibility: formalized with explicit finite-index assumptions; compilation is pending.
+- Finite-dimensional implicit system matrix positivity and invertibility: formalized with explicit finite-index assumptions and compiled successfully in GitHub Actions.
 
-The project does not yet have a validated universal material model, shell solver, volumetric solver, or general contact solver. The Lean scalar result covers an idealized oscillator, while the multi-degree-of-freedom matrix result is under CI verification; neither proves stability of the current XPBD implementation or floating-point runtime code. These are explicit research targets rather than existing capabilities.
+The project does not yet have a validated universal material model, shell solver, volumetric solver, or general contact solver. Lean now verifies the scalar damped-oscillator energy result and the positive definiteness/invertibility of the finite-dimensional implicit-Euler matrix under explicit assumptions. These theorems do not prove convergence of the implemented finite-precision conjugate-gradient solver, stability of the current XPBD implementation, or behavior of floating-point C++ runtime code. The spring-chain CG implementation is a tested numerical prototype; stiffness/condition-number scaling and preconditioner comparisons remain open research tasks. These are explicit research targets rather than existing capabilities.
