@@ -18,6 +18,16 @@ struct TridiagonalLDLT {
     if (n == 0 || lower.size() + 1 != n || rhs.size() != n) {
       throw std::invalid_argument("incompatible tridiagonal factor or rhs size");
     }
+    for (double pivot : diagonal) {
+      if (!std::isfinite(pivot) || !(pivot > 0.0)) {
+        throw std::domain_error("factor must contain finite positive pivots");
+      }
+    }
+    for (double multiplier : lower) {
+      if (!std::isfinite(multiplier)) {
+        throw std::invalid_argument("factor multipliers must be finite");
+      }
+    }
 
     std::vector<double> y(n);
     for (std::size_t i = 0; i < n; ++i) {
