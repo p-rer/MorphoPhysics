@@ -140,9 +140,13 @@ def run_case(
         edge = state.positions[segment + 1] - state.positions[segment]
         angle = math.atan2(float(edge[0]), float(edge[2]))
         rotations.append(so3_exp(np.array((0.0, angle, 0.0))))
-    state.rotations = np.stack(rotations)
-    state.linear_velocities[:] = 0.0
-    state.angular_velocities[:] = 0.0
+    state = RodDynamicState(
+        state.positions.copy(),
+        np.stack(rotations),
+        np.zeros_like(state.linear_velocities),
+        np.zeros_like(state.angular_velocities),
+        state.time,
+    )
 
     weights = np.full(node_count, length / (node_count - 1))
     weights[-1] *= 0.5
