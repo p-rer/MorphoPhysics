@@ -38,6 +38,7 @@ jobs:
           --repeats 3
           --warmup 1
           --aggregate-size 2
+          --aggregate-sizes 2 4 8
           --output build/two-level-comparison.json
       - run: test -s build/two-level-comparison.json
       - uses: actions/upload-artifact@v4
