@@ -136,5 +136,93 @@ class ChebyshevSemiIterationTests(unittest.TestCase):
         self.assertEqual(result.iterations, 0)
 
 
+
+    def test_implicit_triangular_lattice_step_matches_dense_reference(self):
+        from experiments.solver_baselines.lattice_2d import TriangularSpringLattice
+
+        size = 3
+        count = size * size
+        grid = np.arange(count, dtype=np.float64)
+        positions = np.column_stack((
+            0.01 * np.sin(0.15 * grid),
+            0.01 * np.cos(0.13 * grid),
+        ))
+        lattice = TriangularSpringLattice(
+            size,
+            size,
+            np.ones(count),
+            5.0,
+            positions,
+            np.zeros_like(positions),
+            mass_damping=0.02,
+            stiffness_damping=0.001,
+            tolerance=1e-9,
+            max_iterations=120,
+        )
+        dt = 1.0 / 60.0
+        system = lattice.dense_system_matrix(dt)
+        blocks = lattice._system_diagonal_blocks(dt)
+        inverse_sqrt = np.zeros_like(system)
+        for index, block in enumerate(blocks):
+            values, vectors = np.linalg.eigh(block)
+            root = (vectors * (1.0 / np.sqrt(values))[None, :]) @ vectors.T
+            inverse_sqrt[2*index:2*index+2, 2*index:2*index+2] = root
+        symmetric_preconditioned = inverse_sqrt @ system @ inverse_sqrt
+        eigenvalues = np.linalg.eigvalsh(symmetric_preconditioned)
+        bounds = (0.9 * float(eigenvalues[0]), 1.1 * float(eigenvalues[-1]))
+        rhs = (
+            lattice.masses[:, None] * lattice.velocities
+            - dt * lattice.stiffness_matvec(lattice.positions)
+        ).reshape(-1)
+        expected = np.linalg.solve(system, rhs)
+
+        report = lattice.step(
+            dt,
+            preconditioner="block_jacobi",
+            solver="chebyshev",
+            spectral_bounds=bounds,
+        )
+        np.testing.assert_allclose(
+            lattice.velocities.reshape(-1), expected, rtol=1e-8, atol=1e-9
+        )
+        self.assertEqual(report["solver"], "chebyshev")
+        self.assertLessEqual(report["relative_residual"], lattice.tolerance)
+        self.assertLessEqual(report["energy_change"], 0.0)
+
+    def test_chebyshev_failed_step_rolls_back_lattice_state(self):
+        from experiments.solver_baselines.lattice_2d import TriangularSpringLattice
+        from experiments.solver_baselines.linear_chain import SolverConvergenceError
+
+        size = 3
+        count = size * size
+        positions = np.zeros((count, 2), dtype=np.float64)
+        positions[:, 0] = np.linspace(0.0, 0.01, count)
+        lattice = TriangularSpringLattice(
+            size, size, np.ones(count), 10.0, positions,
+            np.zeros_like(positions), tolerance=1e-14, max_iterations=1,
+        )
+        dt = 1.0 / 30.0
+        system = lattice.dense_system_matrix(dt)
+        blocks = lattice._system_diagonal_blocks(dt)
+        inverse_sqrt = np.zeros_like(system)
+        for index, block in enumerate(blocks):
+            values, vectors = np.linalg.eigh(block)
+            root = (vectors * (1.0 / np.sqrt(values))[None, :]) @ vectors.T
+            inverse_sqrt[2*index:2*index+2, 2*index:2*index+2] = root
+        eigenvalues = np.linalg.eigvalsh(inverse_sqrt @ system @ inverse_sqrt)
+        bounds = (0.9 * float(eigenvalues[0]), 1.1 * float(eigenvalues[-1]))
+        old_positions = lattice.positions.copy()
+        old_velocities = lattice.velocities.copy()
+        with self.assertRaises(SolverConvergenceError):
+            lattice.step(
+                dt,
+                preconditioner="block_jacobi",
+                solver="chebyshev",
+                spectral_bounds=bounds,
+            )
+        np.testing.assert_array_equal(lattice.positions, old_positions)
+        np.testing.assert_array_equal(lattice.velocities, old_velocities)
+        self.assertEqual(lattice.steps, 0)
+
 if __name__ == "__main__":
     unittest.main()
