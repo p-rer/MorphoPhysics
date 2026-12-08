@@ -4,6 +4,7 @@ import numpy as np
 
 from experiments.strand_dynamics.cosserat_analytic import (
     analytic_energy_gradient,
+    assemble_gauss_newton_hessian,
     gauss_newton_element_hessians,
     segment_strain_jacobians,
     so3_left_jacobian_inverse,
@@ -104,6 +105,33 @@ class CosseratAnalyticDerivativeTests(unittest.TestCase):
         for block in blocks:
             np.testing.assert_allclose(block, block.T, atol=2e-12, rtol=2e-12)
             self.assertGreaterEqual(float(np.min(np.linalg.eigvalsh(block))), -2e-10)
+
+
+    def test_assembled_gauss_newton_matrix_is_path_banded_and_psd(self):
+        matrix = assemble_gauss_newton_hessian(
+            self.rod, self.positions, self.rotations
+        )
+        np.testing.assert_allclose(matrix, matrix.T, atol=2e-12, rtol=2e-12)
+        self.assertGreaterEqual(float(np.min(np.linalg.eigvalsh(matrix))), -2e-10)
+        node_count = len(self.positions)
+        for i in range(node_count):
+            for j in range(node_count):
+                if abs(i - j) > 1:
+                    block = matrix[6*i:6*(i+1), 6*j:6*(j+1)]
+                    np.testing.assert_array_equal(block, np.zeros((6, 6)))
+
+    def test_analytic_gradient_with_coupled_spd_material_metrics(self):
+        shear = np.array(((3.0, 0.2, 0.0), (0.2, 2.0, 0.1), (0.0, 0.1, 1.5)))
+        curvature = np.array(((2.5, 0.1, 0.0), (0.1, 1.8, 0.15), (0.0, 0.15, 2.2)))
+        rod = DiscreteCosseratRod(
+            self.rest_positions, self.rest_rotations,
+            shear_stiffness=shear, curvature_stiffness=curvature,
+        )
+        analytic = analytic_energy_gradient(rod, self.positions, self.rotations)
+        numerical = finite_difference_gradient(
+            rod, self.positions, self.rotations, step=2e-6
+        )
+        np.testing.assert_allclose(analytic, numerical, rtol=4e-5, atol=4e-7)
 
     def test_left_jacobian_rejects_invalid_and_cut_locus_inputs(self):
         with self.assertRaises(ValueError):
