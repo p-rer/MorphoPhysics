@@ -344,7 +344,7 @@ class ImplicitLinearChain:
         self.steps += 1
 
         return {
-            "iterations": result.iterations,
+            "iterations": result.iterations if solver == "cg" else None,
             "relative_residual": relative_residual,
             "energy_change": next_energy - energy_before,
             "solver": result.method,
