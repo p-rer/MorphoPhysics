@@ -89,6 +89,22 @@ python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stif
 
 The comparison reports the recomputed residual, CG iteration count, median/minimum/maximum per-step timing across repeated runs, and energy change under identical initial conditions. Each sample excludes the configured warm-up steps and recreates the same initial state. The Thomas algorithm is a no-pivot direct method specialized to tridiagonal systems; its pivot checks rely on the positive-definite chain model. Its iteration count is reported as not applicable. It is not a general replacement for sparse solvers on arbitrary deformable meshes or contact systems. Small-system timings are sensitive to interpreter and allocation overhead, so solver choice must be based on scaling and residual behavior rather than one small timing sample. The Lean proof establishes positive definiteness and invertibility of the idealized implicit system under explicit assumptions, but does not prove convergence of this particular floating-point CG implementation.
 
+## Python experiment: 2D sparse triangular spring lattice
+
+Run a matrix-free implicit-Euler benchmark comparing unpreconditioned CG, scalar Jacobi, and 2x2 per-node block-Jacobi:
+
+```bash
+python -m experiments.solver_baselines.run_lattice_2d --sizes 4 8 16 --stiffness 100 --stiffness-ratio 10 --mass-ratio 5 --directional-ratios 1 100 1000 --steps 30 --repeats 5 --warmup-steps 1
+```
+
+The lattice has two translational degrees of freedom per node and central springs along three edge directions. For an edge with unit direction d and stiffness k, its linearized energy is (\frac12 k(d^T(u_j-u_i))^2); the resulting matrix-free stiffness operator is symmetric positive semidefinite. Positive point masses make the implicit-Euler system positive definite. Directional stiffness factors scale the horizontal, positive-slope diagonal, and negative-slope diagonal edge families independently; they provide a controlled anisotropy test for the preconditioner, not a calibrated orthotropic cloth material.
+
+The benchmark measures true residual, CG iterations, repeated median/min/max step time, and unforced energy change. It compares scalar diagonal Jacobi with local 2x2 block-Jacobi inverses. The latter captures the coupling between x/y components within each node's diagonal block, but does not include off-node coupling.
+
+In the Python 3.10/3.12 CI sweep with directional ratios 1:100:1000, mass ratio 5, edge stiffness range 100–1000, dt approximately 1/60 s, and tolerance 1e-9, the maximum CG iterations for grids 4x4, 8x8, and 16x16 were respectively 53/43/31, 161/107/89, and 253/149/127 for unpreconditioned/scalar-Jacobi/block-Jacobi. Every case converged with finite state and decreasing unforced energy. At 16x16, block-Jacobi reduced the maximum iteration count by about 15% relative to scalar Jacobi. These results apply to this linear triangular network and anisotropy range; they do not establish a universal advantage for block preconditioning.
+
+This is a linearized spring network, not a nonlinear shell or cloth solver. It has no bending constitutive law, continuum calibration, wrinkle mechanics, friction, self-contact, or collision handling. Dense matrix assembly is used only in small reference tests.
+
 ## Lean formalization
 
 Build the Lean 4 project with:
