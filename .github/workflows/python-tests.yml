@@ -33,9 +33,10 @@ jobs:
       - run: python -m experiments.solver_baselines.analyze_lattice_spectrum --sizes 4 8 --mass-ratios 1 5 --stiffness-ratios 1 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0083333333 0.0166666667 0.0333333333 --seeds 1729 --output build/lattice-spectrum.json > /dev/null
       - run: python -m experiments.solver_baselines.run_spatial_anisotropy --sizes 4 --anisotropy-ratios 10 --transition-widths 0.1 --mass-ratios 1 --stiffness-ratios 10 --dts 0.0166666667 --seeds 1729 --steps 2 --repeats 1 --warmup-steps 1 --output build/spatial-anisotropy.json > /dev/null
       - run: python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries straight curved twisted --dts 0.0005 0.00025 --final-time 0.01 --output build/cosserat-momentum-ablation.json > /dev/null
+      - run: python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries straight curved twisted --dts 0.005 0.0025 --final-time 0.5 --output build/cosserat-momentum-ablation-long.json > /dev/null
       - run: python -m experiments.strand_dynamics.run_kirchhoff_dynamic_reference --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/kirchhoff-dynamic-reference.json > /dev/null
       - run: python -m experiments.strand_dynamics.run_kirchhoff_beam_reference --nodes 5 9 17 33 --output build/kirchhoff-cantilever.json > /dev/null
-      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/kirchhoff-dynamic-reference.json
+      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/cosserat-momentum-ablation-long.json && test -s build/kirchhoff-dynamic-reference.json
       - uses: actions/upload-artifact@v4
         with:
           name: lattice-sweep-${{ matrix.python-version }}
@@ -75,6 +76,11 @@ jobs:
         with:
           name: cosserat-momentum-ablation-${{ matrix.python-version }}
           path: build/cosserat-momentum-ablation.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-momentum-ablation-long-${{ matrix.python-version }}
+          path: build/cosserat-momentum-ablation-long.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
