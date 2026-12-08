@@ -86,13 +86,14 @@ class ImplicitLinearChainTests(unittest.TestCase):
         np.testing.assert_array_equal(chain.velocities, old_v)
         self.assertEqual(chain.steps, 0)
 
-    def test_external_force_is_applied(self) -> None:
-        chain = make_chain(size=8)
+    def test_external_force_changes_the_solution_in_its_direction(self) -> None:
+        unforced = make_chain(size=8)
+        forced = make_chain(size=8)
         force = np.zeros(8)
         force[-1] = 1.0
-        before = chain.velocities.copy()
-        chain.step(1.0 / 60.0, force)
-        self.assertGreater(chain.velocities[-1], before[-1])
+        unforced.step(1.0 / 60.0)
+        forced.step(1.0 / 60.0, force)
+        self.assertGreater(forced.velocities[-1], unforced.velocities[-1])
 
     def test_rejects_invalid_mass_and_anchor(self) -> None:
         with self.assertRaises(ValueError):
