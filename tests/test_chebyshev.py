@@ -224,5 +224,26 @@ class ChebyshevSemiIterationTests(unittest.TestCase):
         np.testing.assert_array_equal(lattice.velocities, old_velocities)
         self.assertEqual(lattice.steps, 0)
 
+
+    def test_underestimated_upper_bound_is_exposed_by_true_residual(self):
+        inverse_sqrt = 1.0 / np.sqrt(self.diagonal)
+        symmetric_preconditioned = (
+            inverse_sqrt[:, None] * self.matrix * inverse_sqrt[None, :]
+        )
+        exact_upper = float(np.linalg.eigvalsh(symmetric_preconditioned)[-1])
+        invalid_bounds = (self.bounds[0], 0.5 * exact_upper)
+        result = chebyshev_semi_iteration(
+            lambda vector: self.matrix @ vector,
+            self.rhs,
+            invalid_bounds,
+            preconditioner_solve=self.apply_jacobi,
+            preconditioner_name="jacobi",
+            iterations=12,
+            tolerance=1e-10,
+        )
+        self.assertFalse(result.converged)
+        self.assertGreater(result.relative_residual, 1e-10)
+        self.assertTrue(np.all(np.isfinite(result.solution)))
+
 if __name__ == "__main__":
     unittest.main()
