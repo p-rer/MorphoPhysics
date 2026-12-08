@@ -294,9 +294,9 @@ theorem contactGraphSupported_add
 /-- A finite sum of state-dependent energy contributions. -/
 def finiteEnergySum
     {n : ℕ} {ι : Type*} (terms : Finset ι)
-    (localEnergies : ι → (Fin n → ℝ) → ℝ)
-    (x : Fin n → ℝ) : ℝ :=
-  ∑ e ∈ terms, localEnergies e x
+    (localEnergies : ι → (Fin n → ℝ) → ℝ) :
+    (Fin n → ℝ) → ℝ :=
+  fun x => ∑ e ∈ terms, localEnergies e x
 
 /-- The mixed coordinate derivative of a finite energy sum is the sum of
 the mixed coordinate derivatives of its terms. The inner-coordinate
@@ -332,10 +332,7 @@ theorem mixedCoordinateDerivative_finiteEnergySum
         firstCoordinateDerivative (localEnergies e)
           (coordinateUpdate x j s) i := by
     unfold firstCoordinateDerivative finiteEnergySum
-    rw [deriv_fun_sum]
-    · rfl
-    · intro e he
-      exact hInner s e he
+    exact deriv_fun_sum (fun e he => hInner s e he)
   calc
     deriv
         (fun s => firstCoordinateDerivative
@@ -352,10 +349,7 @@ theorem mixedCoordinateDerivative_finiteEnergySum
         deriv
           (fun s => firstCoordinateDerivative (localEnergies e)
             (coordinateUpdate x j s) i) (x j) := by
-          rw [deriv_fun_sum]
-          · rfl
-          · intro e he
-            exact hOuter e he
+          exact deriv_fun_sum (fun e he => hOuter e he)
 
 /-- Scalar pair-potential energy contributed by one edge of a finite path. -/
 def pathEdgeEnergyTerm
@@ -367,9 +361,9 @@ def pathEdgeEnergyTerm
 /-- Total scalar energy obtained by summing all pair-local path-edge
 contributions. -/
 def pathEdgeEnergySum
-    {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
-    (x : Fin n → ℝ) : ℝ :=
-  finiteEnergySum Finset.univ (pathEdgeEnergyTerm potentials) x
+    {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ) :
+    (Fin n → ℝ) → ℝ :=
+  finiteEnergySum Finset.univ (pathEdgeEnergyTerm potentials)
 
 /-- Under termwise second-derivative hypotheses, the Hessian obtained by
 differentiating the total path energy equals the assembled sum of its local
@@ -389,7 +383,7 @@ theorem pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
           (pathEdgeEnergyTerm potentials edge)
           (coordinateUpdate x j s) i)
         (x j)) :
-    mixedCoordinateDerivative (pathEdgeEnergySum potentials x) x i j =
+    mixedCoordinateDerivative (pathEdgeEnergySum potentials) x i j =
       pathEdgeHessianSum potentials x i j := by
   have h := mixedCoordinateDerivative_finiteEnergySum
     (terms := Finset.univ)
@@ -424,7 +418,7 @@ theorem pathEdgeEnergySum_hessian_pathBanded
         (x j)) :
     PathBanded
       (fun i j => mixedCoordinateDerivative
-        (pathEdgeEnergySum potentials x) x i j) := by
+        (pathEdgeEnergySum potentials) x i j) := by
   intro i j hFar
   rw [pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
     potentials x i j (hInner _ i j) (hOuter i j)]
