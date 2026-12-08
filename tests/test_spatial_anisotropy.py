@@ -16,6 +16,7 @@ class SpatialAnisotropyTests(unittest.TestCase):
             anisotropy_ratio=20.0,
             transition_width=width,
             mass_ratio=3.0,
+            stiffness_ratio=10.0,
             seed=1729,
             tolerance=1e-12,
         )
@@ -80,7 +81,7 @@ class SpatialAnisotropyTests(unittest.TestCase):
     def test_failed_solve_preserves_state_for_spatial_field(self):
         lattice, _ = make_spatial_lattice(
             5, anisotropy_ratio=100.0, transition_width=0.1,
-            mass_ratio=5.0, seed=9, tolerance=1e-15,
+            mass_ratio=5.0, stiffness_ratio=10.0, seed=9, tolerance=1e-15,
         )
         lattice.max_iterations = 1
         old_positions = lattice.positions.copy()
