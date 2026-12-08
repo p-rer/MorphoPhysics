@@ -179,6 +179,25 @@ build/cpp/verify_cosserat_block_system --input-dir build/cosserat-dynamic-system
 
 These checks validate the linearized Newton matrix and its block solver, not a native C++ nonlinear time integrator or a production-ready rod model. The nodal model is shearable and still requires time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against the DER baseline, and contact coupling.
 
+## Python experiment: free-rod momentum and objectivity diagnostics
+
+The free-rod momentum study evaluates the dynamic Cosserat reference without fixed nodes, external generalized loads, or Rayleigh damping. It starts from a rigid-body velocity field and tests straight, curved, and twisted rest configurations at multiple time steps:
+
+```bash
+python -m experiments.strand_dynamics.run_cosserat_momentum --nodes 9 --dts 0.0005 0.00025 --final-time 0.001 --output build/cosserat-momentum.json
+```
+
+The diagnostic uses world-frame linear momentum and total angular momentum about a fixed initial center of mass. Total angular momentum includes both orbital momentum and sectional spin, with spatial inertia (I_i=R_iJ_i^{body}R_i^T):
+
+```text
+P = sum_i m_i v_i
+L = sum_i ((x_i - x_0) cross (m_i v_i) + I_i omega_i)
+```
+
+The study reports per-step and final relative drift together with nonlinear/linear residuals and iteration counts. Linear momentum should be conserved by the unforced translation-invariant discrete equations up to nonlinear-solve and floating-point error. Angular-momentum drift is deliberately measured rather than asserted to be zero: the current reference freezes rotational inertia over a step and omits gyroscopic terms. The output is therefore a diagnostic of the present approximation, not evidence that the complete Cosserat equations or their conservation laws have been established.
+
+The unit tests also apply a superposed rigid translation and rotation to straight, curved, and twisted cases, rotate all world-frame velocities and generalized loads, and compare the transformed one-step trajectory. This checks objectivity of the implemented discrete update independently of momentum conservation. These tests do not establish convergence to a continuum Cosserat solution or validate contact-coupled dynamics.
+
 ## Lean formalization
 
 Build the Lean 4 project with:
