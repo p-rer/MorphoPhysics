@@ -105,6 +105,18 @@ In the Python 3.10/3.12 CI sweep with directional ratios 1:100:1000, mass ratio 
 
 This is a linearized spring network, not a nonlinear shell or cloth solver. It has no bending constitutive law, continuum calibration, wrinkle mechanics, friction, self-contact, or collision handling. Dense matrix assembly is used only in small reference tests.
 
+## Python experiment: spatially varying anisotropy
+
+Run the deterministic 2D lattice study in which the preferred diagonal spring direction changes across the domain:
+
+```bash
+python -m experiments.solver_baselines.run_spatial_anisotropy --sizes 8 16 --anisotropy-ratios 10 100 --transition-widths 0 0.1 0.3 --mass-ratios 1 5 --dts 0.0166666667 0.0333333333 --seeds 1729 1730 1731 --steps 20 --repeats 3 --warmup-steps 1 --output build/spatial-anisotropy.json
+```
+
+The stiffness field is fixed independently of the preconditioner. It contains two regions with different preferred diagonal spring families and a controllable smooth transition. The experiment compares unpreconditioned CG, scalar Jacobi, node Block-Jacobi, and all three globally selected line families. It reports the recomputed true residual, maximum iteration count, energy change, finite-state status, failure reason, and repeated per-step timing. Small-grid tests compare the matrix-free operator and implicit solve against dense references and check the symmetry and positive action of each line preconditioner.
+
+The line variants remain global non-overlapping partitions; this experiment does not implement additive multi-line or overlapping Schwarz methods. Its purpose is to establish whether spatially varying preferred directions cause a repeatable loss of effectiveness before introducing more complex preconditioners. The model is still a linearized triangular spring lattice, not a nonlinear orthotropic shell or a calibrated cloth constitutive model.
+
 ## Lean formalization
 
 Build the Lean 4 project with:
