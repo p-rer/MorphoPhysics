@@ -30,9 +30,9 @@ jobs:
       - run: python -m unittest discover -s tests -p test_rod_phase_solver.py -v
       - run: >-
           python -m experiments.strand_dynamics.run_rod_phase_solver
-          --vertices 32 64 128 256
+          --vertices 32 64 128 256 512 1024
           --seeds 1729 1730
-          --repeats 5
+          --repeats 3
           --warmup 1
           --tolerance 1e-10
           --output build/rod-phase-ldlt-comparison.json
