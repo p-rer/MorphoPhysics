@@ -183,5 +183,77 @@ class DiscreteRodTests(unittest.TestCase):
             rod.twist_energy_gradient(), 0.0, atol=1e-13
         )
 
+
+    def test_bending_energy_twist_gradient_matches_finite_difference(self):
+        rng = np.random.default_rng(71)
+        for positions in (straight_rod(), curved_rod(), helical_rod()):
+            with self.subTest(vertex_count=len(positions)):
+                base = self.make_rod(positions)
+                rest_twists = rng.normal(scale=0.08, size=len(positions) - 2)
+                rod = DiscreteRod(
+                    positions,
+                    initial_twist_angles=rest_twists,
+                    axial_rigidity=base.axial_rigidity,
+                    bending_rigidity=tuple(base.bending_rigidity),
+                    torsional_rigidity=base.torsional_rigidity,
+                )
+                twists = rest_twists + rng.normal(
+                    scale=0.12, size=rest_twists.shape
+                )
+                analytic = rod.bending_energy_twist_gradient(
+                    twist_angles=twists
+                )
+                numerical = np.empty_like(twists)
+                step = 1e-6
+                for index in range(twists.size):
+                    plus = twists.copy()
+                    minus = twists.copy()
+                    plus[index] += step
+                    minus[index] -= step
+                    numerical[index] = (
+                        rod.elastic_energy(twist_angles=plus)["bend"]
+                        - rod.elastic_energy(twist_angles=minus)["bend"]
+                    ) / (2.0 * step)
+                np.testing.assert_allclose(
+                    analytic, numerical, rtol=3e-7, atol=3e-9
+                )
+
+    def test_total_elastic_twist_gradient_matches_finite_difference(self):
+        positions = helical_rod()
+        rest_twists = np.linspace(-0.15, 0.2, len(positions) - 2)
+        rod = DiscreteRod(
+            positions,
+            initial_twist_angles=rest_twists,
+            axial_rigidity=120.0,
+            bending_rigidity=(0.8, 1.4),
+            torsional_rigidity=0.6,
+        )
+        twists = rest_twists + np.random.default_rng(73).normal(
+            scale=0.1, size=rest_twists.shape
+        )
+        analytic = rod.elastic_twist_gradient(twist_angles=twists)
+        numerical = np.empty_like(twists)
+        step = 1e-6
+        for index in range(twists.size):
+            plus = twists.copy()
+            minus = twists.copy()
+            plus[index] += step
+            minus[index] -= step
+            numerical[index] = (
+                rod.elastic_energy(twist_angles=plus)["total"]
+                - rod.elastic_energy(twist_angles=minus)["total"]
+            ) / (2.0 * step)
+        np.testing.assert_allclose(
+            analytic, numerical, rtol=3e-7, atol=3e-9
+        )
+
+    def test_bending_energy_twist_gradient_is_zero_at_rest(self):
+        for positions in (straight_rod(), curved_rod(), helical_rod()):
+            twists = np.linspace(-0.1, 0.2, len(positions) - 2)
+            rod = DiscreteRod(positions, initial_twist_angles=twists)
+            np.testing.assert_allclose(
+                rod.bending_energy_twist_gradient(), 0.0, atol=1e-12
+            )
+
 if __name__ == "__main__":
     unittest.main()
