@@ -1,0 +1,44 @@
+name: Rod material-phase LDLT study
+
+on:
+  push:
+    branches:
+      - research/9-rod-phase-ldlt-equilibrium
+  pull_request:
+    branches: [main]
+    paths:
+      - "experiments/strand_dynamics/discrete_rod.py"
+      - "experiments/strand_dynamics/rod_phase_solver.py"
+      - "experiments/strand_dynamics/run_rod_phase_solver.py"
+      - "experiments/solver_baselines/block_banded_ldlt.py"
+      - "tests/test_discrete_rod.py"
+      - "tests/test_rod_phase_solver.py"
+      - ".github/workflows/rod-phase-solver-study.yml"
+  workflow_dispatch:
+
+jobs:
+  rod-phase-study:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -p test_discrete_rod.py -v
+      - run: python -m unittest discover -s tests -p test_rod_phase_solver.py -v
+      - run: >-
+          python -m experiments.strand_dynamics.run_rod_phase_solver
+          --vertices 32 64 128 256
+          --seeds 1729 1730
+          --repeats 5
+          --warmup 1
+          --tolerance 1e-10
+          --output build/rod-phase-ldlt-comparison.json
+      - run: test -s build/rod-phase-ldlt-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rod-phase-ldlt-comparison
+          path: build/rod-phase-ldlt-comparison.json
+          if-no-files-found: error
