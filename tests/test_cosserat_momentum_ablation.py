@@ -18,6 +18,14 @@ class CosseratMomentumAblationTests(unittest.TestCase):
         self.assertEqual(len(study["cases"]), 24)
         self.assertEqual(len(study["comparisons_to_configuration_dependent_exact"]), 18)
         for case in study["cases"]:
+            excitation = case["initial_velocity_excitation"]
+            self.assertEqual(excitation["shape"], "sin(pi * material_coordinate)")
+            self.assertAlmostEqual(
+                excitation["transverse_linear_velocity_amplitude_m_per_s"], 0.04
+            )
+            self.assertAlmostEqual(
+                excitation["angular_velocity_amplitude_rad_per_s"], 0.6
+            )
             self.assertEqual(case["failure_count"], 0, case)
             self.assertEqual(case["steps_completed"], case["steps_requested"])
             for key in (
