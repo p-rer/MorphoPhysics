@@ -18,7 +18,7 @@ from experiments.strand_dynamics.cosserat_momentum import (
     momentum_snapshot,
     relative_momentum_drift,
 )
-from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp, so3_log
 
 
 GEOMETRIES = ("straight", "curved", "twisted")
@@ -268,7 +268,139 @@ def run_case(
         "maximum_relative_nonlinear_residual": maximum_relative_nonlinear_residual,
         "maximum_relative_linear_residual": maximum_linear_residual,
         "maximum_newton_iterations": maximum_iterations,
+        "final_state": {
+            "material_coordinate": np.linspace(0.0, 1.0, node_count).tolist(),
+            "positions": state.positions.tolist(),
+            "rotations": state.rotations.tolist(),
+            "linear_velocities": state.linear_velocities.tolist(),
+            "angular_velocities": state.angular_velocities.tolist(),
+        },
         "history": history,
+    }
+
+
+def _interpolate_reference_state(
+    reference_state: dict[str, object],
+    material_coordinates: np.ndarray,
+) -> dict[str, np.ndarray]:
+    reference_coordinates = np.asarray(
+        reference_state["material_coordinate"], dtype=np.float64
+    )
+    reference_positions = np.asarray(reference_state["positions"], dtype=np.float64)
+    reference_rotations = np.asarray(reference_state["rotations"], dtype=np.float64)
+    reference_linear = np.asarray(
+        reference_state["linear_velocities"], dtype=np.float64
+    )
+    reference_angular = np.asarray(
+        reference_state["angular_velocities"], dtype=np.float64
+    )
+    if (
+        reference_coordinates.ndim != 1
+        or len(reference_coordinates) < 2
+        or np.any(np.diff(reference_coordinates) <= 0.0)
+    ):
+        raise ValueError("reference material coordinates must be strictly increasing")
+    if material_coordinates.ndim != 1 or np.any(
+        (material_coordinates < reference_coordinates[0])
+        | (material_coordinates > reference_coordinates[-1])
+    ):
+        raise ValueError("comparison coordinates must lie inside the reference domain")
+
+    positions = np.column_stack([
+        np.interp(material_coordinates, reference_coordinates, reference_positions[:, axis])
+        for axis in range(3)
+    ])
+    linear = np.column_stack([
+        np.interp(material_coordinates, reference_coordinates, reference_linear[:, axis])
+        for axis in range(3)
+    ])
+    angular = np.column_stack([
+        np.interp(material_coordinates, reference_coordinates, reference_angular[:, axis])
+        for axis in range(3)
+    ])
+
+    rotations = np.empty((len(material_coordinates), 3, 3), dtype=np.float64)
+    for output_index, coordinate in enumerate(material_coordinates):
+        right = int(np.searchsorted(reference_coordinates, coordinate, side="right"))
+        if right == 0:
+            rotations[output_index] = reference_rotations[0]
+            continue
+        if right >= len(reference_coordinates):
+            rotations[output_index] = reference_rotations[-1]
+            continue
+        left = right - 1
+        width = reference_coordinates[right] - reference_coordinates[left]
+        fraction = float((coordinate - reference_coordinates[left]) / width)
+        relative = reference_rotations[left].T @ reference_rotations[right]
+        rotations[output_index] = (
+            reference_rotations[left] @ so3_exp(fraction * so3_log(relative))
+        )
+    return {
+        "positions": positions,
+        "rotations": rotations,
+        "linear_velocities": linear,
+        "angular_velocities": angular,
+    }
+
+
+def _refinement_error(
+    candidate_case: dict[str, object],
+    reference_case: dict[str, object],
+) -> dict[str, float]:
+    candidate_state = candidate_case["final_state"]
+    reference_state = reference_case["final_state"]
+    coordinates = np.asarray(
+        candidate_state["material_coordinate"], dtype=np.float64
+    )
+    reference = _interpolate_reference_state(reference_state, coordinates)
+
+    position_delta = (
+        np.asarray(candidate_state["positions"], dtype=np.float64)
+        - reference["positions"]
+    )
+    reference_length = max(
+        float(np.sum(np.linalg.norm(np.diff(reference["positions"], axis=0), axis=1))),
+        np.finfo(np.float64).tiny,
+    )
+    position_norms = np.linalg.norm(position_delta, axis=1)
+
+    candidate_rotations = np.asarray(candidate_state["rotations"], dtype=np.float64)
+    orientation_errors = np.array([
+        np.linalg.norm(so3_log(reference["rotations"][index].T @ candidate_rotations[index]))
+        for index in range(len(coordinates))
+    ])
+
+    linear_delta = (
+        np.asarray(candidate_state["linear_velocities"], dtype=np.float64)
+        - reference["linear_velocities"]
+    )
+    angular_delta = (
+        np.asarray(candidate_state["angular_velocities"], dtype=np.float64)
+        - reference["angular_velocities"]
+    )
+    linear_scale = max(
+        float(np.sqrt(np.mean(np.sum(reference["linear_velocities"] ** 2, axis=1)))),
+        np.finfo(np.float64).tiny,
+    )
+    angular_scale = max(
+        float(np.sqrt(np.mean(np.sum(reference["angular_velocities"] ** 2, axis=1)))),
+        np.finfo(np.float64).tiny,
+    )
+    return {
+        "position_rms_relative_to_reference_length": float(
+            np.sqrt(np.mean(position_norms**2)) / reference_length
+        ),
+        "position_max_relative_to_reference_length": float(
+            np.max(position_norms) / reference_length
+        ),
+        "orientation_rms_radians": float(np.sqrt(np.mean(orientation_errors**2))),
+        "orientation_max_radians": float(np.max(orientation_errors)),
+        "linear_velocity_rms_relative": float(
+            np.sqrt(np.mean(np.sum(linear_delta**2, axis=1))) / linear_scale
+        ),
+        "angular_velocity_rms_relative": float(
+            np.sqrt(np.mean(np.sum(angular_delta**2, axis=1))) / angular_scale
+        ),
     }
 
 
@@ -295,6 +427,59 @@ def run_study(
         for damping_mode in DAMPING_MODES
         for dt in ordered_dts
     ]
+    by_key = {
+        (case["nodes"], case["geometry"], case["damping_mode"], case["dt"]): case
+        for case in cases
+    }
+    finest_nodes = ordered_nodes[-1]
+    finest_dt = ordered_dts[-1]
+    spatial_errors = []
+    for node_count in ordered_nodes[:-1]:
+        for geometry in GEOMETRIES:
+            for damping_mode in DAMPING_MODES:
+                for dt in ordered_dts:
+                    candidate = by_key[(node_count, geometry, damping_mode, dt)]
+                    reference = by_key[(finest_nodes, geometry, damping_mode, dt)]
+                    spatial_errors.append({
+                        "geometry": geometry,
+                        "damping_mode": damping_mode,
+                        "dt": dt,
+                        "candidate_nodes": node_count,
+                        "reference_nodes": finest_nodes,
+                        "reference_kind": "finest_spatial_resolution_of_same_discrete_model",
+                        **_refinement_error(candidate, reference),
+                    })
+
+    temporal_errors = []
+    for node_count in ordered_nodes:
+        for geometry in GEOMETRIES:
+            for damping_mode in DAMPING_MODES:
+                candidate = by_key[(node_count, geometry, damping_mode, ordered_dts[0])]
+                reference = by_key[(node_count, geometry, damping_mode, finest_dt)]
+                temporal_errors.append({
+                    "geometry": geometry,
+                    "damping_mode": damping_mode,
+                    "nodes": node_count,
+                    "candidate_dt": ordered_dts[0],
+                    "reference_dt": finest_dt,
+                    "reference_kind": "smallest_timestep_of_same_discrete_model",
+                    **_refinement_error(candidate, reference),
+                })
+    refinement_error_names = (
+        "position_rms_relative_to_reference_length",
+        "position_max_relative_to_reference_length",
+        "orientation_rms_radians",
+        "orientation_max_radians",
+        "linear_velocity_rms_relative",
+        "angular_velocity_rms_relative",
+    )
+    if not all(
+        np.isfinite(entry[name])
+        for entry in spatial_errors + temporal_errors
+        for name in refinement_error_names
+    ):
+        raise FloatingPointError("refinement comparison produced a non-finite error")
+
     return {
         "model": "local_nodal_shearable_cosserat_rod",
         "integrator": "implicit_euler_with_frozen_step_inertia_and_no_gyroscopic_term",
@@ -308,6 +493,18 @@ def run_study(
         "relative_nonlinear_tolerance": 2e-9,
         "spatial_refinement_is_provided_by_node_counts": list(ordered_nodes),
         "time_refinement_is_provided_by_dts": list(ordered_dts),
+        "spatial_reference": "finest_node_count_at_same_geometry_damping_and_timestep",
+        "temporal_reference": "smallest_timestep_at_same_geometry_damping_and_node_count",
+        "refinement_metrics": [
+            "position_rms_relative_to_reference_length",
+            "position_max_relative_to_reference_length",
+            "orientation_rms_radians",
+            "orientation_max_radians",
+            "linear_velocity_rms_relative",
+            "angular_velocity_rms_relative",
+        ],
+        "spatial_refinement_errors": spatial_errors,
+        "temporal_refinement_errors": temporal_errors,
         "damping_modes": {
             name: {"mass_per_second": values[0], "stiffness_seconds": values[1]}
             for name, values in DAMPING_MODES.items()
