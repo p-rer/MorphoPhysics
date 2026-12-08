@@ -8,9 +8,9 @@ import numpy as np
 
 
 @dataclass(frozen=True)
-class CGResult:
+class LinearSolveResult:
     solution: np.ndarray
-    iterations: int
+    iterations: int | None
     relative_residual: float
     converged: bool
     method: str = "cg"
@@ -18,9 +18,14 @@ class CGResult:
 
 
 class SolverConvergenceError(RuntimeError):
-    def __init__(self, result: CGResult) -> None:
+    def __init__(self, result: LinearSolveResult) -> None:
+        termination = (
+            f"after {result.iterations} iterations"
+            if result.iterations is not None
+            else "with the direct solve"
+        )
         super().__init__(
-            f"{result.method} did not converge after {result.iterations} iterations "
+            f"{result.method} did not meet the residual tolerance {termination} "
             f"(relative residual {result.relative_residual:.3e})"
         )
         self.result = result
@@ -33,7 +38,7 @@ def conjugate_gradient(
     *,
     tolerance: float = 1e-10,
     max_iterations: int | None = None,
-) -> CGResult:
+) -> LinearSolveResult:
     b = np.asarray(rhs, dtype=np.float64)
     if b.ndim != 1 or b.size == 0:
         raise ValueError("rhs must be a non-empty 1D array")
@@ -54,7 +59,7 @@ def conjugate_gradient(
     norm_b = float(np.linalg.norm(b))
     x = np.zeros_like(b)
     if norm_b == 0.0:
-        return CGResult(x, 0, 0.0, True, "cg", preconditioner)
+        return LinearSolveResult(x, 0, 0.0, True, "cg", preconditioner)
 
     r = b.copy()
     z = r / d
@@ -89,7 +94,7 @@ def conjugate_gradient(
             if not math.isfinite(true_relative_residual):
                 raise FloatingPointError("true conjugate-gradient residual became non-finite")
             if true_relative_residual <= tolerance:
-                return CGResult(x_next, iteration, true_relative_residual, True, "cg", preconditioner)
+                return LinearSolveResult(x_next, iteration, true_relative_residual, True, "cg", preconditioner)
             x = x_next
             r = true_residual
             z = r / d
@@ -114,7 +119,7 @@ def conjugate_gradient(
     relative_residual = float(np.linalg.norm(true_residual)) / norm_b
     if not math.isfinite(relative_residual):
         raise FloatingPointError("true conjugate-gradient residual became non-finite")
-    return CGResult(x, limit, relative_residual, relative_residual <= tolerance, "cg", preconditioner)
+    return LinearSolveResult(x, limit, relative_residual, relative_residual <= tolerance, "cg", preconditioner)
 
 
 def solve_tridiagonal(
@@ -263,7 +268,7 @@ class ImplicitLinearChain:
         external_force: np.ndarray | None = None,
         *,
         solver: str = "cg",
-    ) -> dict[str, float | int | str]:
+    ) -> dict[str, float | int | str | None]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
         if solver not in {"cg", "thomas"}:
@@ -302,9 +307,9 @@ class ImplicitLinearChain:
             relative_residual = relative_residual / rhs_norm if rhs_norm > 0.0 else relative_residual
             if not math.isfinite(relative_residual):
                 raise FloatingPointError("Thomas solver residual is non-finite")
-            result = CGResult(
+            result = LinearSolveResult(
                 next_velocity,
-                0,
+                None,
                 relative_residual,
                 relative_residual <= self.tolerance,
                 "thomas",
@@ -330,7 +335,7 @@ class ImplicitLinearChain:
         if not math.isfinite(relative_residual):
             raise FloatingPointError("normalized system residual is non-finite")
         if relative_residual > self.tolerance:
-            raise SolverConvergenceError(CGResult(
+            raise SolverConvergenceError(LinearSolveResult(
                 next_v,
                 result.iterations,
                 relative_residual,
