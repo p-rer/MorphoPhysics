@@ -21,6 +21,14 @@ from experiments.strand_dynamics.cosserat_exact_hessian import assemble_exact_he
 from experiments.strand_dynamics.cosserat_rod import _skew, so3_exp
 
 
+def _spatial_inertia_directional_derivative(
+    inertia: np.ndarray,
+    world_direction: np.ndarray,
+) -> np.ndarray:
+    generator = _skew(world_direction)
+    return generator @ inertia - inertia @ generator
+
+
 def _finite_array(value: np.ndarray, shape: tuple[int, ...], name: str) -> np.ndarray:
     result = np.asarray(value, dtype=np.float64)
     if result.shape != shape or not np.all(np.isfinite(result)):
@@ -163,7 +171,10 @@ def spatial_momentum_residual(
     The unknown is (dx_i, phi_i), with x_{n+1}=x_n+dx and
     R_{n+1}=Exp(phi^)R_n. Endpoint velocity is dx/dt and phi/dt.
     Translational momentum uses lumped masses. Rotational momentum uses
-    configuration-dependent spatial inertia I(R)=R J_body R^T.
+    configuration-dependent spatial inertia I(R)=R J_body R^T. Its
+    orientation dependence carries the gyroscopic contribution implicitly:
+    d(I omega)/dt = I omega_dot + omega x (I omega). The endpoint momentum
+    difference is used instead of adding a separate gyroscopic torque.
 
     Each rotational balance is pulled back to the phi chart by J_l(phi)^T.
     Elastic forces/torques are the exact endpoint gradient of the discrete
@@ -335,7 +346,7 @@ def spatial_momentum_jacobian(
             world_direction = left_jacobian @ direction
             generator = _skew(world_direction)
             inertia_direction = (
-                generator @ inertia_next - inertia_next @ generator
+                _spatial_inertia_directional_derivative(inertia_next, world_direction)
                 if inertia_mode == "configuration_dependent"
                 else np.zeros((3, 3), dtype=np.float64)
             )
