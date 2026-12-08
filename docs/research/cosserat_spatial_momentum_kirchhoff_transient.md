@@ -82,3 +82,19 @@ The command writes full time histories and refinement comparisons as JSON. Workf
 ## Acceptance boundary
 
 This layer validates the fixed-node constraint, the objectivity of the newer configuration-dependent spatial-momentum step over the three rest geometries, and its transient response in a linear slender-beam overlap regime. It does not validate large-amplitude nonlinear DER trajectories, contact, material plasticity, all constitutive branches, or production C++ implementation. Issue #55 should only be closed after the matching CI artifacts have been inspected and the measured approximation envelope is explicitly scoped to the tested geometries, resolutions, time steps, and transient horizon.
+
+
+## Long-horizon approximation envelope
+
+In addition to the fine-step 10 ms ablation already recorded in Issue #55, the CI executes a 0.5 s sweep of the same four residual/linearization/damping choices. It covers straight, curved, and twisted rods, 3/4/5 nodes, and 5/2.5 ms time steps. Each geometry, node-count, and timestep combination starts from the same deterministic non-rigid velocity field. The configuration-dependent inertia + exact-Hessian residual is the reference; frozen inertia changes the discrete residual, Gauss--Newton changes the Jacobian only, and Rayleigh damping changes the modeled dissipative equations.
+
+This longer run is a separate timestep regime from the 0.5/0.25 ms, 10 ms sweep. Its measured error envelope is reported independently and must not be pooled with the fine-step data. The artifact stores the per-step residual and state history, energy/momentum changes, final state differences, failure counts, and the exact parameter set.
+
+Reproduction:
+
+```bash
+python -m experiments.strand_dynamics.run_cosserat_momentum_ablation \
+  --nodes 3 4 5 --geometries straight curved twisted \
+  --dts 0.005 0.0025 --final-time 0.5 \
+  --output build/cosserat-momentum-ablation-long.json
+```
