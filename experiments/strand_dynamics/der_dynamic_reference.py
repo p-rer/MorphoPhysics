@@ -179,7 +179,7 @@ def run_case(
             state,
             rod_mass,
             dt,
-            fixed_nodes=(0),
+            fixed_nodes=(0,),
             inertia_mode="configuration_dependent",
             elastic_hessian_mode="exact",
             max_iterations=max_iterations,
