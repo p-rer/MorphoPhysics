@@ -44,10 +44,13 @@ theorem blockDiagonal_posDef_of_forall_posDef
       (Matrix.blockDiagonal blocks).PosSemidef :=
     blockDiagonal_posSemidef_of_forall_posSemidef
       blocks (fun s => (hBlocks s).posSemidef)
-  apply hSemidefinite.posDef_iff_isUnit.mpr
-  rw [Matrix.isUnit_iff_isUnit_det, Matrix.det_blockDiagonal, IsUnit.prod_univ_iff]
-  intro s
-  exact (Matrix.isUnit_iff_isUnit_det _).mp (hBlocks s).isUnit
+  have hDetPositive : 0 < (Matrix.blockDiagonal blocks).det := by
+    rw [Matrix.det_blockDiagonal]
+    exact Finset.prod_pos (fun s _ => (hBlocks s).det_pos)
+  have hDetUnit : IsUnit (Matrix.blockDiagonal blocks).det :=
+    isUnit_iff_ne_zero.mpr hDetPositive.ne'
+  exact hSemidefinite.posDef_iff_isUnit.mpr
+    ((Matrix.isUnit_iff_isUnit_det _).mpr hDetUnit)
 
 /-- Applying the rest-state rod phase SPD condition independently to every
 strand gives an SPD block-diagonal batch operator. -/
