@@ -258,6 +258,73 @@ class CosseratDynamicsTests(unittest.TestCase):
         np.testing.assert_array_equal(result.state.positions, original_positions)
         np.testing.assert_array_equal(result.state.rotations, original_rotations)
 
+    def test_fixed_root_remains_attached_under_gravity(self):
+        rod = make_rod(6, stiffness=20.0)
+        state = make_state(rod)
+        root_position = state.positions[0].copy()
+        root_rotation = state.rotations[0].copy()
+        result = implicit_euler_step(
+            rod, state, make_mass(rod), 1.0 / 120.0,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(fixed_nodes=(0,), mass_damping=0.02),
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+        np.testing.assert_array_equal(result.state.positions[0], root_position)
+        np.testing.assert_array_equal(result.state.rotations[0], root_rotation)
+        np.testing.assert_array_equal(result.state.linear_velocities[0], np.zeros(3))
+        np.testing.assert_array_equal(result.state.angular_velocities[0], np.zeros(3))
+        self.assertGreater(float(np.linalg.norm(result.state.positions[-1] - state.positions[-1])), 0.0)
+
+    def test_fixed_nodes_are_eliminated_as_a_principal_path_submatrix(self):
+        rod = make_rod(6, curvature=True, stiffness=4.0)
+        state = make_state(rod, perturb=True)
+        fixed_nodes = (0, 3)
+        options = ImplicitEulerOptions(fixed_nodes=fixed_nodes, mass_damping=0.03)
+        system = assemble_implicit_euler_newton_system(
+            rod, state, make_mass(rod), 1.0 / 120.0,
+            gravity=np.array((0.0, -9.81, 0.0)), options=options,
+        )
+        free_nodes = np.array((1, 2, 4, 5))
+        np.testing.assert_array_equal(system["free_nodes"], free_nodes)
+        diagonal = np.asarray(system["diagonal"])
+        lower = np.asarray(system["lower"])
+        rhs = np.asarray(system["rhs"]).reshape(-1)
+        self.assertEqual(diagonal.shape, (len(free_nodes), 6, 6))
+        self.assertTrue(np.allclose(lower[2], 0.0))
+        dense = np.zeros((6 * len(free_nodes), 6 * len(free_nodes)))
+        for index in range(len(free_nodes)):
+            current = slice(6 * index, 6 * (index + 1))
+            dense[current, current] = diagonal[index]
+            if index + 1 < len(free_nodes):
+                following = slice(6 * (index + 1), 6 * (index + 2))
+                dense[following, current] = lower[index]
+                dense[current, following] = lower[index].T
+        np.linalg.cholesky(dense)
+        result = solve_block_tridiagonal_spd(diagonal, lower, rhs)
+        reference = np.linalg.solve(dense, rhs)
+        np.testing.assert_allclose(result.solution.reshape(-1), reference, rtol=2e-10, atol=2e-10)
+
+    def test_fixed_node_velocity_and_indices_are_validated(self):
+        rod = make_rod(4)
+        state = make_state(rod)
+        moving_root = RodDynamicState(
+            state.positions, state.rotations,
+            np.array(state.linear_velocities), state.angular_velocities, state.time,
+        )
+        moving_root.linear_velocities[0, 0] = 0.1
+        with self.assertRaises(ValueError):
+            implicit_euler_step(
+                rod, moving_root, make_mass(rod), 0.01,
+                options=ImplicitEulerOptions(fixed_nodes=(0,)),
+            )
+        with self.assertRaises(ValueError):
+            implicit_euler_step(
+                rod, state, make_mass(rod), 0.01,
+                options=ImplicitEulerOptions(fixed_nodes=(4,)),
+            )
+        with self.assertRaises(ValueError):
+            ImplicitEulerOptions(fixed_nodes=(0, 0)).validate()
+
     def test_invalid_timestep_and_mass_are_rejected(self):
         rod = make_rod(3)
         state = make_state(rod)

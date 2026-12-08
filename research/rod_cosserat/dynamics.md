@@ -64,3 +64,10 @@ The tests cover lumped mass conservation, positive sectional rotary inertia, a d
 The first convergence study must vary physical length, density, section, stiffness, node resolution, and time step while holding material quantities fixed. Results should include true nonlinear residuals, true linear residuals, Newton iterations, line-search trials, mechanical energy change, estimated damping dissipation, failures, and wall time. Hosted-runner times are environment-specific.
 
 This phase does not include end constraints, contact, friction, self-contact, aerodynamic forces, plasticity, or a full exact Newton Hessian. The local nodal model permits shear. Its behavior must be compared against the current DER baseline and a constrained or carefully regularized Kirchhoff limit before selecting a production strand model. The angular-momentum balance and gyroscopic response also require a separate verification stage.
+
+
+## Root attachment and convergence measurement
+
+A set of fully fixed nodal configurations can be supplied through \`ImplicitEulerOptions.fixed_nodes\`. These nodes are removed by principal-submatrix elimination; the remaining free nodes retain a block-tridiagonal matrix, with zero links across any fixed-node gaps. Fixed-node velocities and increments must be zero. Reactions at fixed nodes are not reconstructed in this phase. This provides a minimal strand-root attachment while keeping the constraint handling separate from the constitutive model.
+
+The convergence runner holds length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares coarse spatial solutions with the finest computed spatial solution at the same time step and coarse time-step solutions with the smallest computed time step at the same spatial resolution. Position fields are linearly resampled and rotations are interpolated geodesically on SO(3). The reference is the finest computed run, not an exact solution; observed errors therefore measure refinement consistency rather than absolute error or a proven convergence order.

@@ -71,10 +71,16 @@ class ImplicitEulerOptions:
     mass_damping: float = 0.0
     stiffness_damping: float = 0.0
     rotation_chart_limit: float = math.pi - 1e-5
+    fixed_nodes: tuple[int, ...] = ()
 
     def validate(self) -> None:
         if self.max_iterations < 0 or self.max_line_search_iterations < 1:
             raise ValueError("iteration limits must be non-negative (line search at least one)")
+        if any(not isinstance(node, int) or isinstance(node, bool) or node < 0
+               for node in self.fixed_nodes):
+            raise ValueError("fixed_nodes must contain non-negative integer indices")
+        if len(set(self.fixed_nodes)) != len(self.fixed_nodes):
+            raise ValueError("fixed_nodes must not contain duplicate indices")
         scalars = (
             self.relative_tolerance,
             self.absolute_tolerance,
@@ -432,6 +438,39 @@ def _prepare_step_terms(
     )
 
 
+
+def _free_node_indices(options: ImplicitEulerOptions, node_count: int) -> np.ndarray:
+    if any(node >= node_count for node in options.fixed_nodes):
+        raise ValueError("fixed node index exceeds the rod node count")
+    fixed = set(options.fixed_nodes)
+    free = np.asarray(
+        [node for node in range(node_count) if node not in fixed],
+        dtype=np.int64,
+    )
+    if len(free) == 0:
+        raise ValueError("at least one rod node must remain unconstrained")
+    return free
+
+
+def _restrict_path_bands(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+    free_nodes: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Extract a principal path submatrix, retaining zero links across fixed nodes."""
+    reduced_diagonal = np.asarray(diagonal, dtype=np.float64)[free_nodes].copy()
+    block_size = reduced_diagonal.shape[1]
+    reduced_lower = np.zeros(
+        (max(0, len(free_nodes) - 1), block_size, block_size),
+        dtype=np.float64,
+    )
+    for index in range(len(free_nodes) - 1):
+        left = int(free_nodes[index])
+        right = int(free_nodes[index + 1])
+        if right == left + 1:
+            reduced_lower[index] = lower[left]
+    return reduced_diagonal, reduced_lower
+
 def _assemble_newton_system(
     rod: DiscreteCosseratRod,
     state: RodDynamicState,
@@ -441,28 +480,41 @@ def _assemble_newton_system(
     system_lower: np.ndarray,
     rhs_base: np.ndarray,
     options: ImplicitEulerOptions,
+    free_nodes: np.ndarray,
 ) -> dict[str, np.ndarray | float]:
+    fixed_nodes = np.setdiff1d(np.arange(len(state.positions)), free_nodes, assume_unique=True)
+    if fixed_nodes.size and not np.allclose(increment[fixed_nodes], 0.0, atol=1e-14, rtol=0.0):
+        raise ValueError("fixed-node increments must be zero")
     positions, rotations = _configuration_from_increment(
         rod, state, increment, options.rotation_chart_limit
     )
     stiffness_diagonal, stiffness_lower, gradient = _assemble_gauss_newton_bands(
         rod, positions, rotations, increment
     )
-    diagonal = system_diagonal + dt**2 * stiffness_diagonal
-    lower = system_lower + dt**2 * stiffness_lower
-    inertial_product = block_tridiagonal_matvec(
-        system_diagonal, system_lower, increment
+    full_diagonal = system_diagonal + dt**2 * stiffness_diagonal
+    full_lower = system_lower + dt**2 * stiffness_lower
+    diagonal, lower = _restrict_path_bands(
+        full_diagonal, full_lower, free_nodes
     )
-    residual = inertial_product - rhs_base + dt**2 * gradient
+    reduced_system_diagonal, reduced_system_lower = _restrict_path_bands(
+        system_diagonal, system_lower, free_nodes
+    )
+    reduced_increment = increment[free_nodes]
+    reduced_rhs_base = rhs_base[free_nodes]
+    reduced_gradient = gradient[free_nodes]
+    inertial_product = block_tridiagonal_matvec(
+        reduced_system_diagonal, reduced_system_lower, reduced_increment
+    )
+    residual = inertial_product - reduced_rhs_base + dt**2 * reduced_gradient
     energy = rod.elastic_energy(positions, rotations)["total"]
     objective = (
-        0.5 * float(np.sum(increment * inertial_product))
-        - float(np.sum(increment * rhs_base))
+        0.5 * float(np.sum(reduced_increment * inertial_product))
+        - float(np.sum(reduced_increment * reduced_rhs_base))
         + dt**2 * energy
     )
     scale = max(
-        float(np.linalg.norm(rhs_base)),
-        dt**2 * float(np.linalg.norm(gradient)),
+        float(np.linalg.norm(reduced_rhs_base)),
+        dt**2 * float(np.linalg.norm(reduced_gradient)),
         float(np.linalg.norm(inertial_product)),
         np.finfo(np.float64).tiny,
     )
@@ -471,12 +523,12 @@ def _assemble_newton_system(
         "lower": lower,
         "rhs": -residual,
         "residual": residual,
+        "free_nodes": free_nodes,
         "objective": objective,
         "energy": energy,
         "scale": scale,
         "relative_residual": float(np.linalg.norm(residual) / scale),
     }
-
 
 def assemble_implicit_euler_newton_system(
     rod: DiscreteCosseratRod,
@@ -507,6 +559,14 @@ def assemble_implicit_euler_newton_system(
         if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
             raise ValueError("gravity must be a finite 3D vector")
         force[:, :3] += masses.masses[:, None] * acceleration
+    free_nodes = _free_node_indices(solver_options, len(current.positions))
+    if solver_options.fixed_nodes:
+        fixed = np.asarray(solver_options.fixed_nodes, dtype=np.int64)
+        fixed_velocity = np.column_stack((
+            current.linear_velocities[fixed], current.angular_velocities[fixed]
+        ))
+        if not np.allclose(fixed_velocity, 0.0, atol=1e-12, rtol=0.0):
+            raise ValueError("fixed-node velocities must be zero")
     terms = _prepare_step_terms(
         rod, current, masses, dt, force, solver_options
     )
@@ -516,7 +576,8 @@ def assemble_implicit_euler_newton_system(
         else np.asarray(increment, dtype=np.float64)
     )
     return _assemble_newton_system(
-        rod, current, delta, dt, terms[1], terms[2], terms[3], solver_options
+        rod, current, delta, dt, terms[1], terms[2], terms[3],
+        solver_options, free_nodes
     )
 
 
@@ -550,6 +611,15 @@ def implicit_euler_step(
             raise ValueError("gravity must be a finite 3D vector")
         force[:, :3] += masses.masses[:, None] * acceleration
 
+    free_nodes = _free_node_indices(solver_options, count)
+    if solver_options.fixed_nodes:
+        fixed = np.asarray(solver_options.fixed_nodes, dtype=np.int64)
+        fixed_velocity = np.column_stack((
+            current.linear_velocities[fixed], current.angular_velocities[fixed]
+        ))
+        if not np.allclose(fixed_velocity, 0.0, atol=1e-12, rtol=0.0):
+            raise ValueError("fixed-node velocities must be zero")
+
     before_energy = rod.elastic_energy(current.positions, current.rotations)["total"]
     before_kinetic = _kinetic_energy(current, masses)
     terms = _prepare_step_terms(rod, current, masses, dt, force, solver_options)
@@ -567,7 +637,7 @@ def implicit_euler_step(
         try:
             system = _assemble_newton_system(
                 rod, current, increment, dt, system_diagonal, system_lower,
-                rhs_base, solver_options
+                rhs_base, solver_options, free_nodes
             )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
             status = f"assembly_failed: {error}"
@@ -605,8 +675,9 @@ def implicit_euler_step(
             status = "linear_true_residual_failed"
             iterations = iteration
             break
-        direction = np.asarray(linear.solution).reshape(count, 6)
-        directional_derivative = float(np.sum(residual * direction))
+        direction = np.zeros_like(increment)
+        direction[free_nodes] = np.asarray(linear.solution).reshape(len(free_nodes), 6)
+        directional_derivative = float(np.sum(residual * direction[free_nodes]))
         if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
             status = "non_descent_newton_direction"
             iterations = iteration

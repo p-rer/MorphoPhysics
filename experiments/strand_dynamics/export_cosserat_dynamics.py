@@ -59,6 +59,8 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
     ])
     linear_velocity = rng.normal(scale=0.015, size=rest_positions.shape)
     angular_velocity = rng.normal(scale=0.02, size=rest_positions.shape)
+    linear_velocity[0] = 0.0
+    angular_velocity[0] = 0.0
     state = RodDynamicState(
         positions, rotations, linear_velocity, angular_velocity, 0.0
     )
@@ -66,6 +68,7 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
         mass_damping=0.04,
         stiffness_damping=0.0015,
         relative_tolerance=1e-10,
+        fixed_nodes=(0,),
     )
     system = assemble_implicit_euler_newton_system(
         rod, state, mass, dt,

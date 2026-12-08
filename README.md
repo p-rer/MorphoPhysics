@@ -162,7 +162,7 @@ Each individual line variant remains a global non-overlapping partition. The add
 
 The local nodal Cosserat reference now has a first implicit-Euler dynamics layer. Each node carries position and a proper rotation, with world-frame translational and angular velocities. Nodal mass and sectional rotary inertia are obtained from density, cross-section area, principal area moments, and rest-edge dual lengths. The step solves a nonlinear backward-Euler objective using exact first energy derivatives, chart-transformed Gauss-Newton blocks, a no-pivot 6x6 block-tridiagonal LDLT reference solver, and Armijo backtracking.
 
-A failed nonlinear solve, non-positive Schur pivot, non-finite candidate, or failed line search returns the original state without mutation. The linear residual is recomputed from the assembled bands. Rayleigh damping is frozen per step as mass-proportional damping plus a stiffness-proportional term based on the initial-configuration Gauss-Newton stiffness. Rotational inertia is also frozen at the start of the step; gyroscopic effects, end constraints, and contact are not included.
+Fully fixed nodes can be eliminated from the path system; the reference runner fixes node 0 as a strand-root attachment, and the reduced matrix remains block tridiagonal (with zero links across fixed-node gaps). Fixed-node velocities must be zero and reaction forces are not reconstructed in this phase. A failed nonlinear solve, non-positive Schur pivot, non-finite candidate, or failed line search returns the original state without mutation. The linear residual is recomputed from the assembled bands. Rayleigh damping is frozen per step as mass-proportional damping plus a stiffness-proportional term based on the initial-configuration Gauss-Newton stiffness. Rotational inertia is also frozen at the start of the step; gyroscopic effects, general articulated-joint constraints, and contact are not included.
 
 Run the small deterministic timestep/resolution study:
 
@@ -170,7 +170,7 @@ Run the small deterministic timestep/resolution study:
 python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 8 16 32 --dts 0.0083333333 0.0166666667 --steps 12 --output build/cosserat-dynamics.json
 \`\`\`
 
-The study reports true nonlinear residuals, Newton iterations, line-search trials through the step diagnostics, mechanical energy changes, and wall time. The Python reference is also used to export actual implicit Newton matrices for verification by the existing C++ block-tridiagonal LDLT kernel:
+The study holds physical length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares spatial refinement against the finest computed mesh and time refinement against the smallest computed step, reporting RMS and maximum position errors, orientation-angle errors on SO(3), velocity errors, true nonlinear and linear residuals, Newton iterations, line-search trials, damping and energy diagnostics, and wall time. The reference is the finest computed run, not an exact solution, so these are refinement-consistency measurements rather than absolute-error or convergence-order proofs. The Python reference is also used to export actual implicit Newton matrices for verification by the existing C++ block-tridiagonal LDLT kernel:
 
 \`\`\`bash
 python -m experiments.strand_dynamics.export_cosserat_dynamics --nodes 3 5 8 --dts 0.0083333333 0.0166666667 --seeds 1729 1730 --output-dir build/cosserat-dynamic-systems
