@@ -28,7 +28,7 @@ The initial experiment focuses on a flexible strand. It provides a small test be
 - `experiments/`: numerical experiments and scripts.
 - `tests/`: automated checks for numerical behavior.
 - `MorphoPhysics/`: Lean formalization of idealized mathematical properties.
-- `cpp/`: future C++ runtime implementation.
+- `cpp/`: native C++ numerical kernels, tests, and benchmarks.
 
 The layout will evolve as the validated models and implementation boundaries become clearer.
 
@@ -57,6 +57,28 @@ The solver uses Verlet-style position integration and XPBD constraints. Stretch 
 The first discrete-rod prototype defines material frames on the edges of a 3D polyline and measures axial stretch, two material-frame bending components, and material twist. Its configuration includes vertex positions, a base material director, and unwrapped twist increments at interior joints; rotating the geometry and director together preserves the rest energy. Curved and helical reference configurations are stored as rest states rather than being forced toward a straight centerline. The elastic energy separates axial rigidity, two bending rigidities, and torsional rigidity.
 
 This is a kinematic and constitutive reference, not yet a dynamic rod solver: it does not compute force gradients, integrate positions or twist in time, or handle contact. The discrete curvature uses the curvature-binormal representation and rejects antiparallel adjacent tangents, where that representation is singular. Twist increments are unwrapped generalized coordinates at interior joints. The tests isolate stretch, bend, and twist responses, verify zero rest energy for straight, curved, and helical configurations, and check objectivity under rigid-body rotation.
+
+
+## C++ native solver: tridiagonal LDLᵀ for rod material phases
+
+The fixed-geometry discrete-rod material-phase Hessian is exactly tridiagonal. The C++17 header-only kernel in `cpp/include/morphophysics/solvers/tridiagonal_ldlt.hpp` factors this scalar SPD system as (A = LDL^T) and solves it in (O(n)) time and (O(n)) storage. It performs no pivoting, diagonal shifting, or hidden regularization; non-finite inputs and non-positive computed pivots are explicit errors.
+
+Build and run the native tests:
+
+```bash
+cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
+cmake --build build/cpp --parallel
+ctest --test-dir build/cpp --output-on-failure
+```
+
+The native benchmark consumes actual phase Hessian bands and right-hand sides exported by the Python reference model:
+
+```bash
+python -m experiments.strand_dynamics.export_rod_phase_systems --vertices 32 64 128 256 512 1024 --seeds 1729 1730 --output build/rod-phase-systems
+build/cpp/benchmark_rod_phase_ldlt --input-dir build/rod-phase-systems --repeats 1000 --samples 7 --output build/rod-phase-cpp-benchmark.csv
+```
+
+In the initial GitHub Actions run, the 1022-DOF phase system took a median of about 17.1 microseconds for factorization plus solve, with a recomputed true relative residual below (9.2\times10^{-17}) and relative solution error against the NumPy dense reference below (2.1\times10^{-14}). This timing is specific to the hosted runner and benchmark setup. It measures the fixed-geometry phase subsystem only, not a dynamic rod simulation or the fully coupled position-phase system. The Lean rest-state theorem gives the exact-arithmetic SPD condition under its explicit assumptions; runtime pivot checks remain necessary.
 
 ## Python experiment: batched oscillator solver baseline
 

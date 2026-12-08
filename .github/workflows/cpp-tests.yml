@@ -1,0 +1,46 @@
+name: C++ solver tests and rod phase benchmark
+
+on:
+  push:
+    branches: [main, "cpp/**"]
+    paths:
+      - "cpp/**"
+      - "experiments/strand_dynamics/export_rod_phase_systems.py"
+      - ".github/workflows/cpp-tests.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "cpp/**"
+      - "experiments/strand_dynamics/export_rod_phase_systems.py"
+      - ".github/workflows/cpp-tests.yml"
+  workflow_dispatch:
+
+jobs:
+  cpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/cpp --config Release --parallel 2
+      - run: ctest --test-dir build/cpp --output-on-failure
+      - run: >-
+          python -m experiments.strand_dynamics.export_rod_phase_systems
+          --vertices 32 64 128 256 512 1024
+          --seeds 1729 1730
+          --output build/rod-phase-systems
+      - run: >-
+          build/cpp/benchmark_rod_phase_ldlt
+          --input-dir build/rod-phase-systems
+          --repeats 1000
+          --samples 7
+          --output build/rod-phase-cpp-benchmark.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rod-phase-cpp-benchmark
+          path: build/rod-phase-cpp-benchmark.csv
+          if-no-files-found: error
