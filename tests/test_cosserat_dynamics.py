@@ -387,8 +387,8 @@ class CosseratDynamicsTests(unittest.TestCase):
         rod = make_rod(6, curvature=True, stiffness=18.0)
         state = make_state(rod, velocity_scale=0.01, perturb=True)
         mass = make_mass(rod)
+        gravity = np.array((0.0, -9.81, 0.0))
         common = dict(
-            gravity=np.array((0.0, -9.81, 0.0)),
             max_iterations=40,
             relative_tolerance=1e-11,
             absolute_tolerance=1e-14,
@@ -398,10 +398,12 @@ class CosseratDynamicsTests(unittest.TestCase):
         )
         short_scale = implicit_euler_step(
             rod, state, mass, 1.0 / 240.0,
+            gravity=gravity,
             options=ImplicitEulerOptions(**common, rotation_length_scale=0.2),
         )
         long_scale = implicit_euler_step(
             rod, state, mass, 1.0 / 240.0,
+            gravity=gravity,
             options=ImplicitEulerOptions(**common, rotation_length_scale=1.6),
         )
         self.assertTrue(short_scale.success, short_scale.diagnostics.status)
