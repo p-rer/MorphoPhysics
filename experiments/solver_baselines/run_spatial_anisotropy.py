@@ -22,6 +22,7 @@ def make_spatial_lattice(
     anisotropy_ratio: float,
     transition_width: float,
     mass_ratio: float,
+    stiffness_ratio: float,
     seed: int,
     tolerance: float = 1e-9,
 ) -> tuple[TriangularSpringLattice, int]:
@@ -33,6 +34,8 @@ def make_spatial_lattice(
         raise ValueError("transition_width must be finite and between zero and one")
     if not math.isfinite(mass_ratio) or mass_ratio < 1.0:
         raise ValueError("mass_ratio must be finite and at least one")
+    if not math.isfinite(stiffness_ratio) or stiffness_ratio < 1.0:
+        raise ValueError("stiffness_ratio must be finite and at least one")
 
     count = size * size
     mass_rng = np.random.default_rng(seed)
@@ -69,7 +72,7 @@ def make_spatial_lattice(
         1.0 + (anisotropy_ratio - 1.0) * (1.0 - positive_weight[negative_edges])
     )
     base_stiffness = stiffness_rng.permutation(
-        np.geomspace(100.0, 1000.0, probe.edge_i.size)
+        np.geomspace(100.0, 100.0 * stiffness_ratio, probe.edge_i.size)
     )
     edge_stiffness = base_stiffness * local_scale
 
@@ -92,6 +95,7 @@ def run_case(
     anisotropy_ratio: float,
     transition_width: float,
     mass_ratio: float,
+    stiffness_ratio: float,
     dt: float,
     seed: int,
     steps: int,
@@ -117,7 +121,7 @@ def run_case(
         warmup, _ = make_spatial_lattice(
             size, anisotropy_ratio=anisotropy_ratio,
             transition_width=transition_width, mass_ratio=mass_ratio,
-            seed=seed, tolerance=tolerance,
+            stiffness_ratio=stiffness_ratio, seed=seed, tolerance=tolerance,
         )
         try:
             for _ in range(warmup_steps):
@@ -189,6 +193,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--anisotropy-ratios", type=float, nargs="+", default=[10.0, 100.0])
     parser.add_argument("--transition-widths", type=float, nargs="+", default=[0.0, 0.1, 0.3])
     parser.add_argument("--mass-ratios", type=float, nargs="+", default=[1.0, 5.0])
+    parser.add_argument("--stiffness-ratios", type=float, nargs="+", default=[10.0, 100.0])
     parser.add_argument("--dts", type=float, nargs="+", default=[1.0 / 60.0, 1.0 / 30.0])
     parser.add_argument("--seeds", type=int, nargs="+", default=[1729, 1730, 1731])
     parser.add_argument("--steps", type=int, default=20)
@@ -215,6 +220,10 @@ def main() -> None:
         not math.isfinite(value) or value < 1.0 for value in args.mass_ratios
     ):
         raise SystemExit("mass ratios must be finite and at least one")
+    if not args.stiffness_ratios or any(
+        not math.isfinite(value) or value < 1.0 for value in args.stiffness_ratios
+    ):
+        raise SystemExit("stiffness ratios must be finite and at least one")
     if not args.dts or any(not math.isfinite(value) or value <= 0.0 for value in args.dts):
         raise SystemExit("timesteps must be finite and positive")
     if not args.seeds or args.steps < 1 or args.repeats < 1 or args.warmup_steps < 0:
@@ -231,13 +240,14 @@ def main() -> None:
     results = []
     for configuration in product(
         args.sizes, args.anisotropy_ratios, args.transition_widths,
-        args.mass_ratios, args.dts, args.seeds,
+        args.mass_ratios, args.stiffness_ratios, args.dts, args.seeds,
     ):
-        size, anisotropy, width, mass_ratio, dt, seed = configuration
+        size, anisotropy, width, mass_ratio, stiffness_ratio, dt, seed = configuration
         for method in methods:
             results.append(run_case(
                 size, anisotropy_ratio=anisotropy, transition_width=width,
-                mass_ratio=mass_ratio, dt=dt, seed=seed, steps=args.steps,
+                mass_ratio=mass_ratio, stiffness_ratio=stiffness_ratio,
+                dt=dt, seed=seed, steps=args.steps,
                 repeats=args.repeats, warmup_steps=args.warmup_steps,
                 tolerance=args.tolerance, method=method,
             ))
