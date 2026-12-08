@@ -295,6 +295,7 @@ class TriangularSpringLattice:
         external_force: np.ndarray | None = None,
         *,
         preconditioner: str = "block_jacobi",
+        line_orientation: int | None = None,
     ) -> dict[str, float | int | str]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
@@ -348,7 +349,13 @@ class TriangularSpringLattice:
                 max_iterations=self.max_iterations,
             )
         else:
-            orientation = int(np.argmax(self.directional_stiffness))
+            orientation = (
+                int(np.argmax(self.directional_stiffness))
+                if line_orientation is None
+                else line_orientation
+            )
+            if orientation not in (0, 1, 2):
+                raise ValueError("line_orientation must be 0, 1, or 2")
             orientation_names = ("horizontal", "positive_slope", "negative_slope")
             result = conjugate_gradient(
                 matvec,
