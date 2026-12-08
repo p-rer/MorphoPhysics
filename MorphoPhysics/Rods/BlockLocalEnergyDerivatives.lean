@@ -7,6 +7,11 @@ noncomputable section
 /-- A state with d scalar degrees of freedom at each of n rod nodes. -/
 abbrev BlockState (n d : ℕ) := Fin n → Fin d → ℝ
 
+/-- A Cosserat rod node represented in a local six-coordinate chart:
+three translational and three rotational coordinates. This is a local-coordinate
+representation; it does not formalize the global SO(3) manifold or retraction. -/
+abbrev CosseratRodBlockState (n : ℕ) := BlockState n 6
+
 /-- Update one component of one node, leaving every other component intact. -/
 def blockCoordinateUpdate {n d : ℕ} (x : BlockState n d)
     (i : Fin n) (component : Fin d) (value : ℝ) : BlockState n d :=
@@ -314,6 +319,227 @@ theorem blockPathEdgeHessianSum_pathBanded
   apply sum_blockEdgeSupported_pathBanded
   intro edge
   exact blockPathEdgePotentialHessian_edgeSupported potentials x edge
+
+
+
+/-- A finite sum of local block-state energy contributions. -/
+def finiteBlockEnergySum {n d : ℕ} {ι : Type*}
+    (terms : Finset ι)
+    (localEnergies : ι → BlockState n d → ℝ) :
+    BlockState n d → ℝ :=
+  fun x => ∑ e ∈ terms, localEnergies e x
+
+/-- The mixed node-component derivative of a finite block-energy sum is the
+sum of the corresponding derivatives of its terms. The inner-coordinate
+differentiability assumption is required along the full outer-coordinate
+line, while the outer assumption is termwise differentiability at the base
+point. These are sufficient, not minimal, hypotheses. -/
+theorem mixedBlockCoordinateDerivative_finiteBlockEnergySum
+    {n d : ℕ} {ι : Type*} (terms : Finset ι)
+    (localEnergies : ι → BlockState n d → ℝ)
+    (x : BlockState n d)
+    (i : Fin n) (componentI : Fin d)
+    (j : Fin n) (componentJ : Fin d)
+    (hInner : ∀ (s : ℝ) (e : ι), e ∈ terms →
+      DifferentiableAt ℝ
+        (fun t => localEnergies e
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x j componentJ s)
+            i componentI t))
+        (blockCoordinateUpdate x j componentJ s i componentI))
+    (hOuter : ∀ (e : ι), e ∈ terms →
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative (localEnergies e)
+          (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ)) :
+    mixedBlockCoordinateDerivative
+      (finiteBlockEnergySum terms localEnergies) x
+      i componentI j componentJ =
+      ∑ e ∈ terms,
+        mixedBlockCoordinateDerivative (localEnergies e) x
+          i componentI j componentJ := by
+  unfold mixedBlockCoordinateDerivative
+  have hFirst (s : ℝ) :
+      firstBlockCoordinateDerivative
+        (finiteBlockEnergySum terms localEnergies)
+        (blockCoordinateUpdate x j componentJ s) i componentI =
+      ∑ e ∈ terms,
+        firstBlockCoordinateDerivative (localEnergies e)
+          (blockCoordinateUpdate x j componentJ s) i componentI := by
+    unfold firstBlockCoordinateDerivative finiteBlockEnergySum
+    exact deriv_fun_sum (fun e he => hInner s e he)
+  calc
+    deriv
+        (fun s => firstBlockCoordinateDerivative
+          (finiteBlockEnergySum terms localEnergies)
+          (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ)
+        =
+      deriv
+        (fun s => ∑ e ∈ terms,
+          firstBlockCoordinateDerivative (localEnergies e)
+            (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ) := by
+          exact congrArg (fun f : ℝ → ℝ => deriv f (x j componentJ))
+            (funext hFirst)
+    _ = ∑ e ∈ terms,
+        deriv
+          (fun s => firstBlockCoordinateDerivative (localEnergies e)
+            (blockCoordinateUpdate x j componentJ s) i componentI)
+          (x j componentJ) := by
+          exact deriv_fun_sum (fun e he => hOuter e he)
+
+/-- Scalar energy contribution of one path edge in the block-coordinate
+state space. -/
+def blockPathEdgeEnergyTerm {n d : ℕ}
+    (potentials :
+      Fin (n - 1) → (Fin d → ℝ) → (Fin d → ℝ) → ℝ)
+    (edge : Fin (n - 1)) (x : BlockState n d) : ℝ :=
+  blockPairPotential (potentials edge)
+    (pathEdgeSource edge) (pathEdgeTarget edge) x
+
+/-- Total block-coordinate path energy, assembled from all adjacent-node
+pair potentials. -/
+def blockPathEdgeEnergySum {n d : ℕ}
+    (potentials :
+      Fin (n - 1) → (Fin d → ℝ) → (Fin d → ℝ) → ℝ) :
+    BlockState n d → ℝ :=
+  finiteBlockEnergySum Finset.univ (blockPathEdgeEnergyTerm potentials)
+
+/-- The Hessian of the total block-coordinate path energy equals the
+assembled local block Hessian sum under the stated termwise second
+differentiability assumptions. -/
+theorem blockPathEdgeEnergySum_hessian_eq_blockPathEdgeHessianSum
+    {n d : ℕ}
+    (potentials :
+      Fin (n - 1) → (Fin d → ℝ) → (Fin d → ℝ) → ℝ)
+    (x : BlockState n d)
+    (i : Fin n) (componentI : Fin d)
+    (j : Fin n) (componentJ : Fin d)
+    (hInner : ∀ (s : ℝ) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun t => blockPathEdgeEnergyTerm potentials edge
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x j componentJ s)
+            i componentI t))
+        (blockCoordinateUpdate x j componentJ s i componentI))
+    (hOuter : ∀ edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative
+          (blockPathEdgeEnergyTerm potentials edge)
+          (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ)) :
+    mixedBlockCoordinateDerivative
+      (blockPathEdgeEnergySum potentials) x
+      i componentI j componentJ =
+      blockPathEdgeHessianSum potentials x
+        (i, componentI) (j, componentJ) := by
+  have hLocalSum :
+      mixedBlockCoordinateDerivative
+        (blockPathEdgeEnergySum potentials) x
+        i componentI j componentJ =
+      ∑ edge : Fin (n - 1),
+        mixedBlockCoordinateDerivative
+          (blockPairPotential (potentials edge)
+            (pathEdgeSource edge) (pathEdgeTarget edge)) x
+          i componentI j componentJ := by
+    have h := mixedBlockCoordinateDerivative_finiteBlockEnergySum
+      (terms := Finset.univ)
+      (localEnergies := blockPathEdgeEnergyTerm potentials)
+      (x := x) (i := i) (componentI := componentI)
+      (j := j) (componentJ := componentJ)
+      (by
+        intro s edge _
+        exact hInner s edge)
+      (by
+        intro edge _
+        exact hOuter edge)
+    have hTerm (edge : Fin (n - 1)) :
+        blockPathEdgeEnergyTerm potentials edge =
+          blockPairPotential (potentials edge)
+            (pathEdgeSource edge) (pathEdgeTarget edge) := by
+      rfl
+    calc
+      mixedBlockCoordinateDerivative
+          (blockPathEdgeEnergySum potentials) x
+          i componentI j componentJ
+          =
+        ∑ edge : Fin (n - 1),
+          mixedBlockCoordinateDerivative
+            (blockPathEdgeEnergyTerm potentials edge) x
+            i componentI j componentJ := by
+              simpa [blockPathEdgeEnergySum, finiteBlockEnergySum] using h
+      _ =
+        ∑ edge : Fin (n - 1),
+          mixedBlockCoordinateDerivative
+            (blockPairPotential (potentials edge)
+              (pathEdgeSource edge) (pathEdgeTarget edge)) x
+            i componentI j componentJ := by
+              apply Finset.sum_congr rfl
+              intro edge _
+              rw [hTerm edge]
+  have hMatrixSum :
+      blockPathEdgeHessianSum potentials x
+        (i, componentI) (j, componentJ) =
+      ∑ edge : Fin (n - 1),
+        mixedBlockCoordinateDerivative
+          (blockPairPotential (potentials edge)
+            (pathEdgeSource edge) (pathEdgeTarget edge)) x
+          i componentI j componentJ := by
+    simp [blockPathEdgeHessianSum, blockEdgeMatrixSum,
+      blockPathEdgePotentialHessian, blockPairPotentialHessian]
+  exact hLocalSum.trans hMatrixSum.symm
+
+/-- The Hessian of the total block-coordinate path energy has the
+block-path-banded stencil under the same termwise differentiability
+assumptions. -/
+theorem blockPathEdgeEnergySum_hessian_pathBanded
+    {n d : ℕ}
+    (potentials :
+      Fin (n - 1) → (Fin d → ℝ) → (Fin d → ℝ) → ℝ)
+    (x : BlockState n d)
+    (hInner : ∀ (s : ℝ) (i : Fin n) (componentI : Fin d)
+      (j : Fin n) (componentJ : Fin d) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun t => blockPathEdgeEnergyTerm potentials edge
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x j componentJ s)
+            i componentI t))
+        (blockCoordinateUpdate x j componentJ s i componentI))
+    (hOuter : ∀ (i : Fin n) (componentI : Fin d)
+      (j : Fin n) (componentJ : Fin d) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative
+          (blockPathEdgeEnergyTerm potentials edge)
+          (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ)) :
+    BlockPathBanded
+      (fun p q => mixedBlockCoordinateDerivative
+        (blockPathEdgeEnergySum potentials) x
+        p.1 p.2 q.1 q.2) := by
+  intro p q hFar
+  change mixedBlockCoordinateDerivative
+    (blockPathEdgeEnergySum potentials) x p.1 p.2 q.1 q.2 = 0
+  have hInner' : ∀ (s : ℝ) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun t => blockPathEdgeEnergyTerm potentials edge
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x q.1 q.2 s)
+            p.1 p.2 t))
+        (blockCoordinateUpdate x q.1 q.2 s p.1 p.2) := by
+    intro s edge
+    exact hInner s p.1 p.2 q.1 q.2 edge
+  have hOuter' : ∀ edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative
+          (blockPathEdgeEnergyTerm potentials edge)
+          (blockCoordinateUpdate x q.1 q.2 s) p.1 p.2)
+        (x q.1 q.2) := by
+    intro edge
+    exact hOuter p.1 p.2 q.1 q.2 edge
+  rw [blockPathEdgeEnergySum_hessian_eq_blockPathEdgeHessianSum
+    potentials x p.1 p.2 q.1 q.2 hInner' hOuter']
+  exact blockPathEdgeHessianSum_pathBanded potentials x p q hFar
 
 end
 
