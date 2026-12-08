@@ -158,6 +158,13 @@ class ImplicitLinearChain:
         self.stiffness_damping = float(stiffness_damping)
         self.tolerance = float(tolerance)
         self.max_iterations = max_iterations
+        initial_energy = 0.5 * float(np.dot(m, v * v)) + 0.5 * (
+            anchor_stiffness * x[0] * x[0]
+            + float(np.dot(k, np.diff(x) * np.diff(x)))
+        )
+        if not math.isfinite(initial_energy):
+            raise ValueError("initial state energy must be finite")
+
         self.positions = x.copy()
         self.velocities = v.copy()
         self.steps = 0
@@ -205,6 +212,8 @@ class ImplicitLinearChain:
         old_x = self.positions
         old_v = self.velocities
         energy_before = self.energy()
+        if not math.isfinite(energy_before):
+            raise FloatingPointError("current chain energy is non-finite")
         with np.errstate(over="ignore", invalid="ignore"):
             stiffness_x = self.stiffness_matvec(old_x)
             rhs = self.masses * old_v - dt * stiffness_x + dt * force
