@@ -42,7 +42,14 @@ class ConjugateGradientTests(unittest.TestCase):
         reference = np.linalg.solve(matrix, rhs)
         self.assertTrue(result.converged)
         np.testing.assert_allclose(result.solution, reference, rtol=1e-10, atol=1e-11)
+        true_residual = np.linalg.norm(matrix @ result.solution - rhs) / np.linalg.norm(rhs)
         self.assertLess(result.relative_residual, 1e-12)
+        self.assertAlmostEqual(result.relative_residual, true_residual, places=14)
+
+    def test_rejects_non_positive_definite_operator(self) -> None:
+        matrix = np.diag([-1.0, 2.0])
+        with self.assertRaises(ArithmeticError):
+            conjugate_gradient(lambda x: matrix @ x, np.ones(2), np.diag([1.0, 2.0]))
 
     def test_zero_rhs_returns_zero_solution(self) -> None:
         result = conjugate_gradient(lambda x: 2.0 * x, np.zeros(5), np.full(5, 2.0))
