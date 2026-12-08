@@ -88,8 +88,6 @@ def finite_difference_hessian(
     for row in range(dofs):
         row_direction = np.zeros(dofs, dtype=np.float64)
         row_direction[row] = step
-        if row == 0:
-            pass
         for column in range(dofs):
             column_direction = np.zeros(dofs, dtype=np.float64)
             column_direction[column] = step
