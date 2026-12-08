@@ -107,9 +107,9 @@ void test_known_spd_system(std::size_t block_count) {
 
   diagonal[0] = d[0];
   for (std::size_t block = 1; block < block_count; ++block) {
-    lower[block - 1] = multiply(l[block - 1], d[block - 1]);
+    lower[block - 1] = multiply<B>(l[block - 1], d[block - 1]);
     const auto contribution = multiply(
-        multiply(l[block - 1], d[block - 1]), transpose(l[block - 1]));
+        multiply<B>(l[block - 1], d[block - 1]), transpose<B>(l[block - 1]));
     diagonal[block] = add(d[block], contribution);
   }
 
@@ -118,14 +118,14 @@ void test_known_spd_system(std::size_t block_count) {
     exact[i] = std::sin(0.13 * static_cast<double>(i)) +
                0.2 * std::cos(0.07 * static_cast<double>(i));
   }
-  const auto rhs = apply_block_tridiagonal(diagonal, lower, exact);
+  const auto rhs = apply_block_tridiagonal<B>(diagonal, lower, exact);
   const auto factor = factor_block_tridiagonal_ldlt<B>(diagonal, lower);
   const auto actual = factor.solve(rhs);
 
   double max_error = 0.0;
   long double residual_squared = 0.0L;
   long double rhs_squared = 0.0L;
-  const auto applied = apply_block_tridiagonal(diagonal, lower, actual);
+  const auto applied = apply_block_tridiagonal<B>(diagonal, lower, actual);
   for (std::size_t i = 0; i < exact.size(); ++i) {
     max_error = std::max(max_error, std::abs(actual[i] - exact[i]));
     const long double residual =
