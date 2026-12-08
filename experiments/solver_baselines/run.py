@@ -30,28 +30,48 @@ def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int |
 
     max_residual = None
     max_energy_change = -float("inf")
-    max_position_error = 0.0
-    max_velocity_error = 0.0
     start = time.perf_counter()
-    for step in range(1, args.steps + 1):
+    for _ in range(args.steps):
         report = batch.step(args.dt, method)
         max_energy_change = max(max_energy_change, float(report["max_energy_change"]))
         if report["max_equation_residual"] is not None:
             max_residual = max(max_residual or 0.0, float(report["max_equation_residual"]))
-        reference_x, reference_v = batch.exact_state(
+    elapsed = time.perf_counter() - start
+
+    accuracy_batch = OscillatorBatch(
+        mass,
+        stiffness,
+        damping,
+        initial_positions,
+        initial_velocities,
+    )
+    max_position_error = 0.0
+    max_velocity_error = 0.0
+    reference_mass = np.ones(1, dtype=np.float64)
+    reference_stiffness = np.full(1, args.stiffness, dtype=np.float64)
+    reference_damping = np.full(1, damping_value, dtype=np.float64)
+    reference = OscillatorBatch(
+        reference_mass,
+        reference_stiffness,
+        reference_damping,
+        np.ones(1, dtype=np.float64),
+        np.zeros(1, dtype=np.float64),
+    )
+    for step in range(1, args.steps + 1):
+        accuracy_batch.step(args.dt, method)
+        reference_x, reference_v = reference.exact_state(
             step * args.dt,
-            initial_positions,
-            initial_velocities,
+            np.ones(1, dtype=np.float64),
+            np.zeros(1, dtype=np.float64),
         )
         max_position_error = max(
             max_position_error,
-            float(np.max(np.abs(batch.positions - reference_x))),
+            float(np.max(np.abs(accuracy_batch.positions - reference_x[0]))),
         )
         max_velocity_error = max(
             max_velocity_error,
-            float(np.max(np.abs(batch.velocities - reference_v))),
+            float(np.max(np.abs(accuracy_batch.velocities - reference_v[0]))),
         )
-    elapsed = time.perf_counter() - start
 
     return {
         "method": method,
@@ -89,7 +109,7 @@ def main() -> None:
             run_method(args, method)
             for method in ("explicit_euler", "symplectic_euler", "implicit_euler")
         ],
-        "note": "NumPy vectorized batching of independent systems; this is not a multithreaded coupled-system solver.",
+        "note": "NumPy vectorized batching of independent systems; this is not a multithreaded coupled-system solver. Timing excludes the separate analytic-reference replay.",
     }
     output = json.dumps(result, indent=2)
     if args.output:
