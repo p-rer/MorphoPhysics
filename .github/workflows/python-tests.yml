@@ -23,5 +23,5 @@ jobs:
       - run: python -m experiments.strand_dynamics.run --frames 3 --output build/strand.csv
       - run: python -m experiments.solver_baselines.run --count 256 --steps 4 --dt 0.0166666667 --stiffness 10000
       - run: python -m experiments.solver_baselines.run_chain --points 64 --steps 4 --dt 0.0166666667 --stiffness 1000
-      - run: python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stiffnesses 100 1000 --mass-ratio 10 --stiffness-ratio 100 --steps 10 --dt 0.0166666667
+      - run: python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stiffnesses 100 1000 --mass-ratio 10 --stiffness-ratio 100 --steps 10 --repeats 2 --warmup-steps 1 --dt 0.0166666667
       - run: test -s build/strand.csv
