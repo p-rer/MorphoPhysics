@@ -68,7 +68,7 @@ class OscillatorBatchTests(unittest.TestCase):
         self.assertGreater(float(batch.energy()[0]), initial_energy)
 
     def test_failed_step_preserves_previous_state(self) -> None:
-        batch = OscillatorBatch(1.0, 1.0, 0.0, np.array([1e308]), np.array([0.0]))
+        batch = OscillatorBatch(1e-308, 1e-308, 0.0, np.array([1e308]), np.array([0.0]))
         previous_x = batch.positions.copy()
         previous_v = batch.velocities.copy()
 
