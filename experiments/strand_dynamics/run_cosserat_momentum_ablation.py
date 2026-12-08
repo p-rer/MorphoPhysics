@@ -108,6 +108,20 @@ def run_case(
 
     rod, mass, initial_state = build_free_case(node_count, geometry)
     state = initial_state.copy()
+    material_coordinate = np.linspace(0.0, 1.0, node_count)
+    excitation_shape = np.sin(np.pi * material_coordinate)
+    transverse_velocity_amplitude = 0.04
+    angular_velocity_amplitude = 0.6
+    state.linear_velocities += (
+        transverse_velocity_amplitude
+        * excitation_shape[:, None]
+        * np.array((1.0, 0.0, 0.0))[None, :]
+    )
+    state.angular_velocities += (
+        angular_velocity_amplitude
+        * excitation_shape[:, None]
+        * np.array((0.0, 1.0, 0.0))[None, :]
+    )
     origin = np.einsum("n,ni->i", mass.masses, state.positions) / np.sum(mass.masses)
     initial_momentum = momentum_snapshot(state, mass, origin=origin)
     initial_energy, initial_elastic, initial_kinetic = _mechanical_energy(rod, state, mass)
@@ -160,6 +174,14 @@ def run_case(
         "steps_completed": len(iteration_history),
         "ablation": ablation,
         "parameters": parameters,
+        "initial_velocity_excitation": {
+            "shape": "sin(pi * material_coordinate)",
+            "transverse_linear_velocity_amplitude_m_per_s": transverse_velocity_amplitude,
+            "angular_velocity_amplitude_rad_per_s": angular_velocity_amplitude,
+            "linear_direction_world": [1.0, 0.0, 0.0],
+            "angular_direction_world": [0.0, 1.0, 0.0],
+            "purpose": "excite non-rigid bending and rotational response in addition to the base rigid-body velocity field",
+        },
         "failure_count": failure_count,
         "maximum_newton_iterations": max_iterations,
         "total_line_search_trials": total_line_search_trials,
