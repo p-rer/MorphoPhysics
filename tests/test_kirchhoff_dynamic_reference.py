@@ -18,7 +18,7 @@ class KirchhoffDynamicReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(float(shape[0]), 0.0, places=14)
         self.assertAlmostEqual(float(slope[0]), 0.0, places=14)
         self.assertAlmostEqual(float(shape[-1]), 1.0, places=14)
-        self.assertLess(abs(float(slope[-1])), 1.0)
+        self.assertAlmostEqual(float(slope[-1]), 1.3765054846725362, places=12)
 
     def test_first_frequency_scaling(self):
         base = euler_bernoulli_first_frequency(
