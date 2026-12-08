@@ -33,7 +33,7 @@ lemma blockCoordinateUpdate_update_apply
   classical
   by_cases hki : k = i
   · subst k
-    simp [blockCoordinateUpdate, Function.update, hjk]
+    simp [blockCoordinateUpdate, Function.update, Ne.symm hjk]
   · have hkj : k ≠ j := by
       intro h
       exact hjk h.symm
