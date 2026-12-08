@@ -147,3 +147,26 @@ The modal RMS error against the discrete-frequency cosine is 4.98, 4.03, and 3.6
 The discrete angular frequencies are 1.43024, 1.26012, and 1.18286 rad/s for 5/9/17 nodes. Relative to the Euler–Bernoulli/Kirchhoff continuum value of 1.11186 rad/s, the differences are 28.6%, 13.3%, and 6.39%, respectively. The decreasing gap is consistent with spatial refinement toward the slender-beam limit, but three resolutions and this model do not establish an asymptotic convergence rate. The continuum frequency gap must remain distinct from the temporal modal error above.
 
 The measured response supports the discrete eigenmode construction and provides a cleaner estimate of temporal dissipation than the continuum-mode initialization. Remaining limitations include the linearized reference being defined at the straight stress-free rest state, the local SO(3) logarithm used for modal projection, the small 1 mm amplitude, the 0.5 s horizon, and the absence of external loads, damping, contact, or large-amplitude motion. Angular-momentum drift in the separate long-horizon free-rod ablation remains unresolved; this experiment does not address that conservation question.
+
+
+## Angular-momentum drift: backward-Euler balance decomposition
+
+The long-horizon baseline's angular-momentum drift was previously only a final-state diagnostic. The 5 ms versus 2.5 ms comparison gives a useful scaling observation: for all nine matched geometry/node-count pairs, halving the step reduces relative angular-momentum drift to 0.502–0.519 of its coarse-step value, while linear-momentum drift remains at or below 1.67e-14 in the fine-step cases. This first-order global scaling is consistent with a time-discretization defect rather than a fixed spatial rotational-invariance defect, but the scaling observation alone is not a causal proof.
+
+For the undamped, unforced configuration-dependent/exact-Hessian baseline, let pᵢⁿ = mᵢvᵢⁿ, hᵢⁿ = Iᵢⁿωᵢⁿ, and fᵢⁿ⁺¹ and τᵢⁿ⁺¹ be the internal nodal force and spatial torque at the accepted endpoint. The converged backward-Euler translational and rotational momentum equations imply
+
+    pᵢⁿ⁺¹ − pᵢⁿ = Δt fᵢⁿ⁺¹
+    hᵢⁿ⁺¹ − hᵢⁿ = Δt τᵢⁿ⁺¹
+    xᵢⁿ⁺¹ − xᵢⁿ = Δt vᵢⁿ⁺¹.
+
+Rotational invariance of the discrete elastic energy gives the endpoint torque identity
+
+    Σᵢ (xᵢⁿ⁺¹ × fᵢⁿ⁺¹ + τᵢⁿ⁺¹) = 0.
+
+For angular momentum about a fixed origin, these relations yield
+
+    Lⁿ⁺¹ − Lⁿ = Σᵢ (xᵢⁿ⁺¹ − xᵢⁿ) × pᵢⁿ.
+
+Thus the remaining finite-step defect is predicted by the cross product of the backward-Euler position increment with the old nodal linear momentum. It vanishes for a single rigid translation/rotation update in special aligned cases, but is generally nonzero under non-rigid motion. Since each increment is O(Δt), the accumulated global defect is expected to be first order in Δt over a fixed time horizon, consistent with the measured 0.502–0.519 ratios.
+
+The ablation runner now records this predicted increment and the per-step discrepancy between the measured total-angular-momentum change and the predicted orbital-update defect for the undamped baseline. A focused regression test checks that the accumulated measured change agrees with the predicted sum. This is a discrete balance identity for the stated equations, not a claim that backward Euler conserves angular momentum. The new diagnostic does not apply unchanged to the Rayleigh-damped ablation, external loads, or constrained rods, where additional torque/work terms must be included. The full-head CI artifact is required before treating the regression as verified.
