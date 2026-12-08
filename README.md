@@ -30,6 +30,10 @@ The initial experiment focuses on a flexible strand. It provides a small test be
 
 The layout will evolve as the validated models and implementation boundaries become clearer.
 
+## Project plan
+
+The broader physical scope, material model, contact strategy, and development phases are documented in [PROJECT.md](PROJECT.md).
+
 ## Status
 
 This project is at an experimental stage. Interfaces, numerical methods, and directory structure may change. No production-ready solver or stable API is currently promised.
