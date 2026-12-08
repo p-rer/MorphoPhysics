@@ -1,0 +1,274 @@
+import unittest
+
+import numpy as np
+
+from experiments.strand_dynamics.cosserat_dynamics import (
+    ImplicitEulerOptions,
+    RodDynamicState,
+    _assemble_gauss_newton_bands,
+    assemble_implicit_euler_newton_system,
+    block_tridiagonal_matvec,
+    circular_section_properties,
+    implicit_euler_step,
+    lumped_mass_properties,
+    solve_block_tridiagonal_spd,
+)
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+
+
+def make_rod(node_count=5, *, curvature=False, stiffness=1.0):
+    parameter = np.linspace(0.0, 1.0, node_count)
+    if curvature:
+        positions = np.column_stack((
+            0.12 * np.cos(0.8 * np.pi * parameter),
+            0.08 * np.sin(0.8 * np.pi * parameter),
+            0.7 * parameter,
+        ))
+    else:
+        positions = np.column_stack((
+            np.zeros(node_count),
+            np.zeros(node_count),
+            0.7 * parameter,
+        ))
+    rotations = np.broadcast_to(np.eye(3), (node_count, 3, 3)).copy()
+    shear = np.diag((2.0 * stiffness, 2.0 * stiffness, 4.0 * stiffness))
+    curvature_metric = np.diag((0.08 * stiffness, 0.08 * stiffness, 0.04 * stiffness))
+    return DiscreteCosseratRod(
+        positions, rotations,
+        shear_stiffness=shear,
+        curvature_stiffness=curvature_metric,
+    )
+
+
+def make_mass(rod, radius=0.01):
+    area, moments = circular_section_properties(radius)
+    return lumped_mass_properties(
+        rod, density=1000.0, cross_section_area=area,
+        second_moments=moments,
+    )
+
+
+def make_state(rod, *, velocity_scale=0.0, perturb=False):
+    positions = rod.rest_positions.copy()
+    rotations = rod.rest_rotations.copy()
+    count = len(positions)
+    if perturb:
+        positions += np.column_stack((
+            0.003 * np.sin(np.linspace(0.0, np.pi, count)),
+            0.001 * np.cos(np.linspace(0.0, np.pi, count)),
+            np.zeros(count),
+        ))
+        rotations = np.stack([
+            so3_exp(np.array((0.012 * i, -0.007 * i, 0.004 * i))) @ rotations[i]
+            for i in range(count)
+        ])
+    linear = np.zeros_like(positions)
+    linear[:, 0] = velocity_scale
+    angular = np.zeros_like(positions)
+    angular[:, 1] = 0.1 * velocity_scale
+    return RodDynamicState(positions, rotations, linear, angular, 0.25)
+
+
+class CosseratDynamicsTests(unittest.TestCase):
+    def test_lumped_mass_and_sectional_rotary_inertia(self):
+        rod = make_rod(7)
+        radius = 0.012
+        area, moments = circular_section_properties(radius)
+        density = 850.0
+        properties = lumped_mass_properties(
+            rod, density=density, cross_section_area=area,
+            second_moments=moments,
+        )
+        self.assertAlmostEqual(
+            float(np.sum(properties.masses)),
+            density * area * float(np.sum(rod.rest_lengths)),
+            places=13,
+        )
+        self.assertTrue(np.all(properties.masses > 0.0))
+        for tensor in properties.body_rotational_inertia:
+            self.assertTrue(np.all(np.linalg.eigvalsh(tensor) > 0.0))
+            self.assertAlmostEqual(tensor[2, 2], tensor[0, 0] + tensor[1, 1], places=20)
+        self.assertAlmostEqual(properties.masses[0], properties.masses[-1], places=14)
+
+    def test_block_tridiagonal_ldlt_matches_dense_reference(self):
+        rng = np.random.default_rng(1729)
+        count, block_size = 6, 6
+        diagonal = np.stack([
+            np.diag(rng.uniform(3.0, 5.0, size=block_size))
+            + 0.03 * (rng.normal(size=(block_size, block_size))
+                      + rng.normal(size=(block_size, block_size)).T)
+            for _ in range(count)
+        ])
+        diagonal = 0.5 * (diagonal + np.swapaxes(diagonal, 1, 2))
+        lower = 0.04 * rng.normal(size=(count - 1, block_size, block_size))
+        dense = np.zeros((count * block_size, count * block_size))
+        for index in range(count):
+            sl = slice(block_size * index, block_size * (index + 1))
+            dense[sl, sl] = diagonal[index]
+            if index + 1 < count:
+                next_sl = slice(block_size * (index + 1), block_size * (index + 2))
+                dense[next_sl, sl] = lower[index]
+                dense[sl, next_sl] = lower[index].T
+        np.linalg.cholesky(dense)
+        rhs = rng.normal(size=count * block_size)
+        result = solve_block_tridiagonal_spd(diagonal, lower, rhs)
+        reference = np.linalg.solve(dense, rhs)
+        np.testing.assert_allclose(result.solution, reference, rtol=2e-12, atol=2e-12)
+        self.assertLess(result.relative_residual, 2e-12)
+        np.testing.assert_allclose(
+            block_tridiagonal_matvec(diagonal, lower, result.solution),
+            rhs,
+            rtol=2e-12,
+            atol=2e-12,
+        )
+
+    def test_block_solver_rejects_non_spd_pivot_and_invalid_shapes(self):
+        diagonal = np.stack((np.eye(6), -np.eye(6)))
+        lower = np.zeros((1, 6, 6))
+        with self.assertRaises(np.linalg.LinAlgError):
+            solve_block_tridiagonal_spd(diagonal, lower, np.ones(12))
+        with self.assertRaises(ValueError):
+            solve_block_tridiagonal_spd(np.eye(6)[None, :, :], lower, np.ones(6))
+
+    def test_chart_gradient_matches_finite_difference_at_nonzero_increment(self):
+        rod = make_rod(4, curvature=True)
+        state = make_state(rod, perturb=True)
+        delta = np.zeros((4, 6))
+        delta[:, :3] = np.array((0.001, -0.0005, 0.0002))
+        for index in range(4):
+            delta[index, 3:] = np.array((0.025, -0.018, 0.012)) * (index + 1)
+        positions = state.positions + delta[:, :3]
+        rotations = np.stack([
+            so3_exp(delta[index, 3:]) @ state.rotations[index]
+            for index in range(4)
+        ])
+        _, _, analytic = _assemble_gauss_newton_bands(
+            rod, positions, rotations, delta
+        )
+        numerical = np.empty_like(analytic)
+        step = 1e-6
+        for node in range(4):
+            for component in range(6):
+                plus = delta.copy()
+                minus = delta.copy()
+                plus[node, component] += step
+                minus[node, component] -= step
+                xp = state.positions + plus[:, :3]
+                xm = state.positions + minus[:, :3]
+                rp = np.stack([
+                    so3_exp(plus[i, 3:]) @ state.rotations[i] for i in range(4)
+                ])
+                rm = np.stack([
+                    so3_exp(minus[i, 3:]) @ state.rotations[i] for i in range(4)
+                ])
+                numerical[node, component] = (
+                    rod.elastic_energy(xp, rp)["total"]
+                    - rod.elastic_energy(xm, rm)["total"]
+                ) / (2.0 * step)
+        np.testing.assert_allclose(analytic, numerical, rtol=3e-5, atol=2e-7)
+
+    def test_implicit_newton_system_is_spd_and_matches_dense_solve(self):
+        rod = make_rod(5, curvature=True, stiffness=5.0)
+        state = make_state(rod, velocity_scale=0.03, perturb=True)
+        mass = make_mass(rod)
+        options = ImplicitEulerOptions(mass_damping=0.08, stiffness_damping=0.002)
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, 1.0 / 120.0,
+            gravity=np.array((0.0, -9.81, 0.0)), options=options,
+        )
+        diagonal = np.asarray(system["diagonal"])
+        lower = np.asarray(system["lower"])
+        rhs = np.asarray(system["rhs"]).reshape(-1)
+        count = len(diagonal)
+        dense = np.zeros((6 * count, 6 * count))
+        for index in range(count):
+            sl = slice(6 * index, 6 * (index + 1))
+            dense[sl, sl] = diagonal[index]
+            if index + 1 < count:
+                next_sl = slice(6 * (index + 1), 6 * (index + 2))
+                dense[next_sl, sl] = lower[index]
+                dense[sl, next_sl] = lower[index].T
+        np.linalg.cholesky(dense)
+        result = solve_block_tridiagonal_spd(diagonal, lower, rhs)
+        reference = np.linalg.solve(dense, rhs)
+        np.testing.assert_allclose(result.solution.reshape(-1), reference, rtol=2e-10, atol=2e-10)
+        self.assertLess(result.relative_residual, 2e-10)
+
+    def test_free_uniform_translation_is_integrated_exactly(self):
+        rod = make_rod(6)
+        state = make_state(rod, velocity_scale=0.4)
+        state = RodDynamicState(
+            state.positions, state.rotations, state.linear_velocities,
+            np.zeros_like(state.angular_velocities), state.time,
+        )
+        result = implicit_euler_step(rod, state, make_mass(rod), 0.01)
+        self.assertTrue(result.success, result.diagnostics.status)
+        np.testing.assert_allclose(
+            result.state.positions,
+            state.positions + 0.01 * state.linear_velocities,
+            rtol=1e-11,
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(result.state.linear_velocities, state.linear_velocities, atol=1e-11)
+        np.testing.assert_allclose(result.state.angular_velocities, state.angular_velocities, atol=1e-10)
+        self.assertLess(result.diagnostics.final_relative_residual, 1e-9)
+
+    def test_gravity_step_converges_and_preserves_finite_state(self):
+        rod = make_rod(6, stiffness=20.0)
+        state = make_state(rod)
+        result = implicit_euler_step(
+            rod, state, make_mass(rod), 1.0 / 120.0,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(mass_damping=0.02),
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+        self.assertTrue(np.all(np.isfinite(result.state.positions)))
+        self.assertTrue(np.all(np.isfinite(result.state.rotations)))
+        self.assertTrue(np.all(np.isfinite(result.state.linear_velocities)))
+        self.assertTrue(np.all(np.isfinite(result.state.angular_velocities)))
+        self.assertGreater(result.state.time, state.time)
+        self.assertGreater(float(np.max(np.abs(result.state.positions[:, 1]))), 0.0)
+        self.assertLess(result.diagnostics.final_relative_residual, 1e-8)
+
+    def test_damped_perturbed_step_reports_nonnegative_dissipation(self):
+        rod = make_rod(5, curvature=True, stiffness=30.0)
+        state = make_state(rod, velocity_scale=0.02, perturb=True)
+        result = implicit_euler_step(
+            rod, state, make_mass(rod), 1.0 / 240.0,
+            options=ImplicitEulerOptions(mass_damping=0.1, stiffness_damping=0.001),
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+        self.assertGreaterEqual(result.diagnostics.damping_dissipation_estimate, 0.0)
+        self.assertTrue(np.isfinite(result.diagnostics.mechanical_energy_change))
+
+    def test_iteration_limit_rolls_back_without_mutating_input(self):
+        rod = make_rod(4)
+        state = make_state(rod)
+        original_positions = state.positions.copy()
+        original_rotations = state.rotations.copy()
+        result = implicit_euler_step(
+            rod, state, make_mass(rod), 0.02,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(max_iterations=0),
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.diagnostics.status, "nonlinear_iteration_limit")
+        np.testing.assert_array_equal(state.positions, original_positions)
+        np.testing.assert_array_equal(state.rotations, original_rotations)
+        np.testing.assert_array_equal(result.state.positions, original_positions)
+        np.testing.assert_array_equal(result.state.rotations, original_rotations)
+
+    def test_invalid_timestep_and_mass_are_rejected(self):
+        rod = make_rod(3)
+        state = make_state(rod)
+        with self.assertRaises(ValueError):
+            implicit_euler_step(rod, state, make_mass(rod), 0.0)
+        with self.assertRaises(ValueError):
+            lumped_mass_properties(
+                rod, density=1000.0, cross_section_area=1.0,
+                second_moments=(1.0, 0.0),
+            )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,710 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+
+import numpy as np
+
+from experiments.strand_dynamics.cosserat_analytic import (
+    analytic_energy_gradient,
+    gauss_newton_element_hessians,
+)
+from experiments.strand_dynamics.cosserat_rod import (
+    DiscreteCosseratRod,
+    _skew,
+    so3_exp,
+)
+
+
+@dataclass(frozen=True)
+class RodMassProperties:
+    masses: np.ndarray
+    body_rotational_inertia: np.ndarray
+
+    def validated(self, node_count: int) -> "RodMassProperties":
+        masses = np.asarray(self.masses, dtype=np.float64)
+        inertia = np.asarray(self.body_rotational_inertia, dtype=np.float64)
+        if masses.shape != (node_count,) or not np.all(np.isfinite(masses)):
+            raise ValueError("masses must be finite and have one value per node")
+        if np.any(masses <= 0.0):
+            raise ValueError("all nodal masses must be strictly positive")
+        if inertia.shape != (node_count, 3, 3) or not np.all(np.isfinite(inertia)):
+            raise ValueError("body_rotational_inertia must have shape (n, 3, 3) and be finite")
+        for index, matrix in enumerate(inertia):
+            if not np.allclose(matrix, matrix.T, atol=1e-12, rtol=1e-12):
+                raise ValueError(f"rotational inertia at node {index} must be symmetric")
+            try:
+                np.linalg.cholesky(matrix)
+            except np.linalg.LinAlgError as error:
+                raise ValueError(
+                    f"rotational inertia at node {index} must be positive definite"
+                ) from error
+        return RodMassProperties(masses.copy(), inertia.copy())
+
+
+@dataclass(frozen=True)
+class RodDynamicState:
+    positions: np.ndarray
+    rotations: np.ndarray
+    linear_velocities: np.ndarray
+    angular_velocities: np.ndarray
+    time: float = 0.0
+
+    def copy(self) -> "RodDynamicState":
+        return RodDynamicState(
+            np.asarray(self.positions, dtype=np.float64).copy(),
+            np.asarray(self.rotations, dtype=np.float64).copy(),
+            np.asarray(self.linear_velocities, dtype=np.float64).copy(),
+            np.asarray(self.angular_velocities, dtype=np.float64).copy(),
+            float(self.time),
+        )
+
+
+@dataclass(frozen=True)
+class ImplicitEulerOptions:
+    max_iterations: int = 30
+    relative_tolerance: float = 1e-9
+    absolute_tolerance: float = 1e-11
+    armijo: float = 1e-4
+    backtracking: float = 0.5
+    max_line_search_iterations: int = 24
+    mass_damping: float = 0.0
+    stiffness_damping: float = 0.0
+    rotation_chart_limit: float = math.pi - 1e-5
+
+    def validate(self) -> None:
+        if self.max_iterations < 0 or self.max_line_search_iterations < 1:
+            raise ValueError("iteration limits must be non-negative (line search at least one)")
+        scalars = (
+            self.relative_tolerance,
+            self.absolute_tolerance,
+            self.armijo,
+            self.backtracking,
+            self.mass_damping,
+            self.stiffness_damping,
+            self.rotation_chart_limit,
+        )
+        if not all(np.isfinite(value) for value in scalars):
+            raise ValueError("solver options must be finite")
+        if self.relative_tolerance < 0.0 or self.absolute_tolerance < 0.0:
+            raise ValueError("residual tolerances must be non-negative")
+        if not 0.0 < self.armijo < 0.5:
+            raise ValueError("armijo must lie in (0, 0.5)")
+        if not 0.0 < self.backtracking < 1.0:
+            raise ValueError("backtracking must lie in (0, 1)")
+        if self.mass_damping < 0.0 or self.stiffness_damping < 0.0:
+            raise ValueError("Rayleigh damping coefficients must be non-negative")
+        if not 0.0 < self.rotation_chart_limit < math.pi:
+            raise ValueError("rotation_chart_limit must lie in (0, pi)")
+
+
+@dataclass(frozen=True)
+class BlockSolveResult:
+    solution: np.ndarray
+    relative_residual: float
+
+
+@dataclass(frozen=True)
+class StepDiagnostics:
+    status: str
+    iterations: int
+    initial_residual: float
+    final_residual: float
+    final_relative_residual: float
+    maximum_linear_relative_residual: float
+    line_search_trials: int
+    elastic_energy_before: float
+    elastic_energy_after: float
+    kinetic_energy_before: float
+    kinetic_energy_after: float
+    damping_dissipation_estimate: float
+    external_work_estimate: float
+    mechanical_energy_change: float
+
+
+@dataclass(frozen=True)
+class RodStepResult:
+    success: bool
+    state: RodDynamicState
+    diagnostics: StepDiagnostics
+
+
+def lumped_mass_properties(
+    rod: DiscreteCosseratRod,
+    *,
+    density: float,
+    cross_section_area: float,
+    second_moments: tuple[float, float],
+) -> RodMassProperties:
+    """Lump line mass and sectional rotary inertia with nodal dual lengths.
+
+    second_moments contains the two principal area moments I1 and I2 (m^4).
+    The polar area moment is I1 + I2. This is a one-dimensional Cosserat
+    quadrature model; it does not include cross-section warping or shear
+    correction beyond the supplied constitutive shear stiffness.
+    """
+    if not np.isfinite(density) or density <= 0.0:
+        raise ValueError("density must be finite and positive")
+    if not np.isfinite(cross_section_area) or cross_section_area <= 0.0:
+        raise ValueError("cross_section_area must be finite and positive")
+    moments = np.asarray(second_moments, dtype=np.float64)
+    if moments.shape != (2,) or not np.all(np.isfinite(moments)) or np.any(moments <= 0.0):
+        raise ValueError("second_moments must contain two finite positive area moments")
+
+    lengths = np.asarray(rod.rest_lengths, dtype=np.float64)
+    dual_lengths = np.zeros(len(rod.rest_positions), dtype=np.float64)
+    dual_lengths[:-1] += 0.5 * lengths
+    dual_lengths[1:] += 0.5 * lengths
+    masses = density * cross_section_area * dual_lengths
+    sectional = density * np.array((moments[0], moments[1], moments.sum()))
+    inertia = np.zeros((len(dual_lengths), 3, 3), dtype=np.float64)
+    for node, dual_length in enumerate(dual_lengths):
+        inertia[node] = np.diag(sectional * dual_length)
+    return RodMassProperties(masses, inertia).validated(len(dual_lengths))
+
+
+def circular_section_properties(radius: float) -> tuple[float, tuple[float, float]]:
+    if not np.isfinite(radius) or radius <= 0.0:
+        raise ValueError("radius must be finite and positive")
+    area = math.pi * radius**2
+    moment = math.pi * radius**4 / 4.0
+    return area, (moment, moment)
+
+
+def so3_left_jacobian(rotation_vector: np.ndarray) -> np.ndarray:
+    """Map a coordinate increment dphi to the left-trivialized rotation increment."""
+    phi = np.asarray(rotation_vector, dtype=np.float64)
+    if phi.shape != (3,) or not np.all(np.isfinite(phi)):
+        raise ValueError("rotation_vector must be a finite 3D vector")
+    angle = float(np.linalg.norm(phi))
+    cross = _skew(phi)
+    angle_squared = angle * angle
+    if angle < 1e-5:
+        first = 0.5 - angle_squared / 24.0 + angle_squared**2 / 720.0
+        second = 1.0 / 6.0 - angle_squared / 120.0 + angle_squared**2 / 5040.0
+    else:
+        first = (1.0 - math.cos(angle)) / angle_squared
+        second = (angle - math.sin(angle)) / (angle**3)
+    return np.eye(3) + first * cross + second * (cross @ cross)
+
+
+def _validate_state(rod: DiscreteCosseratRod, state: RodDynamicState) -> RodDynamicState:
+    result = state.copy()
+    count = len(rod.rest_positions)
+    if result.positions.shape != (count, 3) or not np.all(np.isfinite(result.positions)):
+        raise ValueError("state positions must be finite and match the rod node count")
+    if result.linear_velocities.shape != (count, 3) or not np.all(np.isfinite(result.linear_velocities)):
+        raise ValueError("linear velocities must be finite and match the rod node count")
+    if result.angular_velocities.shape != (count, 3) or not np.all(np.isfinite(result.angular_velocities)):
+        raise ValueError("angular velocities must be finite and match the rod node count")
+    if not np.isfinite(result.time):
+        raise ValueError("state time must be finite")
+    rod.segment_strains(result.positions, result.rotations)
+    return result
+
+
+def _configuration_from_increment(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    increment: np.ndarray,
+    chart_limit: float,
+) -> tuple[np.ndarray, np.ndarray]:
+    delta = np.asarray(increment, dtype=np.float64)
+    count = len(rod.rest_positions)
+    if delta.shape != (count, 6) or not np.all(np.isfinite(delta)):
+        raise ValueError("increment must be finite with shape (node_count, 6)")
+    angles = np.linalg.norm(delta[:, 3:], axis=1)
+    if np.any(angles >= chart_limit):
+        raise ValueError("rotation increment approaches the SO(3) chart boundary")
+    positions = state.positions + delta[:, :3]
+    rotations = np.stack([
+        so3_exp(delta[index, 3:]) @ state.rotations[index]
+        for index in range(count)
+    ])
+    rod.segment_strains(positions, rotations)
+    return positions, rotations
+
+
+def _chart_maps(increment: np.ndarray) -> np.ndarray:
+    count = len(increment)
+    maps = np.broadcast_to(np.eye(6), (count, 6, 6)).copy()
+    for node in range(count):
+        maps[node, 3:, 3:] = so3_left_jacobian(increment[node, 3:])
+    return maps
+
+
+def _assemble_gauss_newton_bands(
+    rod: DiscreteCosseratRod,
+    positions: np.ndarray,
+    rotations: np.ndarray,
+    increment: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Assemble chart-coordinate gradient and 6x6 path-Hessian bands."""
+    count = len(rod.rest_positions)
+    gradient_world = analytic_energy_gradient(rod, positions, rotations)
+    element_hessians = gauss_newton_element_hessians(rod, positions, rotations)
+    maps = _chart_maps(increment)
+    diagonal = np.zeros((count, 6, 6), dtype=np.float64)
+    lower = np.zeros((count - 1, 6, 6), dtype=np.float64)
+    gradient = np.einsum("nji,nj->ni", maps, gradient_world)
+    for edge, element in enumerate(element_hessians):
+        left = maps[edge]
+        right = maps[edge + 1]
+        diagonal[edge] += left.T @ element[:6, :6] @ left
+        lower[edge] += right.T @ element[6:, :6] @ left
+        diagonal[edge + 1] += right.T @ element[6:, 6:] @ right
+    return diagonal, lower, gradient
+
+
+def block_tridiagonal_matvec(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+    vector: np.ndarray,
+) -> np.ndarray:
+    diag = np.asarray(diagonal, dtype=np.float64)
+    off = np.asarray(lower, dtype=np.float64)
+    values = np.asarray(vector, dtype=np.float64)
+    if diag.ndim != 3 or diag.shape[1] != diag.shape[2] or diag.shape[0] < 1:
+        raise ValueError("diagonal must have shape (n, b, b), n >= 1")
+    count, block_size, _ = diag.shape
+    if off.shape != (count - 1, block_size, block_size):
+        raise ValueError("lower blocks have an incompatible shape")
+    if values.shape not in ((count, block_size), (count * block_size,)):
+        raise ValueError("vector has an incompatible shape")
+    if not np.all(np.isfinite(diag)) or not np.all(np.isfinite(off)) or not np.all(np.isfinite(values)):
+        raise ValueError("block matrix and vector must be finite")
+    shaped = values.reshape(count, block_size)
+    result = np.einsum("nij,nj->ni", diag, shaped)
+    if count > 1:
+        result[1:] += np.einsum("nij,nj->ni", off, shaped[:-1])
+        result[:-1] += np.einsum("nji,nj->ni", off, shaped[1:])
+    return result.reshape(values.shape)
+
+
+def solve_block_tridiagonal_spd(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+    rhs: np.ndarray,
+    *,
+    symmetry_tolerance: float = 1e-10,
+) -> BlockSolveResult:
+    """No-pivot block LDLT using Cholesky Schur blocks; no diagonal shifts."""
+    diag = np.asarray(diagonal, dtype=np.float64)
+    off = np.asarray(lower, dtype=np.float64)
+    right_hand_side = np.asarray(rhs, dtype=np.float64)
+    if diag.ndim != 3 or diag.shape[1] != diag.shape[2] or diag.shape[0] < 1:
+        raise ValueError("diagonal must have shape (n, b, b), n >= 1")
+    count, block_size, _ = diag.shape
+    if off.shape != (count - 1, block_size, block_size):
+        raise ValueError("lower blocks have an incompatible shape")
+    if right_hand_side.shape not in ((count, block_size), (count * block_size,)):
+        raise ValueError("rhs has an incompatible shape")
+    if not np.isfinite(symmetry_tolerance) or symmetry_tolerance < 0.0:
+        raise ValueError("symmetry_tolerance must be finite and non-negative")
+    if not np.all(np.isfinite(diag)) or not np.all(np.isfinite(off)) or not np.all(np.isfinite(right_hand_side)):
+        raise ValueError("block system must be finite")
+    for block in diag:
+        scale = max(1.0, float(np.max(np.abs(block))))
+        if float(np.max(np.abs(block - block.T))) > symmetry_tolerance * scale:
+            raise ValueError("diagonal blocks must be symmetric")
+
+    rhs_shape = right_hand_side.shape
+    rhs_blocks = right_hand_side.reshape(count, block_size)
+    schur = np.empty_like(diag)
+    cholesky = np.empty_like(diag)
+    multipliers = np.empty_like(off)
+    schur[0] = 0.5 * (diag[0] + diag[0].T)
+    try:
+        cholesky[0] = np.linalg.cholesky(schur[0])
+        for index in range(count - 1):
+            multipliers[index] = np.linalg.solve(
+                schur[index], off[index].T
+            ).T
+            next_schur = diag[index + 1] - multipliers[index] @ off[index].T
+            scale = max(1.0, float(np.max(np.abs(next_schur))))
+            if float(np.max(np.abs(next_schur - next_schur.T))) > symmetry_tolerance * scale:
+                raise ValueError("Schur complement lost symmetry beyond tolerance")
+            schur[index + 1] = 0.5 * (next_schur + next_schur.T)
+            cholesky[index + 1] = np.linalg.cholesky(schur[index + 1])
+    except np.linalg.LinAlgError as error:
+        raise np.linalg.LinAlgError("block LDLT encountered a non-positive Schur pivot") from error
+
+    forward = np.empty_like(rhs_blocks)
+    for index in range(count):
+        value = rhs_blocks[index].copy()
+        if index > 0:
+            value -= multipliers[index - 1] @ forward[index - 1]
+        forward[index] = value
+
+    diagonal_solution = np.empty_like(rhs_blocks)
+    for index in range(count):
+        intermediate = np.linalg.solve(cholesky[index], forward[index])
+        diagonal_solution[index] = np.linalg.solve(cholesky[index].T, intermediate)
+
+    solution = diagonal_solution.copy()
+    for index in range(count - 2, -1, -1):
+        solution[index] -= multipliers[index].T @ solution[index + 1]
+    if not np.all(np.isfinite(solution)):
+        raise FloatingPointError("block LDLT solution became non-finite")
+
+    residual = block_tridiagonal_matvec(diag, off, solution) - rhs_blocks
+    denominator = max(float(np.linalg.norm(rhs_blocks)), np.finfo(np.float64).tiny)
+    relative_residual = float(np.linalg.norm(residual) / denominator)
+    if not np.isfinite(relative_residual):
+        raise FloatingPointError("block LDLT true residual became non-finite")
+    return BlockSolveResult(solution.reshape(rhs_shape), relative_residual)
+
+
+def _mass_blocks(
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+) -> np.ndarray:
+    count = len(mass_properties.masses)
+    result = np.zeros((count, 6, 6), dtype=np.float64)
+    identity = np.eye(3)
+    for node in range(count):
+        rotation = state.rotations[node]
+        result[node, :3, :3] = mass_properties.masses[node] * identity
+        result[node, 3:, 3:] = (
+            rotation
+            @ mass_properties.body_rotational_inertia[node]
+            @ rotation.T
+        )
+    return result
+
+
+def _kinetic_energy(
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+) -> float:
+    rotational = np.einsum(
+        "ni,nij,nj->n",
+        state.angular_velocities,
+        np.stack([
+            state.rotations[i] @ mass_properties.body_rotational_inertia[i] @ state.rotations[i].T
+            for i in range(len(state.positions))
+        ]),
+        state.angular_velocities,
+    )
+    translational = mass_properties.masses * np.einsum(
+        "ni,ni->n", state.linear_velocities, state.linear_velocities
+    )
+    return 0.5 * float(np.sum(translational + rotational))
+
+
+def _prepare_step_terms(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+    dt: float,
+    external_force: np.ndarray,
+    options: ImplicitEulerOptions,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    count = len(state.positions)
+    mass_diagonal = _mass_blocks(state, mass_properties)
+    zero_increment = np.zeros((count, 6), dtype=np.float64)
+    reference_positions, reference_rotations = _configuration_from_increment(
+        rod, state, zero_increment, options.rotation_chart_limit
+    )
+    stiffness_diagonal, stiffness_lower, _ = _assemble_gauss_newton_bands(
+        rod, reference_positions, reference_rotations, zero_increment
+    )
+    system_diagonal = (
+        (1.0 + dt * options.mass_damping) * mass_diagonal
+        + dt * options.stiffness_damping * stiffness_diagonal
+    )
+    system_lower = dt * options.stiffness_damping * stiffness_lower
+    velocity = np.column_stack((state.linear_velocities, state.angular_velocities))
+    inertia_momentum = np.einsum("nij,nj->ni", mass_diagonal, dt * velocity)
+    rhs_base = inertia_momentum + dt**2 * external_force
+    damping_diagonal = (
+        options.mass_damping * mass_diagonal
+        + options.stiffness_damping * stiffness_diagonal
+    )
+    damping_lower = options.stiffness_damping * stiffness_lower
+    return (
+        mass_diagonal,
+        system_diagonal,
+        system_lower,
+        rhs_base,
+        damping_diagonal,
+        damping_lower,
+    )
+
+
+def _assemble_newton_system(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    increment: np.ndarray,
+    dt: float,
+    system_diagonal: np.ndarray,
+    system_lower: np.ndarray,
+    rhs_base: np.ndarray,
+    options: ImplicitEulerOptions,
+) -> dict[str, np.ndarray | float]:
+    positions, rotations = _configuration_from_increment(
+        rod, state, increment, options.rotation_chart_limit
+    )
+    stiffness_diagonal, stiffness_lower, gradient = _assemble_gauss_newton_bands(
+        rod, positions, rotations, increment
+    )
+    diagonal = system_diagonal + dt**2 * stiffness_diagonal
+    lower = system_lower + dt**2 * stiffness_lower
+    inertial_product = block_tridiagonal_matvec(
+        system_diagonal, system_lower, increment
+    )
+    residual = inertial_product - rhs_base + dt**2 * gradient
+    energy = rod.elastic_energy(positions, rotations)["total"]
+    objective = (
+        0.5 * float(np.sum(increment * inertial_product))
+        - float(np.sum(increment * rhs_base))
+        + dt**2 * energy
+    )
+    scale = max(
+        float(np.linalg.norm(rhs_base)),
+        dt**2 * float(np.linalg.norm(gradient)),
+        float(np.linalg.norm(inertial_product)),
+        np.finfo(np.float64).tiny,
+    )
+    return {
+        "diagonal": diagonal,
+        "lower": lower,
+        "rhs": -residual,
+        "residual": residual,
+        "objective": objective,
+        "energy": energy,
+        "scale": scale,
+        "relative_residual": float(np.linalg.norm(residual) / scale),
+    }
+
+
+def assemble_implicit_euler_newton_system(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+    dt: float,
+    *,
+    external_force: np.ndarray | None = None,
+    gravity: np.ndarray | None = None,
+    options: ImplicitEulerOptions | None = None,
+    increment: np.ndarray | None = None,
+) -> dict[str, np.ndarray | float]:
+    """Assemble one nonlinear Newton system; intended for reference/export tests."""
+    solver_options = ImplicitEulerOptions() if options is None else options
+    solver_options.validate()
+    if not np.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and positive")
+    current = _validate_state(rod, state)
+    masses = mass_properties.validated(len(current.positions))
+    force = np.zeros((len(current.positions), 6), dtype=np.float64)
+    if external_force is not None:
+        supplied = np.asarray(external_force, dtype=np.float64)
+        if supplied.shape != force.shape or not np.all(np.isfinite(supplied)):
+            raise ValueError("external_force must be finite with shape (node_count, 6)")
+        force += supplied
+    if gravity is not None:
+        acceleration = np.asarray(gravity, dtype=np.float64)
+        if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
+            raise ValueError("gravity must be a finite 3D vector")
+        force[:, :3] += masses.masses[:, None] * acceleration
+    terms = _prepare_step_terms(
+        rod, current, masses, dt, force, solver_options
+    )
+    delta = (
+        np.zeros((len(current.positions), 6), dtype=np.float64)
+        if increment is None
+        else np.asarray(increment, dtype=np.float64)
+    )
+    return _assemble_newton_system(
+        rod, current, delta, dt, terms[1], terms[2], terms[3], solver_options
+    )
+
+
+def implicit_euler_step(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+    dt: float,
+    *,
+    external_force: np.ndarray | None = None,
+    gravity: np.ndarray | None = None,
+    options: ImplicitEulerOptions | None = None,
+) -> RodStepResult:
+    """One transactional backward-Euler step with SO(3) increments and GN Newton."""
+    solver_options = ImplicitEulerOptions() if options is None else options
+    solver_options.validate()
+    if not np.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and positive")
+    current = _validate_state(rod, state)
+    masses = mass_properties.validated(len(current.positions))
+    count = len(current.positions)
+    force = np.zeros((count, 6), dtype=np.float64)
+    if external_force is not None:
+        supplied = np.asarray(external_force, dtype=np.float64)
+        if supplied.shape != force.shape or not np.all(np.isfinite(supplied)):
+            raise ValueError("external_force must be finite with shape (node_count, 6)")
+        force += supplied
+    if gravity is not None:
+        acceleration = np.asarray(gravity, dtype=np.float64)
+        if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
+            raise ValueError("gravity must be a finite 3D vector")
+        force[:, :3] += masses.masses[:, None] * acceleration
+
+    before_energy = rod.elastic_energy(current.positions, current.rotations)["total"]
+    before_kinetic = _kinetic_energy(current, masses)
+    terms = _prepare_step_terms(rod, current, masses, dt, force, solver_options)
+    mass_diagonal, system_diagonal, system_lower, rhs_base, damping_diagonal, damping_lower = terms
+    increment = np.zeros((count, 6), dtype=np.float64)
+    initial_residual = math.nan
+    final_residual = math.nan
+    final_relative = math.nan
+    maximum_linear_residual = 0.0
+    line_search_trials = 0
+    iterations = 0
+    status = "nonlinear_iteration_limit"
+
+    for iteration in range(solver_options.max_iterations + 1):
+        try:
+            system = _assemble_newton_system(
+                rod, current, increment, dt, system_diagonal, system_lower,
+                rhs_base, solver_options
+            )
+        except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            status = f"assembly_failed: {error}"
+            break
+
+        residual = np.asarray(system["residual"])
+        residual_norm = float(np.linalg.norm(residual))
+        scale = float(system["scale"])
+        tolerance = solver_options.absolute_tolerance + solver_options.relative_tolerance * scale
+        if math.isnan(initial_residual):
+            initial_residual = residual_norm
+        final_residual = residual_norm
+        final_relative = float(system["relative_residual"])
+        if residual_norm <= tolerance:
+            status = "converged"
+            iterations = iteration
+            break
+        if iteration == solver_options.max_iterations:
+            status = "nonlinear_iteration_limit"
+            iterations = iteration
+            break
+
+        try:
+            linear = solve_block_tridiagonal_spd(
+                np.asarray(system["diagonal"]),
+                np.asarray(system["lower"]),
+                np.asarray(system["rhs"]),
+            )
+        except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            status = f"linear_solve_failed: {error}"
+            iterations = iteration
+            break
+        maximum_linear_residual = max(maximum_linear_residual, linear.relative_residual)
+        if linear.relative_residual > 5e-9:
+            status = "linear_true_residual_failed"
+            iterations = iteration
+            break
+        direction = np.asarray(linear.solution).reshape(count, 6)
+        directional_derivative = float(np.sum(residual * direction))
+        if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
+            status = "non_descent_newton_direction"
+            iterations = iteration
+            break
+
+        accepted = False
+        step_length = 1.0
+        for _ in range(solver_options.max_line_search_iterations):
+            line_search_trials += 1
+            candidate = increment + step_length * direction
+            try:
+                candidate_positions, candidate_rotations = _configuration_from_increment(
+                    rod, current, candidate, solver_options.rotation_chart_limit
+                )
+                candidate_energy = rod.elastic_energy(
+                    candidate_positions, candidate_rotations
+                )["total"]
+                candidate_inertial = block_tridiagonal_matvec(
+                    system_diagonal, system_lower, candidate
+                )
+                candidate_objective = (
+                    0.5 * float(np.sum(candidate * candidate_inertial))
+                    - float(np.sum(candidate * rhs_base))
+                    + dt**2 * candidate_energy
+                )
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                candidate_objective = math.inf
+            armijo_bound = float(system["objective"]) + (
+                solver_options.armijo * step_length * directional_derivative
+            )
+            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
+                increment = candidate
+                accepted = True
+                break
+            step_length *= solver_options.backtracking
+        if not accepted:
+            status = "line_search_failed"
+            iterations = iteration
+            break
+
+    if status != "converged":
+        if math.isnan(initial_residual):
+            initial_residual = math.inf
+        if math.isnan(final_residual):
+            final_residual = math.inf
+        if math.isnan(final_relative):
+            final_relative = math.inf
+        diagnostics = StepDiagnostics(
+            status, iterations, initial_residual, final_residual, final_relative,
+            maximum_linear_residual, line_search_trials, before_energy, before_energy,
+            before_kinetic, before_kinetic, 0.0, 0.0, 0.0,
+        )
+        return RodStepResult(False, current, diagnostics)
+
+    try:
+        positions, rotations = _configuration_from_increment(
+            rod, current, increment, solver_options.rotation_chart_limit
+        )
+        new_velocity = increment / dt
+        if not np.all(np.isfinite(new_velocity)):
+            raise FloatingPointError("updated velocity became non-finite")
+        updated = RodDynamicState(
+            positions,
+            rotations,
+            new_velocity[:, :3].copy(),
+            new_velocity[:, 3:].copy(),
+            current.time + dt,
+        )
+        after_energy = rod.elastic_energy(positions, rotations)["total"]
+        after_kinetic = _kinetic_energy(updated, masses)
+        velocity = new_velocity
+        damping_action = (
+            block_tridiagonal_matvec(damping_diagonal, damping_lower, velocity)
+        )
+        damping_dissipation = dt * float(np.sum(velocity * damping_action))
+        external_work = float(np.sum(force * increment))
+        if (
+            not np.isfinite(after_energy)
+            or not np.isfinite(after_kinetic)
+            or not np.isfinite(damping_dissipation)
+            or damping_dissipation < -1e-10
+            or not np.isfinite(external_work)
+        ):
+            raise FloatingPointError("non-finite or non-dissipative step diagnostic")
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        diagnostics = StepDiagnostics(
+            f"commit_failed: {error}", iterations, initial_residual, final_residual,
+            final_relative, maximum_linear_residual, line_search_trials,
+            before_energy, before_energy, before_kinetic, before_kinetic,
+            0.0, 0.0, 0.0,
+        )
+        return RodStepResult(False, current, diagnostics)
+
+    mechanical_change = (after_energy + after_kinetic) - (before_energy + before_kinetic)
+    diagnostics = StepDiagnostics(
+        "converged", iterations, initial_residual, final_residual, final_relative,
+        maximum_linear_residual, line_search_trials, before_energy, after_energy,
+        before_kinetic, after_kinetic, max(0.0, damping_dissipation),
+        external_work, mechanical_change,
+    )
+    return RodStepResult(True, updated, diagnostics)

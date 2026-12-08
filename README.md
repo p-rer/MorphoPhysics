@@ -158,6 +158,27 @@ The stiffness field is fixed independently of the preconditioner. It contains tw
 
 Each individual line variant remains a global non-overlapping partition. The additive variant combines the three global actions; it is not a local-direction or overlapping Schwarz method. Its purpose is to test whether coupling several global line families improves iteration counts enough to justify their added application cost. The model is still a linearized triangular spring lattice, not a nonlinear orthotropic shell or a calibrated cloth constitutive model.
 
+## Python experiment: dynamic local Cosserat rod
+
+The local nodal Cosserat reference now has a first implicit-Euler dynamics layer. Each node carries position and a proper rotation, with world-frame translational and angular velocities. Nodal mass and sectional rotary inertia are obtained from density, cross-section area, principal area moments, and rest-edge dual lengths. The step solves a nonlinear backward-Euler objective using exact first energy derivatives, chart-transformed Gauss-Newton blocks, a no-pivot 6x6 block-tridiagonal LDLT reference solver, and Armijo backtracking.
+
+A failed nonlinear solve, non-positive Schur pivot, non-finite candidate, or failed line search returns the original state without mutation. The linear residual is recomputed from the assembled bands. Rayleigh damping is frozen per step as mass-proportional damping plus a stiffness-proportional term based on the initial-configuration Gauss-Newton stiffness. Rotational inertia is also frozen at the start of the step; gyroscopic effects, end constraints, and contact are not included.
+
+Run the small deterministic timestep/resolution study:
+
+\`\`\`bash
+python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 8 16 32 --dts 0.0083333333 0.0166666667 --steps 12 --output build/cosserat-dynamics.json
+\`\`\`
+
+The study reports true nonlinear residuals, Newton iterations, line-search trials through the step diagnostics, mechanical energy changes, and wall time. The Python reference is also used to export actual implicit Newton matrices for verification by the existing C++ block-tridiagonal LDLT kernel:
+
+\`\`\`bash
+python -m experiments.strand_dynamics.export_cosserat_dynamics --nodes 3 5 8 --dts 0.0083333333 0.0166666667 --seeds 1729 1730 --output-dir build/cosserat-dynamic-systems
+build/cpp/verify_cosserat_block_system --input-dir build/cosserat-dynamic-systems
+\`\`\`
+
+These checks validate the linearized Newton matrix and its block solver, not a native C++ nonlinear time integrator or a production-ready rod model. The nodal model is shearable and still requires time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against the DER baseline, and contact coupling.
+
 ## Lean formalization
 
 Build the Lean 4 project with:

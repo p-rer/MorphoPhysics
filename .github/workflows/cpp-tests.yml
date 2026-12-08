@@ -2,11 +2,13 @@ name: C++ solver tests and rod phase benchmark
 
 on:
   push:
-    branches: [main, "cpp/**"]
+    branches: [main, "cpp/**", "research/**"]
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_rod_phase_systems.py"
       - "experiments/strand_dynamics/export_cosserat_gn_system.py"
+      - "experiments/strand_dynamics/cosserat_dynamics.py"
+      - "experiments/strand_dynamics/export_cosserat_dynamics.py"
       - ".github/workflows/cpp-tests.yml"
   pull_request:
     branches: [main]
@@ -44,6 +46,22 @@ jobs:
         with:
           name: cosserat-block-systems
           path: build/cosserat-systems/*.txt
+          if-no-files-found: error
+      - name: Export implicit Cosserat Newton systems
+        run: >-
+          python -m experiments.strand_dynamics.export_cosserat_dynamics
+          --nodes 3 5 8
+          --dts 0.0083333333 0.0166666667
+          --seeds 1729 1730
+          --output-dir build/cosserat-dynamic-systems
+      - name: Verify native LDLT on implicit Cosserat Newton systems
+        run: >-
+          build/cpp/verify_cosserat_block_system
+          --input-dir build/cosserat-dynamic-systems
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-dynamic-newton-systems
+          path: build/cosserat-dynamic-systems/*.txt
           if-no-files-found: error
       - run: >-
           python -m experiments.strand_dynamics.export_rod_phase_systems
