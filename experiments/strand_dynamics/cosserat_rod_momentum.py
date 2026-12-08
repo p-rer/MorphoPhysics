@@ -246,12 +246,19 @@ def spatial_momentum_jacobian(
         left_jacobian = so3_left_jacobian(phi)
         pullback[start + 3 : start + 6, start + 3 : start + 6] = left_jacobian
         for column in range(3):
-            derivative = so3_left_jacobian_directional_derivative(
-                phi, np.eye(3)[column]
-            )
+            direction = np.eye(3)[column]
+            derivative = so3_left_jacobian_directional_derivative(phi, direction)
+            world_direction = left_jacobian @ direction
+            connection_curvature = np.array([
+                -0.5 * float(np.dot(
+                    gradient[node, 3:],
+                    np.cross(world_direction, left_jacobian[:, row]),
+                ))
+                for row in range(3)
+            ])
             elastic_chart_curvature[
                 start + 3 : start + 6, start + 3 + column
-            ] = derivative.T @ gradient[node, 3:]
+            ] = derivative.T @ gradient[node, 3:] + connection_curvature
 
     pulled_elastic_hessian = (
         pullback.T @ energy_hessian @ pullback + elastic_chart_curvature
