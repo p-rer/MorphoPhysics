@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import numpy as np
 
-from experiments.strand_dynamics.cosserat_derivatives import _validate_increment, perturbed_configuration
 from experiments.strand_dynamics.cosserat_rod import _skew, so3_log
 
 
