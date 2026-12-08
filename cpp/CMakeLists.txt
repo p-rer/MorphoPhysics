@@ -31,6 +31,13 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME batch_tridiagonal_ldlt COMMAND test_batch_tridiagonal_ldlt)
 
+add_executable(test_block_tridiagonal_ldlt tests/test_block_tridiagonal_ldlt.cpp)
+target_link_libraries(test_block_tridiagonal_ldlt PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(test_block_tridiagonal_ldlt PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME block_tridiagonal_ldlt COMMAND test_block_tridiagonal_ldlt)
+
 add_executable(benchmark_batched_rod_phase_ldlt benchmarks/benchmark_batched_rod_phase_ldlt.cpp)
 target_link_libraries(benchmark_batched_rod_phase_ldlt PRIVATE morphophysics)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
