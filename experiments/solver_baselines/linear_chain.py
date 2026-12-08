@@ -151,7 +151,6 @@ class ImplicitLinearChain:
         flux = self.edge_stiffness * (vector[:-1] - vector[1:])
         y[:-1] -= self.edge_stiffness * vector[1:]
         y[1:] -= self.edge_stiffness * vector[:-1]
-        y[0] += self.anchor_stiffness * vector[0]
         return y
 
     def stiffness_energy(self, positions: np.ndarray | None = None) -> float:
