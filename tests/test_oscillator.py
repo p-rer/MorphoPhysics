@@ -50,6 +50,7 @@ class OscillatorBatchTests(unittest.TestCase):
         report = batch.step(0.01)
         self.assertIsNotNone(report["max_equation_residual"])
         self.assertLess(report["max_equation_residual"], 1e-12)
+        self.assertLess(report["max_normalized_equation_residual"], 1e-12)
 
     def test_batch_matches_independent_scalar_steps(self) -> None:
         mass = np.array([0.5, 1.0, 2.0, 4.0])
