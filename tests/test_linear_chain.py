@@ -58,6 +58,10 @@ class ConjugateGradientTests(unittest.TestCase):
         self.assertEqual(result.preconditioner, "none")
         np.testing.assert_allclose(result.solution, reference, rtol=1e-9, atol=1e-10)
 
+    def test_tridiagonal_solver_rejects_non_positive_pivot(self) -> None:
+        with self.assertRaises(ArithmeticError):
+            solve_tridiagonal(np.array([0.0]), np.array([-1.0, 2.0]), np.array([0.0]), np.ones(2))
+
     def test_tridiagonal_direct_solver_matches_dense_solution(self) -> None:
         chain = make_chain(size=32)
         matrix = chain.dense_system_matrix(1.0 / 60.0)
