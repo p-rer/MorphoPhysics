@@ -372,7 +372,10 @@ class TriangularSpringLattice:
         self,
         dt: float,
         aggregate_sizes: tuple[int, ...] = (2, 4, 8),
+        coarse_weight: float = 1.0,
     ):
+        if not math.isfinite(coarse_weight) or coarse_weight < 0.0:
+            raise ValueError("coarse_weight must be finite and non-negative")
         if not aggregate_sizes or any(
             not isinstance(size, int) or isinstance(size, bool) or size <= 1
             for size in aggregate_sizes
@@ -435,7 +438,7 @@ class TriangularSpringLattice:
                 coarse_correction = np.einsum(
                     "nij,nj->ni", inverse_blocks, coarse_rhs
                 )
-                result += coarse_correction[node_groups].reshape(-1)
+                result += coarse_weight * coarse_correction[node_groups].reshape(-1)
             if not np.all(np.isfinite(result)):
                 raise FloatingPointError("multilevel preconditioner became non-finite")
             return result
@@ -488,6 +491,7 @@ class TriangularSpringLattice:
         line_orientation: int | None = None,
         aggregate_size: int = 2,
         multilevel_aggregate_sizes: tuple[int, ...] = (2, 4, 8),
+        multilevel_coarse_weight: float = 1.0,
     ) -> PreparedPreconditioner:
         """Build a reusable SPD preconditioner for fixed coefficients and dt.
 
@@ -502,7 +506,9 @@ class TriangularSpringLattice:
         elif preconditioner == "two_level_block_jacobi":
             apply = self._two_level_block_jacobi(dt, aggregate_size)
         elif preconditioner == "multilevel_block_jacobi":
-            apply = self._multilevel_block_jacobi(dt, multilevel_aggregate_sizes)
+            apply = self._multilevel_block_jacobi(
+                dt, multilevel_aggregate_sizes, multilevel_coarse_weight
+            )
         elif preconditioner == "jacobi":
             diagonal = self._system_diagonal(dt)
             apply = lambda residual: np.asarray(residual, dtype=np.float64) / diagonal
@@ -536,7 +542,8 @@ class TriangularSpringLattice:
             "multilevel_block_jacobi"
         }:
             raise ValueError(
-                "preconditioner must be none, jacobi, block_jacobi, line_jacobi, or multi_line_jacobi"
+                "preconditioner must be none, jacobi, block_jacobi, line_jacobi, "
+                "multi_line_jacobi, two_level_block_jacobi, or multilevel_block_jacobi"
             )
         if prepared_preconditioner is not None:
             if prepared_preconditioner.owner_id != id(self):
