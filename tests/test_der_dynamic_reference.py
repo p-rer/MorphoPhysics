@@ -40,7 +40,7 @@ class IndependentDerDynamicReferenceTests(unittest.TestCase):
         for case in study["cases"]:
             self.assertEqual(case["failure_count"], 0)
             self.assertEqual(case["steps_completed"], round(0.04 / case["dt_s"]))
-            self.assertEqual(case["fixed_nodes"], [0, 1])
+            self.assertEqual(case["fixed_nodes"], [0])
             self.assertTrue(np.isfinite(case["modal_rms_difference_m"]))
             self.assertTrue(np.isfinite(case["tip_rms_difference_m"]))
             self.assertLess(case["cosserat_model"]["maximum_relative_newton_residual"], 2e-9)
