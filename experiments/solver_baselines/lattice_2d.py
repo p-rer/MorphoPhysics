@@ -4,6 +4,7 @@ import math
 
 import numpy as np
 
+from .chebyshev import chebyshev_semi_iteration
 from .linear_chain import LinearSolveResult, SolverConvergenceError, conjugate_gradient
 
 
@@ -309,9 +310,15 @@ class TriangularSpringLattice:
         *,
         preconditioner: str = "block_jacobi",
         line_orientation: int | None = None,
+        solver: str = "cg",
+        spectral_bounds: tuple[float, float] | None = None,
     ) -> dict[str, float | int | str]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
+        if solver not in {"cg", "chebyshev"}:
+            raise ValueError("solver must be cg or chebyshev")
+        if solver == "chebyshev" and spectral_bounds is None:
+            raise ValueError("Chebyshev solver requires spectral_bounds for the preconditioned operator")
         if preconditioner not in {
             "none", "jacobi", "block_jacobi", "line_jacobi", "multi_line_jacobi"
         }:
@@ -341,7 +348,41 @@ class TriangularSpringLattice:
             raise FloatingPointError("implicit lattice right-hand side is non-finite")
 
         matvec = lambda vector: self._system_matvec(vector, dt)
-        if preconditioner == "none":
+        if solver == "chebyshev":
+            if preconditioner == "none":
+                preconditioner_solve = None
+                preconditioner_name = "none"
+            elif preconditioner == "jacobi":
+                diagonal = self._system_diagonal(dt)
+                preconditioner_solve = lambda residual: residual / diagonal
+                preconditioner_name = "jacobi"
+            elif preconditioner == "block_jacobi":
+                preconditioner_solve = self._block_jacobi(dt)
+                preconditioner_name = "block_jacobi"
+            elif preconditioner == "line_jacobi":
+                orientation = (
+                    int(np.argmax(self.directional_stiffness))
+                    if line_orientation is None
+                    else line_orientation
+                )
+                if orientation not in (0, 1, 2):
+                    raise ValueError("line_orientation must be 0, 1, or 2")
+                orientation_names = ("horizontal", "positive_slope", "negative_slope")
+                preconditioner_solve = self._line_block_jacobi(dt, orientation)
+                preconditioner_name = f"line_jacobi_{orientation_names[orientation]}"
+            else:
+                preconditioner_solve = self._multi_line_block_jacobi(dt)
+                preconditioner_name = "multi_line_jacobi"
+            result = chebyshev_semi_iteration(
+                matvec,
+                rhs,
+                spectral_bounds,
+                preconditioner_solve=preconditioner_solve,
+                preconditioner_name=preconditioner_name,
+                iterations=self.max_iterations or max(1, 4 * self.degree_of_freedom_count),
+                tolerance=self.tolerance,
+            )
+        elif preconditioner == "none":
             result = conjugate_gradient(
                 matvec,
                 rhs,
@@ -430,5 +471,6 @@ class TriangularSpringLattice:
             "iterations": result.iterations,
             "relative_residual": relative_residual,
             "energy_change": next_energy - energy_before,
+            "solver": result.method,
             "preconditioner": result.preconditioner,
         }
