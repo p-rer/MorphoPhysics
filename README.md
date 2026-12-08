@@ -52,6 +52,12 @@ The CSV contains `frame`, `time_s`, `particle`, `x`, `y`, and `z` columns. The r
 
 The solver uses Verlet-style position integration and XPBD constraints. Stretch constraints preserve distances between adjacent particles. Bending is approximated by a vector-valued second-difference constraint over three consecutive particles, providing a linear restoring response around a straight rest configuration. Its compliance is currently a discretization-dependent numerical parameter, not yet a mesh-independent material constant. The rest curvature is stored in the simulation coordinate frame; material-frame transport for arbitrarily curved rest shapes is not implemented. Torsion, collision, self-collision, aerodynamic loading, branching, and cloth or volumetric behavior remain outside this experiment.
 
+## Python experiment: discrete rod rest strains
+
+The first discrete-rod prototype defines material frames on the edges of a 3D polyline and measures axial stretch, two material-frame bending components, and material twist. Curved and helical reference configurations are stored as rest states rather than being forced toward a straight centerline. The elastic energy separates axial rigidity, two bending rigidities, and torsional rigidity.
+
+This is a kinematic and constitutive reference, not yet a dynamic rod solver: it does not compute force gradients, integrate positions or twist in time, or handle contact. The discrete curvature uses the curvature-binormal representation and rejects antiparallel adjacent tangents, where that representation is singular. Twist increments are unwrapped generalized coordinates at interior joints. The tests isolate stretch, bend, and twist responses and verify zero rest energy for straight, curved, and helical configurations.
+
 ## Python experiment: batched oscillator solver baseline
 
 Run the independent damped-oscillator benchmark:
