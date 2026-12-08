@@ -68,6 +68,7 @@ def run_case(
     warmup: int,
     aggregate_size: int,
     aggregate_sizes: tuple[int, ...],
+    coarse_weight: float,
     method: str,
 ) -> dict[str, object]:
     lattice = make_lattice(
@@ -83,6 +84,7 @@ def run_case(
         method,
         aggregate_size=aggregate_size,
         multilevel_aggregate_sizes=aggregate_sizes,
+        multilevel_coarse_weight=coarse_weight,
     )
     setup_time = (time.perf_counter() - setup_start) * 1e6
 
@@ -169,6 +171,7 @@ def run_case(
         "method": method,
         "aggregate_size": aggregate_size if method == "two_level_block_jacobi" else None,
         "aggregate_sizes": aggregate_sizes if method == "multilevel_block_jacobi" else None,
+        "coarse_weight": coarse_weight if method == "multilevel_block_jacobi" else None,
         "setup_microseconds": setup_time,
         "repeats_completed": repeats_completed,
         "steps_per_repeat": steps,
@@ -199,6 +202,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--aggregate-size", type=int, default=2)
     parser.add_argument("--aggregate-sizes", type=int, nargs="+", default=[2, 4, 8])
+    parser.add_argument(
+        "--coarse-weights", type=float, nargs="+",
+        default=[0.025, 0.05, 0.1, 0.25, 0.5, 1.0],
+    )
     parser.add_argument("--tolerance", type=float, default=1e-9)
     parser.add_argument("--output", type=str, default="")
     return parser.parse_args()
@@ -227,6 +234,11 @@ def main() -> None:
         or tuple(sorted(set(args.aggregate_sizes))) != tuple(args.aggregate_sizes)
     ):
         raise SystemExit("aggregate-sizes must be strictly increasing integers greater than one")
+    if not args.coarse_weights or any(
+        not math.isfinite(weight) or weight < 0.0
+        for weight in args.coarse_weights
+    ):
+        raise SystemExit("coarse-weights must be finite and non-negative")
     if not math.isfinite(args.tolerance) or args.tolerance <= 0.0:
         raise SystemExit("tolerance must be finite and positive")
 
@@ -236,11 +248,7 @@ def main() -> None:
         args.anisotropy_ratios, args.dts, args.seeds,
     ):
         size, mass_ratio, stiffness_ratio, anisotropy, dt, seed = config
-        for method in (
-            "block_jacobi",
-            "two_level_block_jacobi",
-            "multilevel_block_jacobi",
-        ):
+        for method in ("block_jacobi", "two_level_block_jacobi"):
             results.append(run_case(
                 size,
                 mass_ratio=mass_ratio,
@@ -254,7 +262,25 @@ def main() -> None:
                 warmup=args.warmup,
                 aggregate_size=args.aggregate_size,
                 aggregate_sizes=tuple(args.aggregate_sizes),
+                coarse_weight=1.0,
                 method=method,
+            ))
+        for coarse_weight in args.coarse_weights:
+            results.append(run_case(
+                size,
+                mass_ratio=mass_ratio,
+                stiffness_ratio=stiffness_ratio,
+                anisotropy_ratio=anisotropy,
+                dt=dt,
+                seed=seed,
+                tolerance=args.tolerance,
+                steps=args.steps,
+                repeats=args.repeats,
+                warmup=args.warmup,
+                aggregate_size=args.aggregate_size,
+                aggregate_sizes=tuple(args.aggregate_sizes),
+                coarse_weight=coarse_weight,
+                method="multilevel_block_jacobi",
             ))
 
     output = json.dumps({
