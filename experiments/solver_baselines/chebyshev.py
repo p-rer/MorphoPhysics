@@ -71,8 +71,10 @@ def chebyshev_semi_iteration(
 
     # A degenerate interval means P A is exactly a scalar multiple of I
     # in exact arithmetic, so one scaled preconditioned residual is sufficient.
+    performed_iterations = iterations
     if radius == 0.0:
         x = apply_preconditioner(b) / center
+        performed_iterations = 1
     else:
         z = center / radius
         x_previous = x_zero
@@ -104,7 +106,7 @@ def chebyshev_semi_iteration(
         raise FloatingPointError("Chebyshev relative residual became non-finite")
     return LinearSolveResult(
         x,
-        iterations,
+        performed_iterations,
         relative_residual,
         relative_residual <= tolerance,
         "chebyshev",
