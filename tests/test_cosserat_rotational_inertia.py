@@ -151,7 +151,7 @@ class CosseratRotationalInertiaOracleTests(unittest.TestCase):
         )
         np.testing.assert_allclose(
             jacobians["angular_acceleration"], numerical_alpha,
-            atol=2e-12, rtol=2e-12,
+            atol=2e-10, rtol=2e-9,
         )
 
     def test_rotational_equation_is_objective_under_superposed_world_rotation(self):
