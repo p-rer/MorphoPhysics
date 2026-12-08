@@ -41,6 +41,25 @@ def make_lattice(
 
 
 class TriangularSpringLatticeTests(unittest.TestCase):
+    def test_directional_stiffness_scales_edge_families(self) -> None:
+        isotropic = make_lattice(4, 4)
+        anisotropic = TriangularSpringLattice(
+            isotropic.nx,
+            isotropic.ny,
+            isotropic.masses,
+            np.ones(isotropic.edge_i.size),
+            isotropic.positions,
+            isotropic.velocities,
+            directional_stiffness=(1.0, 10.0, 100.0),
+        )
+        expected = np.where(
+            np.isclose(isotropic.directions[:, 0], 1.0),
+            1.0,
+            np.where(isotropic.directions[:, 0] > 0.0, 10.0, 100.0),
+        )
+        np.testing.assert_array_equal(anisotropic.edge_stiffness, expected)
+        self.assertGreater(float(np.max(anisotropic.edge_stiffness)), float(np.min(anisotropic.edge_stiffness)))
+
     def test_matrix_free_operator_matches_dense_assembly(self) -> None:
         lattice = make_lattice()
         dense = lattice.dense_stiffness_matrix()
