@@ -76,20 +76,20 @@ class CosseratSpatialMomentumFixedNodeTests(unittest.TestCase):
             with self.subTest(geometry=geometry):
                 rod, mass, state = build_free_case(5, geometry)
                 parameter = np.linspace(0.0, 1.0, len(state.positions))
-                state.positions += np.column_stack((
+                state.positions[:] += np.column_stack((
                     1.2e-4 * np.sin(np.pi * parameter),
                     -0.7e-4 * np.sin(2.0 * np.pi * parameter),
                     np.zeros_like(parameter),
                 ))
-                state.rotations = np.stack([
+                state.rotations[:] = np.stack([
                     so3_exp(np.array((0.0015, -0.001, 0.0008)) * np.sin(np.pi * parameter[i]))
                     @ state.rotations[i]
                     for i in range(len(parameter))
                 ])
-                state.linear_velocities += (
+                state.linear_velocities[:] += (
                     0.008 * np.sin(np.pi * parameter)[:, None] * np.array((1.0, 0.0, 0.0))
                 )
-                state.angular_velocities += (
+                state.angular_velocities[:] += (
                     0.12 * np.sin(np.pi * parameter)[:, None] * np.array((0.0, 1.0, 0.0))
                 )
                 state.linear_velocities[0] = 0.0
