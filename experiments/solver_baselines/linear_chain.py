@@ -8,17 +8,24 @@ import numpy as np
 
 
 @dataclass(frozen=True)
-class CGResult:
+class LinearSolveResult:
     solution: np.ndarray
-    iterations: int
+    iterations: int | None
     relative_residual: float
     converged: bool
+    method: str = "cg"
+    preconditioner: str = "jacobi"
 
 
 class SolverConvergenceError(RuntimeError):
-    def __init__(self, result: CGResult) -> None:
+    def __init__(self, result: LinearSolveResult) -> None:
+        termination = (
+            f"after {result.iterations} iterations"
+            if result.iterations is not None
+            else "with the direct solve"
+        )
         super().__init__(
-            f"conjugate gradient did not converge after {result.iterations} iterations "
+            f"{result.method} did not meet the residual tolerance {termination} "
             f"(relative residual {result.relative_residual:.3e})"
         )
         self.result = result
@@ -27,17 +34,20 @@ class SolverConvergenceError(RuntimeError):
 def conjugate_gradient(
     matvec: Callable[[np.ndarray], np.ndarray],
     rhs: np.ndarray,
-    diagonal: np.ndarray,
+    diagonal: np.ndarray | None = None,
     *,
     tolerance: float = 1e-10,
     max_iterations: int | None = None,
-) -> CGResult:
+) -> LinearSolveResult:
     b = np.asarray(rhs, dtype=np.float64)
-    d = np.asarray(diagonal, dtype=np.float64)
-    if b.ndim != 1 or b.size == 0 or d.shape != b.shape:
-        raise ValueError("rhs and diagonal must be non-empty 1D arrays of equal shape")
-    if not np.all(np.isfinite(b)) or not np.all(np.isfinite(d)):
-        raise ValueError("rhs and diagonal must be finite")
+    if b.ndim != 1 or b.size == 0:
+        raise ValueError("rhs must be a non-empty 1D array")
+    if not np.all(np.isfinite(b)):
+        raise ValueError("rhs must be finite")
+    preconditioner = "none" if diagonal is None else "jacobi"
+    d = np.ones_like(b) if diagonal is None else np.asarray(diagonal, dtype=np.float64)
+    if d.shape != b.shape or not np.all(np.isfinite(d)):
+        raise ValueError("preconditioner diagonal must be finite and match rhs")
     if np.any(d <= 0.0):
         raise ValueError("preconditioner diagonal must be strictly positive")
     if not math.isfinite(tolerance) or tolerance <= 0.0:
@@ -49,7 +59,7 @@ def conjugate_gradient(
     norm_b = float(np.linalg.norm(b))
     x = np.zeros_like(b)
     if norm_b == 0.0:
-        return CGResult(x, 0, 0.0, True)
+        return LinearSolveResult(x, 0, 0.0, True, "cg", preconditioner)
 
     r = b.copy()
     z = r / d
@@ -84,7 +94,7 @@ def conjugate_gradient(
             if not math.isfinite(true_relative_residual):
                 raise FloatingPointError("true conjugate-gradient residual became non-finite")
             if true_relative_residual <= tolerance:
-                return CGResult(x_next, iteration, true_relative_residual, True)
+                return LinearSolveResult(x_next, iteration, true_relative_residual, True, "cg", preconditioner)
             x = x_next
             r = true_residual
             z = r / d
@@ -109,7 +119,54 @@ def conjugate_gradient(
     relative_residual = float(np.linalg.norm(true_residual)) / norm_b
     if not math.isfinite(relative_residual):
         raise FloatingPointError("true conjugate-gradient residual became non-finite")
-    return CGResult(x, limit, relative_residual, relative_residual <= tolerance)
+    return LinearSolveResult(x, limit, relative_residual, relative_residual <= tolerance, "cg", preconditioner)
+
+
+def solve_tridiagonal(
+    lower: np.ndarray,
+    diagonal: np.ndarray,
+    upper: np.ndarray,
+    rhs: np.ndarray,
+) -> np.ndarray:
+    """Solve a tridiagonal system by Thomas elimination without pivoting."""
+    a = np.asarray(lower, dtype=np.float64)
+    b = np.asarray(diagonal, dtype=np.float64)
+    c = np.asarray(upper, dtype=np.float64)
+    d = np.asarray(rhs, dtype=np.float64)
+    if b.ndim != 1 or b.size == 0 or d.shape != b.shape:
+        raise ValueError("diagonal and rhs must be non-empty 1D arrays of equal shape")
+    if a.shape != (b.size - 1,) or c.shape != (b.size - 1,):
+        raise ValueError("lower and upper diagonals must have n-1 entries")
+    if not all(np.all(np.isfinite(value)) for value in (a, b, c, d)):
+        raise ValueError("tridiagonal system must contain only finite values")
+
+    n = b.size
+    modified_upper = np.zeros(max(n - 1, 0), dtype=np.float64)
+    modified_rhs = np.zeros(n, dtype=np.float64)
+    pivot = float(b[0])
+    if not math.isfinite(pivot) or pivot <= 0.0:
+        raise ArithmeticError("tridiagonal pivot is not positive")
+    if n > 1:
+        modified_upper[0] = c[0] / pivot
+    modified_rhs[0] = d[0] / pivot
+
+    for i in range(1, n):
+        pivot = float(b[i] - a[i - 1] * modified_upper[i - 1])
+        if not math.isfinite(pivot) or pivot <= 0.0:
+            raise ArithmeticError("tridiagonal elimination encountered a non-positive pivot")
+        if i < n - 1:
+            modified_upper[i] = c[i] / pivot
+        modified_rhs[i] = (d[i] - a[i - 1] * modified_rhs[i - 1]) / pivot
+        if not math.isfinite(modified_rhs[i]):
+            raise FloatingPointError("tridiagonal elimination became non-finite")
+
+    solution = np.empty(n, dtype=np.float64)
+    solution[-1] = modified_rhs[-1]
+    for i in range(n - 2, -1, -1):
+        solution[i] = modified_rhs[i] - modified_upper[i] * solution[i + 1]
+    if not np.all(np.isfinite(solution)):
+        raise FloatingPointError("tridiagonal solution is non-finite")
+    return solution
 
 
 class ImplicitLinearChain:
@@ -127,6 +184,7 @@ class ImplicitLinearChain:
         stiffness_damping: float = 0.0,
         tolerance: float = 1e-10,
         max_iterations: int | None = None,
+        preconditioner: str = "jacobi",
     ) -> None:
         m = np.asarray(masses, dtype=np.float64)
         k = np.asarray(edge_stiffness, dtype=np.float64)
@@ -150,6 +208,8 @@ class ImplicitLinearChain:
             raise ValueError("tolerance must be finite and greater than zero")
         if max_iterations is not None and max_iterations < 1:
             raise ValueError("max_iterations must be positive")
+        if preconditioner not in {"none", "jacobi"}:
+            raise ValueError("preconditioner must be none or jacobi")
 
         self.masses = m.copy()
         self.edge_stiffness = k.copy()
@@ -158,6 +218,7 @@ class ImplicitLinearChain:
         self.stiffness_damping = float(stiffness_damping)
         self.tolerance = float(tolerance)
         self.max_iterations = max_iterations
+        self.preconditioner = preconditioner
         initial_energy = 0.5 * float(np.dot(m, v * v)) + 0.5 * (
             anchor_stiffness * x[0] * x[0]
             + float(np.dot(k, np.diff(x) * np.diff(x)))
@@ -177,7 +238,6 @@ class ImplicitLinearChain:
 
     def stiffness_matvec(self, vector: np.ndarray) -> np.ndarray:
         y = self.stiffness_diagonal * vector
-        flux = self.edge_stiffness * (vector[:-1] - vector[1:])
         y[:-1] -= self.edge_stiffness * vector[1:]
         y[1:] -= self.edge_stiffness * vector[:-1]
         return y
@@ -202,9 +262,17 @@ class ImplicitLinearChain:
         damping_vector = self.mass_damping * self.masses * vector + self.stiffness_damping * stiffness_vector
         return self.masses * vector + dt * damping_vector + dt * dt * stiffness_vector
 
-    def step(self, dt: float, external_force: np.ndarray | None = None) -> dict[str, float | int]:
+    def step(
+        self,
+        dt: float,
+        external_force: np.ndarray | None = None,
+        *,
+        solver: str = "cg",
+    ) -> dict[str, float | int | str | None]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
+        if solver not in {"cg", "thomas"}:
+            raise ValueError("solver must be cg or thomas")
         force = np.zeros_like(self.positions) if external_force is None else np.asarray(external_force, dtype=np.float64)
         if force.shape != self.positions.shape or not np.all(np.isfinite(force)):
             raise ValueError("external_force must be finite and match the chain shape")
@@ -221,13 +289,32 @@ class ImplicitLinearChain:
         if not np.all(np.isfinite(rhs)) or not np.all(np.isfinite(diagonal)):
             raise FloatingPointError("implicit system contains non-finite values")
 
-        result = conjugate_gradient(
-            lambda vector: self._system_matvec(vector, dt),
-            rhs,
-            diagonal,
-            tolerance=self.tolerance,
-            max_iterations=self.max_iterations,
-        )
+        if solver == "cg":
+            preconditioner_diagonal = diagonal if self.preconditioner == "jacobi" else None
+            result = conjugate_gradient(
+                lambda vector: self._system_matvec(vector, dt),
+                rhs,
+                preconditioner_diagonal,
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        else:
+            off_diagonal = -(dt * self.stiffness_damping + dt * dt) * self.edge_stiffness
+            next_velocity = solve_tridiagonal(off_diagonal, diagonal, off_diagonal, rhs)
+            solve_residual = self._system_matvec(next_velocity, dt) - rhs
+            rhs_norm = float(np.linalg.norm(rhs))
+            relative_residual = float(np.linalg.norm(solve_residual))
+            relative_residual = relative_residual / rhs_norm if rhs_norm > 0.0 else relative_residual
+            if not math.isfinite(relative_residual):
+                raise FloatingPointError("Thomas solver residual is non-finite")
+            result = LinearSolveResult(
+                next_velocity,
+                None,
+                relative_residual,
+                relative_residual <= self.tolerance,
+                "thomas",
+                "none",
+            )
         if not result.converged:
             raise SolverConvergenceError(result)
 
@@ -248,11 +335,13 @@ class ImplicitLinearChain:
         if not math.isfinite(relative_residual):
             raise FloatingPointError("normalized system residual is non-finite")
         if relative_residual > self.tolerance:
-            raise SolverConvergenceError(CGResult(
+            raise SolverConvergenceError(LinearSolveResult(
                 next_v,
                 result.iterations,
                 relative_residual,
                 False,
+                result.method,
+                result.preconditioner,
             ))
 
         self.positions = next_x
@@ -260,9 +349,11 @@ class ImplicitLinearChain:
         self.steps += 1
 
         return {
-            "iterations": result.iterations,
+            "iterations": result.iterations if solver == "cg" else None,
             "relative_residual": relative_residual,
             "energy_change": next_energy - energy_before,
+            "solver": result.method,
+            "preconditioner": result.preconditioner,
         }
 
     def dense_system_matrix(self, dt: float) -> np.ndarray:
