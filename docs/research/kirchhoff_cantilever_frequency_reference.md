@@ -65,3 +65,19 @@ Run:
     python -m experiments.strand_dynamics.run_kirchhoff_beam_reference --nodes 5 9 17 33 --length 1.0 --radius 0.02 --density 1000 --young-modulus 1000000 --poisson-ratio 0.3 --output build/kirchhoff-cantilever.json
 
 The Python CI runs this command in both supported Python environments and uploads the resulting JSON artifact. The source parameters, all numerical frequencies, and relative errors are stored in the JSON; no hand-copied result table is required.
+
+
+## Measured result (CI artifact)
+
+The Python 3.10 artifact from workflow run \`48052509635\` reports the following values for the fixed parameters \(L=1\,\mathrm{m}\), \(r=0.02\,\mathrm{m}\), \(\rho=1000\,\mathrm{kg/m^3}\), \(E=1\,\mathrm{MPa}\), and \(\nu=0.3\). Frequencies are angular frequencies in rad/s.
+
+| Nodes | Elements | Cosserat \(\omega_h\) (rad/s) | Euler--Bernoulli \(\omega_{\rm EB}\) (rad/s) | Relative difference |
+|---:|---:|---:|---:|---:|
+| 5 | 4 | 1.43024246 | 1.11186165 | 28.6349% |
+| 9 | 8 | 1.26012175 | 1.11186165 | 13.3344% |
+| 17 | 16 | 1.18286263 | 1.11186165 | 6.3858% |
+| 33 | 32 | 1.14624209 | 1.11186165 | 3.0922% |
+
+The relative discrepancy decreases monotonically across the four spatial resolutions. Its reduction is consistent with the expected bending-spectrum limit, but the remaining 3.09% at 33 nodes is not negligible. This single refinement sequence does not identify a convergence order, and it does not separate all discretization error from the finite-shear and rotary-inertia model differences. The minimum eigenvalue of the mass-scaled clamped stiffness is positive at all four resolutions (2.0456, 1.5879, 1.3992, 1.3139 respectively), so the reported first frequency is not a negative/unstable mode caused by an unclamped rigid-body degree of freedom.
+
+The numerical values above are from the recorded CI artifact, not hand-estimated values. Python 3.10 and 3.12 execute the same deterministic benchmark in CI; the 3.12 artifact is expected to match within floating-point precision.
