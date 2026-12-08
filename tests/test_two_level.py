@@ -1,0 +1,133 @@
+import unittest
+
+import numpy as np
+
+from experiments.solver_baselines.lattice_2d import TriangularSpringLattice
+from experiments.solver_baselines.linear_chain import SolverConvergenceError
+
+
+class TwoLevelPreconditionerTests(unittest.TestCase):
+    def make_lattice(self, size=3, tolerance=1e-10, max_iterations=None):
+        count = size * size
+        grid = np.arange(count, dtype=np.float64)
+        positions = np.column_stack((
+            0.01 * np.sin(0.15 * grid),
+            0.01 * np.cos(0.13 * grid),
+        ))
+        velocities = np.column_stack((
+            0.02 * np.cos(0.17 * grid),
+            0.015 * np.sin(0.11 * grid),
+        ))
+        return TriangularSpringLattice(
+            size,
+            size,
+            np.geomspace(1.0, 3.0, count),
+            np.geomspace(10.0, 100.0, (size - 1) * (3 * size - 1)),
+            positions,
+            velocities,
+            mass_damping=0.03,
+            stiffness_damping=0.002,
+            tolerance=tolerance,
+            max_iterations=max_iterations,
+        )
+
+    @staticmethod
+    def dense_prolongation(lattice, groups, coarse_count):
+        prolongation = np.zeros(
+            (lattice.degree_of_freedom_count, 2 * coarse_count),
+            dtype=np.float64,
+        )
+        for node, group in enumerate(groups):
+            prolongation[2 * node, 2 * group] = 1.0
+            prolongation[2 * node + 1, 2 * group + 1] = 1.0
+        return prolongation
+
+    def test_galerkin_coarse_matrix_matches_dense_reference(self):
+        lattice = self.make_lattice(size=3)
+        dt = 1.0 / 60.0
+        groups, coarse_count = lattice._coarse_grid_map(aggregate_size=2)
+        actual = lattice._galerkin_coarse_matrix(dt, groups, coarse_count)
+        prolongation = self.dense_prolongation(lattice, groups, coarse_count)
+        expected = (
+            prolongation.T
+            @ lattice.dense_system_matrix(dt)
+            @ prolongation
+        )
+        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
+        self.assertEqual(len(np.unique(groups)), coarse_count)
+
+    def test_two_level_action_matches_explicit_additive_matrix(self):
+        lattice = self.make_lattice(size=3)
+        dt = 1.0 / 60.0
+        groups, coarse_count = lattice._coarse_grid_map(aggregate_size=2)
+        prolongation = self.dense_prolongation(lattice, groups, coarse_count)
+        coarse = (
+            prolongation.T
+            @ lattice.dense_system_matrix(dt)
+            @ prolongation
+        )
+
+        local_inverse = np.zeros(
+            (lattice.degree_of_freedom_count, lattice.degree_of_freedom_count)
+        )
+        for node, block in enumerate(lattice._system_diagonal_blocks(dt)):
+            local_inverse[2*node:2*node+2, 2*node:2*node+2] = np.linalg.inv(block)
+        expected = (
+            local_inverse
+            + prolongation @ np.linalg.solve(coarse, prolongation.T)
+        )
+
+        apply = lattice._two_level_block_jacobi(dt)
+        rng = np.random.default_rng(61)
+        first = rng.normal(size=lattice.degree_of_freedom_count)
+        second = rng.normal(size=lattice.degree_of_freedom_count)
+        np.testing.assert_allclose(
+            apply(first), expected @ first, rtol=1e-11, atol=1e-11
+        )
+        self.assertAlmostEqual(
+            float(first @ apply(second)),
+            float(second @ apply(first)),
+            places=9,
+        )
+        self.assertGreater(float(first @ apply(first)), 0.0)
+
+    def test_two_level_pcg_matches_dense_implicit_solution(self):
+        lattice = self.make_lattice(size=4)
+        dt = 1.0 / 60.0
+        old_positions = lattice.positions.copy()
+        old_velocities = lattice.velocities.copy()
+        rhs = (
+            lattice.masses[:, None] * old_velocities
+            - dt * lattice.stiffness_matvec(old_positions)
+        ).reshape(-1)
+        expected = np.linalg.solve(lattice.dense_system_matrix(dt), rhs)
+        report = lattice.step(
+            dt, preconditioner="two_level_block_jacobi"
+        )
+        np.testing.assert_allclose(
+            lattice.velocities.reshape(-1), expected, rtol=1e-9, atol=1e-10
+        )
+        self.assertLessEqual(report["relative_residual"], lattice.tolerance)
+        self.assertEqual(report["preconditioner"], "two_level_block_jacobi")
+        self.assertLessEqual(report["energy_change"], 0.0)
+
+    def test_failed_two_level_solve_rolls_back_state(self):
+        lattice = self.make_lattice(size=4, tolerance=1e-15, max_iterations=1)
+        dt = 1.0 / 30.0
+        old_positions = lattice.positions.copy()
+        old_velocities = lattice.velocities.copy()
+        with self.assertRaises(SolverConvergenceError):
+            lattice.step(dt, preconditioner="two_level_block_jacobi")
+        np.testing.assert_array_equal(lattice.positions, old_positions)
+        np.testing.assert_array_equal(lattice.velocities, old_velocities)
+        self.assertEqual(lattice.steps, 0)
+
+    def test_singleton_aggregation_is_identity_prolongation(self):
+        lattice = self.make_lattice(size=3)
+        groups, coarse_count = lattice._coarse_grid_map(aggregate_size=1)
+        self.assertEqual(coarse_count, lattice.node_count)
+        np.testing.assert_array_equal(groups, np.arange(lattice.node_count))
+
+
+if __name__ == "__main__":
+    unittest.main()
