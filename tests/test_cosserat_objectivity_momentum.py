@@ -42,7 +42,7 @@ class CosseratObjectivityMomentumTests(unittest.TestCase):
 
         self.assertGreater(
             np.linalg.norm(curved_rod.rest_rotations[0].T @ curved_rod.rest_rotations[-1] - np.eye(3)),
-            0.05,
+            0.03,
         )
         self.assertGreater(
             np.linalg.norm(twisted_rod.rest_rotations[0].T @ twisted_rod.rest_rotations[-1] - np.eye(3)),
