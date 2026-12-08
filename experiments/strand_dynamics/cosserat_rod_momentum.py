@@ -37,6 +37,8 @@ def _prepare(
     external_torque: np.ndarray | None,
     mass_damping: float,
     stiffness_damping: float,
+    inertia_mode: str,
+    elastic_hessian_mode: str,
     rotation_chart_limit: float,
 ):
     count = len(rod.rest_positions)
@@ -46,6 +48,10 @@ def _prepare(
         raise ValueError("mass_damping must be finite and non-negative")
     if not np.isfinite(stiffness_damping) or stiffness_damping < 0.0:
         raise ValueError("stiffness_damping must be finite and non-negative")
+    if inertia_mode not in ("configuration_dependent", "frozen"):
+        raise ValueError("inertia_mode must be 'configuration_dependent' or 'frozen'")
+    if elastic_hessian_mode not in ("exact", "gauss_newton"):
+        raise ValueError("elastic_hessian_mode must be 'exact' or 'gauss_newton'")
     if not np.isfinite(rotation_chart_limit) or not 0.0 < rotation_chart_limit < math.pi:
         raise ValueError("rotation_chart_limit must lie in (0, pi)")
 
@@ -109,6 +115,8 @@ def spatial_momentum_residual(
     external_torque: np.ndarray | None = None,
     mass_damping: float = 0.0,
     stiffness_damping: float = 0.0,
+    inertia_mode: str = "configuration_dependent",
+    elastic_hessian_mode: str = "exact",
     rotation_chart_limit: float = math.pi - 1e-5,
 ) -> np.ndarray:
     """Evaluate a coupled nodal backward-Euler spatial-momentum residual.
@@ -127,7 +135,8 @@ def spatial_momentum_residual(
     """
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
-        external_force, external_torque, mass_damping, stiffness_damping, rotation_chart_limit,
+        external_force, external_torque, mass_damping, stiffness_damping,
+        inertia_mode, elastic_hessian_mode, rotation_chart_limit,
     )
     (
         positions_n, rotations_n, linear_velocity_n, angular_velocity_n, masses,
@@ -149,10 +158,15 @@ def spatial_momentum_residual(
         inertia_body = masses.body_rotational_inertia[node]
         inertia_n = rotations_n[node] @ inertia_body @ rotations_n[node].T
         inertia_next = rotations[node] @ inertia_body @ rotations[node].T
+        if inertia_mode == "frozen":
+            inertia_next = inertia_n
         phi = delta[node, 3:]
         left_jacobian = so3_left_jacobian(phi)
+        inertia_for_step = (
+            inertia_next if inertia_mode == "configuration_dependent" else inertia_n
+        )
         spatial_balance = (
-            damping_factor * (inertia_next @ phi)
+            damping_factor * (inertia_for_step @ phi)
             - dt * (inertia_n @ angular_velocity_n[node])
             - dt**2 * torque[node]
         )
@@ -211,7 +225,10 @@ def spatial_momentum_jacobian(
     count = len(delta)
     dofs = 6 * count
     gradient = analytic_energy_gradient(rod, positions, rotations)
-    energy_hessian = assemble_exact_hessian(rod, positions, rotations)
+    if elastic_hessian_mode == "exact":
+        energy_hessian = assemble_exact_hessian(rod, positions, rotations)
+    else:
+        energy_hessian = assemble_gauss_newton_hessian(rod, positions, rotations)
 
     # P maps increment-coordinate directions to endpoint tangent directions:
     # dx -> dx, dtheta = J_l(phi) dphi.
@@ -264,7 +281,11 @@ def spatial_momentum_jacobian(
             direction = np.eye(3)[column]
             world_direction = left_jacobian @ direction
             generator = _skew(world_direction)
-            inertia_direction = generator @ inertia_next - inertia_next @ generator
+            inertia_direction = (
+                generator @ inertia_next - inertia_next @ generator
+                if inertia_mode == "configuration_dependent"
+                else np.zeros((3, 3), dtype=np.float64)
+            )
             balance_direction = damping_factor * (
                 inertia_direction @ phi + inertia_next @ direction
             )
@@ -341,6 +362,8 @@ def implicit_euler_spatial_momentum_step(
     external_torque: np.ndarray | None = None,
     mass_damping: float = 0.0,
     stiffness_damping: float = 0.0,
+    inertia_mode: str = "configuration_dependent",
+    elastic_hessian_mode: str = "exact",
     max_iterations: int = 25,
     relative_tolerance: float = 1e-9,
     absolute_tolerance: float = 1e-11,
@@ -392,6 +415,8 @@ def implicit_euler_spatial_momentum_step(
             external_torque=external_torque,
             mass_damping=mass_damping,
             stiffness_damping=stiffness_damping,
+            inertia_mode=inertia_mode,
+            elastic_hessian_mode=elastic_hessian_mode,
             rotation_chart_limit=rotation_chart_limit,
         )
         initial_norm = float(np.linalg.norm(residual))
@@ -421,6 +446,8 @@ def implicit_euler_spatial_momentum_step(
                 external_torque=external_torque,
                 mass_damping=mass_damping,
                 stiffness_damping=stiffness_damping,
+                inertia_mode=inertia_mode,
+                elastic_hessian_mode=elastic_hessian_mode,
                 rotation_chart_limit=rotation_chart_limit,
             ).reshape(6 * count, 6 * count)
             try:
