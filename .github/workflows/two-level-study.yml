@@ -34,7 +34,7 @@ jobs:
           --anisotropy-ratios 10 100
           --dts 0.0166666667
           --seeds 1729 1730
-          --steps 2
+          --steps 10
           --repeats 3
           --warmup 1
           --aggregate-size 2
