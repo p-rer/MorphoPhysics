@@ -132,7 +132,7 @@ def run_case(
         shear_correction=1.0,
     )
     state.positions[:, 0] = 0.0
-    state.positions[2:, 0] = amplitude * mode[1:]
+    state.positions[2:, 0] = amplitude * mode
     state.positions[1, 0] = 0.0
     rotations = []
     for index in range(node_count):
