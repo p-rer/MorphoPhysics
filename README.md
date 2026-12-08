@@ -50,6 +50,18 @@ The CSV contains `frame`, `time_s`, `particle`, `x`, `y`, and `z` columns. The r
 
 The solver uses Verlet-style position integration and XPBD constraints. Stretch constraints preserve distances between adjacent particles. Bending is approximated by a vector-valued second-difference constraint over three consecutive particles, providing a linear restoring response around a straight rest configuration. Its compliance is currently a discretization-dependent numerical parameter, not yet a mesh-independent material constant. The rest curvature is stored in the simulation coordinate frame; material-frame transport for arbitrarily curved rest shapes is not implemented. Torsion, collision, self-collision, aerodynamic loading, branching, and cloth or volumetric behavior remain outside this experiment.
 
+## Python experiment: batched oscillator solver baseline
+
+Run the independent damped-oscillator benchmark:
+
+```bash
+python -m experiments.solver_baselines.run --count 100000 --steps 240 --dt 0.0166666667 --stiffness 10000
+```
+
+The experiment compares explicit Euler, symplectic Euler, and implicit Euler for independent linear oscillators. It reports batch throughput, state magnitudes, maximum trajectory error against the analytic damped-oscillator solution, per-step energy change, and the implicit equation residual. The timing excludes the separate analytic-reference replay.
+
+The NumPy implementation is a vectorized independent-system batch baseline. It is not a multithreaded solver for coupled constraints. A failed step that produces non-finite state or diagnostics is rejected without mutating the last valid state. The benchmark is intended to expose the stability/accuracy/cost trade-off before choosing a method for coupled deformable systems.
+
 ## Status
 
 This project is at an experimental stage. Interfaces, numerical methods, and directory structure may change. No production-ready solver or stable API is currently promised.
