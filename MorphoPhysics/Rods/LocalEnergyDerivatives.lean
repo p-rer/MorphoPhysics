@@ -8,13 +8,14 @@ def coordinateUpdate {n : ℕ} (x : Fin n → ℝ) (i : Fin n) (value : ℝ) :
     Fin n → ℝ :=
   Function.update x i value
 
-/-- Updating coordinate j cannot change the value at a distinct coordinate k. -/
+/-- Updating coordinate i cannot change the value at a distinct coordinate k. -/
 lemma coordinateUpdate_apply_of_ne
     {n : ℕ} (x : Fin n → ℝ) (i k : Fin n) (value : ℝ)
     (hik : i ≠ k) :
     coordinateUpdate x i value k = x k := by
   classical
-  simp [coordinateUpdate, Function.update, hik]
+  have hki : k ≠ i := Ne.symm hik
+  simp [coordinateUpdate, Function.update, hki]
 
 /-- Two successive coordinate updates agree at k with the update of i alone
 whenever the intermediate update at j does not target k. -/
@@ -52,9 +53,9 @@ def mixedCoordinateDerivative
   deriv (fun s => firstCoordinateDerivative energy (coordinateUpdate x j s) i)
     (x j)
 
-/-- Varying a coordinate outside a pair leaves its first partial derivative
-identically zero. This conclusion follows from constancy and does not require
-a smoothness assumption on the potential. -/
+/-- A coordinate outside the support of a pair potential has zero first
+partial derivative. The result follows from constancy and requires no
+smoothness hypothesis on the potential. -/
 theorem edgePotential_firstDerivative_eq_zero_of_remote
     {n : ℕ} (potential : ℝ → ℝ → ℝ) (a b : Fin n)
     (x : Fin n → ℝ) (i : Fin n)
@@ -69,9 +70,9 @@ theorem edgePotential_firstDerivative_eq_zero_of_remote
   rw [hfun]
   simp
 
-/-- If j is not an endpoint of an edge and i is one of its endpoints, then
-changing j does not change the first derivative with respect to i. This is
-the calculus step that converts locality of the energy into locality of the
+/-- If j is not an endpoint of a pair and i is one of its endpoints, changing
+j does not change the first derivative with respect to i. This is the
+calculus step converting locality of the energy into locality of the
 mixed derivative. -/
 theorem edgePotential_firstDerivative_update_remote
     {n : ℕ} (potential : ℝ → ℝ → ℝ) (a b : Fin n)
@@ -155,8 +156,8 @@ def PairSupported
     {n : ℕ} (a b : Fin n) (A : Matrix (Fin n) (Fin n) ℝ) : Prop :=
   ∀ i j, (i ≠ a ∧ i ≠ b) ∨ (j ≠ a ∧ j ≠ b) → A i j = 0
 
-/-- The pair-local calculus theorem implies the corresponding matrix support
-condition; no symmetry or positive-definiteness claim is made. -/
+/-- Pair-local calculus implies the corresponding matrix support condition.
+No symmetry or positive-definiteness claim is made. -/
 theorem edgePotentialHessian_pairSupported
     {n : ℕ} (potential : ℝ → ℝ → ℝ) (x : Fin n → ℝ)
     (a b : Fin n) :
@@ -181,8 +182,8 @@ def pathEdgePotentialHessian
   edgePotentialHessian (potentials edge) x
     (pathEdgeSource edge) (pathEdgeTarget edge)
 
-/-- A differentiable pair-local path-edge energy contributes only to its two
-endpoint node rows and columns. -/
+/-- A path-edge energy contributes only to its two endpoint node rows and
+columns. -/
 theorem pathEdgePotentialHessian_edgeSupported
     {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
     (x : Fin n → ℝ) (edge : Fin (n - 1)) :
@@ -215,9 +216,10 @@ def pathEdgeHessianSum
     (x : Fin n → ℝ) : Matrix (Fin n) (Fin n) ℝ :=
   edgeMatrixSum (pathEdgePotentialHessian potentials x)
 
-/-- The assembled Hessian contributions of local path energies preserve
-the path-banded stencil. The theorem concerns the sum of local Hessian
-contributions; it does not conflate sparsity with SPD or solver convergence. -/
+/-- The assembled local path-edge Hessian contributions preserve the
+path-banded stencil. This is a sparsity result, not an SPD or convergence
+result; the equality with the Hessian of the summed energy requires the
+usual termwise second-differentiability assumptions. -/
 theorem pathEdgeHessianSum_pathBanded
     {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
     (x : Fin n → ℝ) :
@@ -240,48 +242,44 @@ permitted independently of the contact graph. -/
 theorem pairSupported_contactGraph
     {n : ℕ} (contacts : Finset (Fin n × Fin n))
     (a b : Fin n) (A : Matrix (Fin n) (Fin n) ℝ)
-    (hDistinct : a ≠ b)
     (hContact : (a, b) ∈ contacts ∨ (b, a) ∈ contacts)
     (hPair : PairSupported a b A) :
     ContactGraphSupported contacts A := by
   intro i j hij hNotIJ hNotJI
   by_cases hiA : i = a
-  · have hi : i = a ∨ i = b := Or.inl hiA
+  · subst i
     by_cases hjA : j = a
-    · have hj : j = a ∨ j = b := Or.inl hjA
-      subst i
-      subst j
+    · subst j
       exact (hij rfl).elim
     · by_cases hjB : j = b
-      · have hj : j = a ∨ j = b := Or.inr hjB
-        subst i
-        subst j
+      · subst j
         rcases hContact with hAB | hBA
         · exact hNotIJ (by simpa using hAB)
         · exact hNotJI (by simpa using hBA)
-      · have hZero := hPair i j (Or.inr ⟨hjA, hjB⟩)
-        exact (hNotIJ (by simp [hiA, hjB]))? -- placeholder
+      · exact hPair a j (Or.inr ⟨hjA, hjB⟩)
   · by_cases hiB : i = b
-    · have hi : i = a ∨ i = b := Or.inr hiB
+    · subst i
       by_cases hjA : j = a
-      · have hj : j = a ∨ j = b := Or.inl hjA
-        subst i
-        subst j
+      · subst j
         rcases hContact with hAB | hBA
         · exact hNotJI (by simpa using hAB)
         · exact hNotIJ (by simpa using hBA)
       · by_cases hjB : j = b
-        · have hj : j = a ∨ j = b := Or.inr hjB
-          subst i
-          subst j
+        · subst j
           exact (hij rfl).elim
-        · have hZero := hPair i j (Or.inl ⟨hiA, hiB⟩)
-          exact (hNotIJ (by simp [hiB, hjA]))? -- placeholder
-    · have hZero := hPair i j (Or.inl ⟨hiA, hiB⟩)
-      exact (hNotIJ (by simp [hiA, hiB]))? -- placeholder
+        · exact hPair b j (Or.inr ⟨hjA, hjB⟩)
+    · exact hPair i j (Or.inl ⟨hiA, hiB⟩)
 
-/-- Contact-graph sparsity is closed under finite sums and therefore supports
-assembly of multiple independent contact contributions. -/
+/-- A contact-pair potential has the corresponding contact-graph sparsity. -/
+theorem edgePotentialHessian_contactGraph
+    {n : ℕ} (contacts : Finset (Fin n × Fin n))
+    (potential : ℝ → ℝ → ℝ) (x : Fin n → ℝ) (a b : Fin n)
+    (hContact : (a, b) ∈ contacts ∨ (b, a) ∈ contacts) :
+    ContactGraphSupported contacts (edgePotentialHessian potential x a b) :=
+  pairSupported_contactGraph contacts a b _
+    hContact (edgePotentialHessian_pairSupported potential x a b)
+
+/-- Contact-graph sparsity is closed under addition. -/
 theorem contactGraphSupported_add
     {n : ℕ} (contacts : Finset (Fin n × Fin n))
     {A B : Matrix (Fin n) (Fin n) ℝ}
