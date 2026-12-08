@@ -13,6 +13,7 @@ on:
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_rod_phase_systems.py"
+      - "experiments/strand_dynamics/export_cosserat_gn_system.py"
       - ".github/workflows/cpp-tests.yml"
   workflow_dispatch:
 
