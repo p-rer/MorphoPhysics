@@ -14,7 +14,8 @@ The project prioritizes real-time execution without treating visual plausibility
 4. **Contact is a core subsystem.** Collision detection, non-penetration, friction, and self-contact must work with deformable geometry rather than being deferred to rendering integration.
 5. **Solvers are replaceable.** XPBD is a useful real-time baseline, not a universal answer. Implicit integration, projective/energy-based methods, or specialized solvers may be introduced where measurements justify them.
 6. **Resolution is part of the model.** A discretization must be tested under mesh/particle refinement. Small-scale wrinkles cannot be physically resolved if the geometry has insufficient degrees of freedom.
-7. **Python is the reference laboratory; C++ is the runtime implementation.** Validate equations and numerical behavior in Python before moving performance-critical kernels to C++.
+7. **Python is the reference laboratory; C++ is the runtime implementation.** Validate equations and numerical behavior in Python before moving performance-critical components to C++.
+8. **Time integration, algebraic convergence, contact robustness, and parallel throughput are distinct.** A favorable property in one layer must not be presented as a guarantee in another.
 
 ## Physical domains
 
@@ -99,6 +100,59 @@ Discrete collision checks can miss fast-moving objects between time samples. Thi
 
 Contact generation and contact resolution should remain separate modules, while the resolution stage must be coupled with deformation constraints. Solving deformation first and correcting collisions afterward can reintroduce penetration or visibly distort the material.
 
+## Numerical integration and solver architecture
+
+The solver must be designed as replaceable layers rather than as one monolithic update loop:
+
+1. **Time discretization** defines how the continuous equations are advanced.
+2. **Constitutive evaluation** computes forces, energies, or constraints from the material and geometry state.
+3. **Algebraic/nonlinear solution** computes the next state or constraint corrections.
+4. **Contact resolution** handles unilateral normal constraints and friction while remaining coupled to deformation.
+5. **Execution strategy** determines serial ordering, graph coloring, batching, vectorization, and parallel reductions.
+
+The initial comparison should retain the existing Verlet/XPBD strand as a baseline and add an analytically tractable damped oscillator plus a linearized strand system. Explicit and semi-implicit methods are inexpensive but have stability limits that depend on the system's stiffest modes and timestep. XPBD relates compliant constraints to elastic potentials and reduces the direct timestep/iteration dependence of stiffness compared with conventional PBD; it does not, by itself, guarantee convergence of every coupled constraint system or a fixed runtime.
+
+Implicit Euler is a candidate reference for stiff systems because its linear dissipative form admits a useful energy estimate. For a one-dimensional oscillator with mass m, damping c, stiffness k, and timestep h, the step equations are
+
+    m(v_next - v) + h c v_next + h k x_next = 0
+    x_next = x + h v_next
+
+When m > 0, h > 0, c >= 0, and k >= 0, the denominator m + h c + h² k is positive, so the scalar update has a unique closed form. The mechanical energy E = (m v² + k x²)/2 satisfies
+
+    E_next - E
+      = -h c v_next²
+        - m(v_next - v)²/2
+        - k(x_next - x)²/2
+      <= 0.
+
+This is a precise first theorem target, not a claim that every nonlinear simulation will converge. In a linear multi-degree-of-freedom model, the analogous system matrix is M + h C + h² K. It is symmetric positive definite when the free-degree-of-freedom mass matrix M is positive definite and the damping and stiffness matrices C and K are symmetric positive semidefinite. This gives a principled setting for conjugate-gradient methods and preconditioning. Fixed degrees of freedom should be eliminated or handled so that the positive-definiteness assumptions are stated on the actual dynamic subspace.
+
+For nonlinear elasticity, an implicit step can be expressed as minimizing an incremental potential. A Newton or quasi-Newton iteration is not automatically stable merely because the time integrator is implicit: the Hessian may be indefinite, the objective may be non-convex, and an iterative solve may terminate before reaching an acceptable residual. The experiments must therefore evaluate line search or trust-region globalization, positive-definite Hessian approximations where appropriate, residual tolerances, iteration caps, and explicit handling of failed steps. Energy descent is only claimed when the selected direction and acceptance test justify it.
+
+XPBD and implicit-energy methods should be compared rather than forced into one method. XPBD is a useful local-constraint baseline; implicit systems are a candidate for stiff, strongly coupled behavior. A hybrid may ultimately be justified, but only after its coupling and error behavior are measured.
+
+## Numerical safeguards
+
+Every solver step should expose a status, not only a position array. At minimum, track:
+
+- Finite input and output state, including positions, velocities, forces, energies, and multipliers.
+- Constraint residuals and, for linear solves, a normalized residual such as ||A x - b|| / (||A|| ||x|| + ||b||).
+- Nonlinear stationarity or force residual and accepted energy change where an energy formulation exists.
+- Iteration count, termination reason, and whether the requested tolerance was met.
+- Failure count, timestep-retry count, and the last known valid state.
+
+A failed or non-finite solve must not silently propagate. The reference behavior should preserve or restore the last valid state and return an explicit failure status; optional retry with a smaller timestep may be bounded by a configured retry count. Arbitrary position/velocity clipping is not a general stability proof and can violate momentum, energy, and material constraints. Any regularization, damping, or limiter must be an explicit model/solver choice with separately measured effects.
+
+## Batch execution and parallelism
+
+Two forms of parallelism must be benchmarked independently.
+
+**Batching independent systems** places multiple strands, cloth patches, or independent scenes in a shared data layout. It is the safest first route to throughput because the systems do not write into the same state. A structure-of-arrays layout, with the batch dimension explicit, supports NumPy vectorization in experiments and later SIMD/GPU execution.
+
+**Parallelizing one coupled system** requires handling shared degrees of freedom. Jacobi-style updates evaluate corrections from a common state and reduce contributions in parallel; they avoid write conflicts but can converge differently or require more iterations than sequential Gauss–Seidel. Graph coloring permits parallel updates for constraints that do not share degrees of freedom, while preserving a deterministic order between color groups. The ordering, reduction strategy, and reproducibility must be measured rather than assumed.
+
+The first batch benchmark should compare scalar Python loops, NumPy vectorized independent batches, serial constraint updates, and conflict-free or reduction-based parallel updates using identical initial conditions. Sparse or matrix-free operator application, block/diagonal preconditioning, memory locality, and SIMD are implementation candidates after the numerical reference is established. Throughput must be reported alongside per-system latency so that batch speed does not conceal unacceptable single-character latency.
+
 ## Real-time strategy
 
 Real-time performance is a first-class constraint, but the target hardware and application frame budget have not yet been specified. Benchmarks should therefore report absolute timings and scaling first; a concrete per-frame budget will be fixed when the target environment is known.
@@ -108,22 +162,39 @@ Performance techniques to evaluate:
 - Spatial hashing and hierarchical broad phase
 - Warm-started and persistent contacts
 - Locality-aware data layout and parallel constraint batches
+- Batching independent simulated objects and scenes
 - Level of detail and distance-dependent simulation resolution
 - Reduced-order or subgrid models for details below the resolvable geometric scale
 
-Accuracy must not be silently traded away. Every optimization should be compared against a reference case using penetration, constraint error, energy/shape deviation, and runtime.
+Accuracy must not be silently traded away. Every optimization should be compared against a reference case using penetration, constraint error, energy/shape deviation, convergence/failure statistics, and runtime.
+
+## Lean formalization strategy
+
+Lean 4 with Mathlib is used as an independent mathematical specification and proof layer. The initial scope is exact real arithmetic, not the IEEE floating-point behavior of Python or C++. A proof about an idealized method does not establish that a source-code implementation refines that method; this requires a separate correspondence argument and numerical testing.
+
+The first formal target is the damped scalar oscillator above: denominator positivity, correctness of the closed-form implicit-Euler update, and one-step non-increase of mechanical energy under the stated hypotheses. The next target is the finite-dimensional linear system with positive-definite mass and positive-semidefinite damping/stiffness operators. Later work may formalize uniqueness of the linear solve, convex projection properties for contact, and selected constraint-update invariants.
+
+The Lean project is version-pinned and built independently in CI. Proofs must state their assumptions explicitly and must not use unproved placeholders or custom axioms. Python experiments provide numerical counterexample searches and regression data; Lean establishes mathematical implications within the formal model. Neither replaces the other.
 
 ## Development phases
 
-### Phase 0 — Numerical baselines
+### Phase 0 — Numerical and mathematical baselines
 
 - Establish deterministic Python experiments.
-- Characterize the current XPBD strand's timestep, resolution, and compliance dependence.
-- Define common measurement conventions and reproducible parameter sets.
+- Characterize the current XPBD strand's timestep, resolution, compliance, and iteration dependence.
+- Add an analytic damped oscillator and compare explicit, semi-implicit, XPBD, and implicit-Euler updates.
+- Measure residuals, energy change, finite-state failures, and runtime over stiffness and timestep sweeps.
+- Formalize the scalar implicit-Euler energy estimate in Lean.
 
-### Phase 1 — Material models and independent contact prototype
+### Phase 1 — Solver and material prototypes
 
-These workstreams proceed in parallel because contact is a core requirement, not a final integration feature.
+These workstreams proceed in parallel because contact and solver stability are core requirements, not final integration features.
+
+Solver:
+- Compare XPBD and implicit formulations on controlled problems.
+- Evaluate linear-system solvers and preconditioners under verified matrix assumptions.
+- Compare independent-system batching, Jacobi updates, and graph-colored constraint batches.
+- Establish bounded failure and rollback behavior.
 
 Material and geometry:
 - Define geometry-independent material concepts and geometry-specific constitutive mappings.
@@ -152,27 +223,32 @@ Contact:
 ### Phase 4 — C++ runtime
 
 - Port validated hot paths.
-- Profile memory layout, SIMD, and parallel execution.
+- Profile memory layout, SIMD, sparse operator application, and parallel execution.
 - Add runtime budgets and quality/performance controls.
-- Keep Python reference tests for numerical regression.
+- Keep Python reference tests and Lean mathematical specifications for regression and model checks.
 
 ## Required benchmark metrics
 
 - Maximum and average constraint error
 - Maximum penetration depth and tunnelling/missed-contact count
 - Shape and trajectory deviation from reference cases
-- Energy drift where the formulation makes it meaningful
-- Runtime per simulated step and scaling with degrees of freedom/contact count
+- Energy drift or one-step energy change where the formulation makes it meaningful
+- Linear/nonlinear residual, iteration count, convergence rate, and solve-failure count
+- Runtime per simulated step, per-system latency, and batch throughput
 - Memory use and deterministic reproducibility
 
 ## Current status
 
 - Python XPBD strand baseline: implemented in PR #3; not yet merged.
+- Shared physical architecture: documented in PR #10; not yet merged.
 - Strand discretization and stiffness calibration: Issue #4.
 - Shared architecture and contact roadmap: Issue #5.
 - Material parameter model: Issue #6.
 - Contact and non-penetration: Issue #7.
 - Thin-shell and wrinkle mechanics: Issue #8.
 - Discrete rod mechanics: Issue #9.
+- Stable implicit solvers and batch execution: Issue #11.
+- Lean formalization of solver properties: Issue #12.
+- Initial Lean scalar implicit-Euler stability module: added in this PR; CI verification is pending.
 
-The project does not yet have a validated universal material model, shell solver, volumetric solver, or general contact solver. These are explicit research targets rather than existing capabilities.
+The project does not yet have a validated universal material model, shell solver, volumetric solver, or general contact solver. The Lean result covers an idealized scalar model only; it does not prove stability of the current XPBD implementation or floating-point runtime code. These are explicit research targets rather than existing capabilities.
