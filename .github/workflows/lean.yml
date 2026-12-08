@@ -16,6 +16,7 @@ on:
       - "MorphoPhysics.lean"
       - "MorphoPhysics/**"
       - "lakefile.toml"
+      - "lake-manifest.json"
       - "lean-toolchain"
       - ".github/workflows/lean.yml"
   workflow_dispatch:
