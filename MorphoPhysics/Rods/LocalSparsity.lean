@@ -46,13 +46,30 @@ theorem pathBanded_add
 /-- A finite sum of edge-local Hessian contributions remains path-banded.
 This theorem concerns support of the assembled matrices; it does not
 derive the edge Hessian from differentiability of an energy function. -/
+/-- Pointwise matrix assembly of the edge contributions. -/
+def edgeMatrixSum {n : ℕ}
+    (edgeHessians : Fin (n - 1) → Matrix (Fin n) (Fin n) ℝ) :
+    Matrix (Fin n) (Fin n) ℝ :=
+  fun i j => ∑ edge, edgeHessians edge i j
+
+/-- The pointwise assembly agrees with the finite matrix sum. -/
+theorem edgeMatrixSum_eq_sum
+    {n : ℕ}
+    (edgeHessians : Fin (n - 1) → Matrix (Fin n) (Fin n) ℝ) :
+    edgeMatrixSum edgeHessians = ∑ edge, edgeHessians edge := by
+  ext i j
+  simp [edgeMatrixSum]
+
+/-- A finite sum of edge-local Hessian contributions remains path-banded.
+This theorem concerns support of the assembled matrices; it does not
+derive the edge Hessian from differentiability of an energy function. -/
 theorem sum_edgeSupported_pathBanded
     {n : ℕ}
     (edgeHessians : Fin (n - 1) → Matrix (Fin n) (Fin n) ℝ)
     (hEdges : ∀ edge, EdgeSupported edge (edgeHessians edge)) :
-    PathBanded (∑ edge, edgeHessians edge) := by
+    PathBanded (edgeMatrixSum edgeHessians) := by
   intro i j hij
-  change (∑ edge, edgeHessians edge i j) = 0
+  simp only [edgeMatrixSum]
   apply Finset.sum_eq_zero
   intro edge _
   exact edgeSupported_pathBanded (hEdges edge) i j hij
