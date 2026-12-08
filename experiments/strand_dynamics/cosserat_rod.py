@@ -16,8 +16,11 @@ def so3_exp(rotation_vector: np.ndarray) -> np.ndarray:
         raise ValueError("rotation_vector must be a finite 3D vector")
     angle = float(np.linalg.norm(vector))
     matrix = _skew(vector)
-    if angle < 1e-8:
-        return np.eye(3) + matrix + 0.5 * matrix @ matrix
+    if angle < 1e-4:
+        angle_squared = angle * angle
+        first = 1.0 - angle_squared / 6.0 + angle_squared**2 / 120.0
+        second = 0.5 - angle_squared / 24.0 + angle_squared**2 / 720.0
+        return np.eye(3) + first * matrix + second * (matrix @ matrix)
     return (
         np.eye(3)
         + (math.sin(angle) / angle) * matrix
