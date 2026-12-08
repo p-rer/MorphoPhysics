@@ -161,6 +161,49 @@ class CosseratAnalyticDerivativeTests(unittest.TestCase):
         expected = np.einsum("ij,nj->ni", transform, original)
         np.testing.assert_allclose(rotated, expected, rtol=2e-10, atol=2e-10)
 
+
+    def test_inverse_left_jacobian_directional_derivative_matches_centered_difference(self):
+        from experiments.strand_dynamics.cosserat_analytic import (
+            so3_left_jacobian_inverse_directional_derivative,
+        )
+
+        rng = np.random.default_rng(20261208)
+        cases = [
+            (np.array((1e-7, -2e-7, 3e-7)), rng.normal(size=3)),
+            (np.array((8e-4, -3e-4, 5e-4)), rng.normal(size=3)),
+        ]
+        for _ in range(100):
+            axis = rng.normal(size=3)
+            axis /= np.linalg.norm(axis)
+            angle = rng.uniform(0.02, 2.8)
+            cases.append((angle * axis, rng.normal(size=3)))
+
+        step = 2e-6
+        for phi, direction in cases:
+            plus = so3_left_jacobian_inverse(phi + step * direction)
+            minus = so3_left_jacobian_inverse(phi - step * direction)
+            numerical = (plus - minus) / (2.0 * step)
+            analytic = so3_left_jacobian_inverse_directional_derivative(
+                phi, direction
+            )
+            np.testing.assert_allclose(
+                analytic, numerical, rtol=2e-7, atol=3e-9
+            )
+
+    def test_inverse_left_jacobian_directional_derivative_rejects_invalid_inputs(self):
+        from experiments.strand_dynamics.cosserat_analytic import (
+            so3_left_jacobian_inverse_directional_derivative,
+        )
+
+        with self.assertRaises(ValueError):
+            so3_left_jacobian_inverse_directional_derivative(
+                np.zeros(3), np.array((np.inf, 0.0, 0.0))
+            )
+        with self.assertRaises(ValueError):
+            so3_left_jacobian_inverse_directional_derivative(
+                np.array((np.pi, 0.0, 0.0)), np.ones(3)
+            )
+
     def test_left_jacobian_rejects_invalid_and_cut_locus_inputs(self):
         with self.assertRaises(ValueError):
             so3_left_jacobian_inverse(np.array((np.nan, 0.0, 0.0)))
