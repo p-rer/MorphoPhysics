@@ -1,0 +1,20 @@
+cmake_minimum_required(VERSION 3.16)
+project(MorphoPhysicsCpp LANGUAGES CXX)
+
+add_library(morphophysics INTERFACE)
+target_include_directories(morphophysics INTERFACE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_features(morphophysics INTERFACE cxx_std_17)
+
+enable_testing()
+add_executable(test_tridiagonal_ldlt tests/test_tridiagonal_ldlt.cpp)
+target_link_libraries(test_tridiagonal_ldlt PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(test_tridiagonal_ldlt PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME tridiagonal_ldlt COMMAND test_tridiagonal_ldlt)
+
+add_executable(benchmark_rod_phase_ldlt benchmarks/benchmark_rod_phase_ldlt.cpp)
+target_link_libraries(benchmark_rod_phase_ldlt PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(benchmark_rod_phase_ldlt PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
