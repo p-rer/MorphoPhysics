@@ -21,5 +21,6 @@ jobs:
       - run: python -m pip install -e .
       - run: python -m unittest discover -s tests -v
       - run: python -m experiments.strand_dynamics.run --frames 3 --output build/strand.csv
-      - run: test -s build/strand.csv
       - run: python -m experiments.solver_baselines.run --count 256 --steps 4 --dt 0.0166666667 --stiffness 10000
+      - run: python -m experiments.solver_baselines.run_chain --points 64 --steps 4 --dt 0.0166666667 --stiffness 1000
+      - run: test -s build/strand.csv
