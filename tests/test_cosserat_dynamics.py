@@ -385,7 +385,7 @@ class CosseratDynamicsTests(unittest.TestCase):
 
     def test_physical_step_is_invariant_to_rotation_coordinate_scale(self):
         rod = make_rod(6, curvature=True, stiffness=18.0)
-        state = make_state(rod, velocity_scale=0.01, perturb=True)
+        state = make_state(rod, perturb=True)
         mass = make_mass(rod)
         gravity = np.array((0.0, -9.81, 0.0))
         common = dict(
