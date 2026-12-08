@@ -290,7 +290,7 @@ class CosseratDynamicsTests(unittest.TestCase):
         lower = np.asarray(system["lower"])
         rhs = np.asarray(system["rhs"]).reshape(-1)
         self.assertEqual(diagonal.shape, (len(free_nodes), 6, 6))
-        self.assertTrue(np.allclose(lower[2], 0.0))
+        self.assertTrue(np.allclose(lower[1], 0.0))
         dense = np.zeros((6 * len(free_nodes), 6 * len(free_nodes)))
         for index in range(len(free_nodes)):
             current = slice(6 * index, 6 * (index + 1))
