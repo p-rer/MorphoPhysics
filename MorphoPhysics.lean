@@ -1,1 +1,2 @@
 import MorphoPhysics.Stability.ImplicitEuler
+import MorphoPhysics.Stability.LinearSystem
