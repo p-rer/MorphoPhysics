@@ -85,13 +85,13 @@ class TriangularSpringLattice:
         directional = np.asarray(directional_stiffness, dtype=np.float64)
         if directional.shape != (3,) or not np.all(np.isfinite(directional)) or np.any(directional <= 0.0):
             raise ValueError("directional_stiffness must contain three finite, strictly positive factors")
-        orientation = np.where(
+        self.edge_orientation = np.where(
             np.isclose(self.directions[:, 0], 1.0),
             0,
             np.where(self.directions[:, 0] > 0.0, 1, 2),
         )
         self.directional_stiffness = directional.copy()
-        self.edge_stiffness = stiffness * directional[orientation]
+        self.edge_stiffness = stiffness * directional[self.edge_orientation]
         self.mass_damping = float(mass_damping)
         self.stiffness_damping = float(stiffness_damping)
         self.tolerance = float(tolerance)
@@ -162,12 +162,15 @@ class TriangularSpringLattice:
             + (dt * self.stiffness_damping + dt * dt) * stiffness_diagonal
         ).reshape(-1)
 
-    def _block_jacobi(self, dt: float):
+    def _system_diagonal_blocks(self, dt: float) -> np.ndarray:
         identity = np.eye(2, dtype=np.float64)
-        blocks = (
+        return (
             self.masses[:, None, None] * (1.0 + dt * self.mass_damping) * identity[None, :, :]
             + (dt * self.stiffness_damping + dt * dt) * self.stiffness_diagonal_blocks
         )
+
+    def _block_jacobi(self, dt: float):
+        blocks = self._system_diagonal_blocks(dt)
         a = blocks[:, 0, 0]
         b = blocks[:, 0, 1]
         c = blocks[:, 1, 1]
@@ -180,6 +183,83 @@ class TriangularSpringLattice:
             result = np.empty_like(values)
             result[:, 0] = (c * values[:, 0] - b * values[:, 1]) / determinant
             result[:, 1] = (a * values[:, 1] - b * values[:, 0]) / determinant
+            return result.reshape(-1)
+
+        return apply
+
+    def _line_nodes(self, orientation: int) -> list[np.ndarray]:
+        if orientation == 0:
+            return [
+                np.arange(row * self.nx, (row + 1) * self.nx, dtype=np.int64)
+                for row in range(self.ny)
+            ]
+        if orientation == 1:
+            return [
+                np.arange(column, self.node_count, self.nx, dtype=np.int64)
+                for column in range(self.nx)
+            ]
+        if orientation == 2:
+            lines = []
+            for diagonal in range(self.nx + self.ny - 1):
+                nodes = [
+                    row * self.nx + diagonal - row
+                    for row in range(self.ny)
+                    if 0 <= diagonal - row < self.nx
+                ]
+                lines.append(np.asarray(nodes, dtype=np.int64))
+            return lines
+        raise ValueError("orientation must be 0, 1, or 2")
+
+    def _line_block_jacobi(self, dt: float, orientation: int):
+        if orientation not in (0, 1, 2):
+            raise ValueError("orientation must be 0, 1, or 2")
+        scale = dt * self.stiffness_damping + dt * dt
+        diagonal_blocks = self._system_diagonal_blocks(dt)
+        edge_lookup = {
+            (int(self.edge_i[index]), int(self.edge_j[index])): index
+            for index in np.flatnonzero(self.edge_orientation == orientation)
+        }
+        lines = []
+        for nodes in self._line_nodes(orientation):
+            diagonal = diagonal_blocks[nodes].copy()
+            off_diagonal = np.empty((max(nodes.size - 1, 0), 2, 2), dtype=np.float64)
+            for index, (first, second) in enumerate(zip(nodes[:-1], nodes[1:])):
+                edge = edge_lookup.get((int(first), int(second)))
+                if edge is None:
+                    raise ArithmeticError("line partition does not match the selected spring family")
+                direction = self.directions[edge]
+                off_diagonal[index] = (
+                    -scale * self.edge_stiffness[edge]
+                    * np.outer(direction, direction)
+                )
+            lines.append((nodes, diagonal, off_diagonal))
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            values = np.asarray(residual, dtype=np.float64).reshape(self.node_count, 2)
+            result = np.empty_like(values)
+            for nodes, diagonal, off_diagonal in lines:
+                length = nodes.size
+                schur = diagonal.copy()
+                reduced_rhs = values[nodes].copy()
+                for index in range(length - 1):
+                    solved_off_diagonal = np.linalg.solve(schur[index], off_diagonal[index])
+                    solved_rhs = np.linalg.solve(schur[index], reduced_rhs[index])
+                    schur[index + 1] -= off_diagonal[index].T @ solved_off_diagonal
+                    reduced_rhs[index + 1] -= off_diagonal[index].T @ solved_rhs
+                    schur[index + 1] = 0.5 * (schur[index + 1] + schur[index + 1].T)
+                    if not np.all(np.isfinite(schur[index + 1])) or not np.all(
+                        np.isfinite(reduced_rhs[index + 1])
+                    ):
+                        raise FloatingPointError("block line elimination became non-finite")
+
+                line_result = np.empty((length, 2), dtype=np.float64)
+                line_result[-1] = np.linalg.solve(schur[-1], reduced_rhs[-1])
+                for index in range(length - 2, -1, -1):
+                    line_rhs = reduced_rhs[index] - off_diagonal[index] @ line_result[index + 1]
+                    line_result[index] = np.linalg.solve(schur[index], line_rhs)
+                if not np.all(np.isfinite(line_result)):
+                    raise FloatingPointError("block line solve became non-finite")
+                result[nodes] = line_result
             return result.reshape(-1)
 
         return apply
@@ -218,8 +298,8 @@ class TriangularSpringLattice:
     ) -> dict[str, float | int | str]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
-        if preconditioner not in {"none", "jacobi", "block_jacobi"}:
-            raise ValueError("preconditioner must be none, jacobi, or block_jacobi")
+        if preconditioner not in {"none", "jacobi", "block_jacobi", "line_jacobi"}:
+            raise ValueError("preconditioner must be none, jacobi, block_jacobi, or line_jacobi")
         force = (
             np.zeros_like(self.positions)
             if external_force is None
@@ -258,12 +338,23 @@ class TriangularSpringLattice:
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
-        else:
+        elif preconditioner == "block_jacobi":
             result = conjugate_gradient(
                 matvec,
                 rhs,
                 preconditioner_solve=self._block_jacobi(dt),
                 preconditioner_name="block_jacobi",
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        else:
+            orientation = int(np.argmax(self.directional_stiffness))
+            orientation_names = ("horizontal", "positive_slope", "negative_slope")
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=self._line_block_jacobi(dt, orientation),
+                preconditioner_name=f"line_jacobi_{orientation_names[orientation]}",
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
