@@ -77,7 +77,23 @@ def conjugate_gradient(
         if not math.isfinite(relative_residual):
             raise FloatingPointError("conjugate-gradient residual became non-finite")
         if relative_residual <= tolerance:
-            return CGResult(x_next, iteration, relative_residual, True)
+            true_residual = b - np.asarray(matvec(x_next), dtype=np.float64)
+            if true_residual.shape != b.shape or not np.all(np.isfinite(true_residual)):
+                raise FloatingPointError("true conjugate-gradient residual is invalid")
+            true_relative_residual = float(np.linalg.norm(true_residual)) / norm_b
+            if not math.isfinite(true_relative_residual):
+                raise FloatingPointError("true conjugate-gradient residual became non-finite")
+            if true_relative_residual <= tolerance:
+                return CGResult(x_next, iteration, true_relative_residual, True)
+            x = x_next
+            r = true_residual
+            z = r / d
+            p = z.copy()
+            rz = float(np.dot(r, z))
+            if not math.isfinite(rz) or rz <= 0.0:
+                raise ArithmeticError("restarted preconditioned residual is not positive")
+            relative_residual = true_relative_residual
+            continue
 
         z_next = r_next / d
         rz_next = float(np.dot(r_next, z_next))
@@ -87,7 +103,13 @@ def conjugate_gradient(
         p = z_next + beta * p
         x, r, z, rz = x_next, r_next, z_next, rz_next
 
-    return CGResult(x, limit, relative_residual, False)
+    true_residual = b - np.asarray(matvec(x), dtype=np.float64)
+    if true_residual.shape != b.shape or not np.all(np.isfinite(true_residual)):
+        raise FloatingPointError("true conjugate-gradient residual is invalid")
+    relative_residual = float(np.linalg.norm(true_residual)) / norm_b
+    if not math.isfinite(relative_residual):
+        raise FloatingPointError("true conjugate-gradient residual became non-finite")
+    return CGResult(x, limit, relative_residual, relative_residual <= tolerance)
 
 
 class ImplicitLinearChain:
@@ -216,6 +238,13 @@ class ImplicitLinearChain:
         relative_residual = residual_norm / rhs_norm if rhs_norm > 0.0 else residual_norm
         if not math.isfinite(relative_residual):
             raise FloatingPointError("normalized system residual is non-finite")
+        if relative_residual > self.tolerance:
+            raise SolverConvergenceError(CGResult(
+                next_v,
+                result.iterations,
+                relative_residual,
+                False,
+            ))
 
         self.positions = next_x
         self.velocities = next_v
