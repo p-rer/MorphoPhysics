@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -204,12 +205,13 @@ def spatial_momentum_jacobian(
 ) -> np.ndarray:
     """Return the exact dense Jacobian of spatial_momentum_residual.
 
-    This is a small-system reference Jacobian. It contains:
-    - the configuration-dependent spatial-inertia differential;
-    - the derivative of the SO(3) left-Jacobian covector pullback;
-    - the exact discrete elastic energy Hessian;
-    - the derivative of the pullback applied to the elastic gradient;
-    - an optional frozen initial-configuration Gauss--Newton damping operator.
+    This is a small-system reference Jacobian. It contains the selected
+    spatial-inertia derivative, the SO(3) left-Jacobian covector derivative,
+    and the chart-transformed elastic Hessian. elastic_hessian_mode='exact'
+    uses the full discrete Hessian; 'gauss_newton' deliberately omits the
+    residual-weighted strain-curvature term to quantify that approximation.
+    stiffness_damping adds the frozen initial-configuration Gauss--Newton
+    damping operator used by the existing reference step.
 
     The exact elastic Hessian can be indefinite. This routine does not claim
     that the resulting Jacobian is SPD or suitable for an SPD-only solver.
@@ -310,9 +312,6 @@ def spatial_momentum_jacobian(
 
 
 
-from dataclasses import dataclass
-
-
 @dataclass(frozen=True)
 class MomentumStepDiagnostics:
     status: str
@@ -378,9 +377,12 @@ def implicit_euler_spatial_momentum_step(
     """Advance one small rod by a dense exact-Newton momentum reference step.
 
     This deliberately small-system integrator solves the coupled nodal
-    backward-Euler momentum residual with a dense indefinite-capable direct
-    solve. It is a research oracle, not the production block-SPD solver.
-    Failed solves return the original state unchanged.
+    backward-Euler momentum residual with a dense direct solve that does not
+    assume positive definiteness. inertia_mode and elastic_hessian_mode expose
+    controlled ablations of the inertia and nonlinear Jacobian terms.
+    stiffness_damping uses the same frozen initial Gauss--Newton operator as
+    the existing reference step. Failed solves return the original state
+    unchanged.
     """
     if not np.isfinite(stiffness_damping) or stiffness_damping < 0.0:
         raise ValueError("stiffness_damping must be finite and non-negative")
