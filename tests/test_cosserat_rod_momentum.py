@@ -90,50 +90,55 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
             (0.0, 0.0, "frozen"),
         )
         for mass_damping, stiffness_damping, inertia_mode in cases:
-            analytic = spatial_momentum_jacobian(
-                self.rod,
-                self.state,
-                self.mass,
-                0.004,
-                self.increment,
-                external_force=self.force,
-                external_torque=self.torque,
+            with self.subTest(
                 mass_damping=mass_damping,
                 stiffness_damping=stiffness_damping,
                 inertia_mode=inertia_mode,
-            ).reshape(18, 18)
-            numerical = np.empty((18, 18))
-            step = 1.5e-6
-            base = self.increment.reshape(-1)
-            for column in range(18):
-                plus = base.copy()
-                minus = base.copy()
-                plus[column] += step
-                minus[column] -= step
-                r_plus = spatial_momentum_residual(
-                    self.rod, self.state, self.mass, 0.004,
-                    plus.reshape(3, 6),
+            ):
+                analytic = spatial_momentum_jacobian(
+                    self.rod,
+                    self.state,
+                    self.mass,
+                    0.004,
+                    self.increment,
                     external_force=self.force,
                     external_torque=self.torque,
                     mass_damping=mass_damping,
                     stiffness_damping=stiffness_damping,
                     inertia_mode=inertia_mode,
-                ).reshape(-1)
-                r_minus = spatial_momentum_residual(
-                    self.rod, self.state, self.mass, 0.004,
-                    minus.reshape(3, 6),
-                    external_force=self.force,
-                    external_torque=self.torque,
-                    mass_damping=mass_damping,
-                    stiffness_damping=stiffness_damping,
-                    inertia_mode=inertia_mode,
-                ).reshape(-1)
-                numerical[:, column] = (r_plus - r_minus) / (2.0 * step)
-            relative_error = np.linalg.norm(analytic - numerical) / max(
-                np.linalg.norm(numerical), np.finfo(np.float64).tiny
-            )
-            self.assertLess(relative_error, 2e-5)
-            np.testing.assert_allclose(analytic, numerical, rtol=3e-5, atol=2e-7)
+                ).reshape(18, 18)
+                numerical = np.empty((18, 18))
+                step = 1.5e-6
+                base = self.increment.reshape(-1)
+                for column in range(18):
+                    plus = base.copy()
+                    minus = base.copy()
+                    plus[column] += step
+                    minus[column] -= step
+                    r_plus = spatial_momentum_residual(
+                        self.rod, self.state, self.mass, 0.004,
+                        plus.reshape(3, 6),
+                        external_force=self.force,
+                        external_torque=self.torque,
+                        mass_damping=mass_damping,
+                        stiffness_damping=stiffness_damping,
+                        inertia_mode=inertia_mode,
+                    ).reshape(-1)
+                    r_minus = spatial_momentum_residual(
+                        self.rod, self.state, self.mass, 0.004,
+                        minus.reshape(3, 6),
+                        external_force=self.force,
+                        external_torque=self.torque,
+                        mass_damping=mass_damping,
+                        stiffness_damping=stiffness_damping,
+                        inertia_mode=inertia_mode,
+                    ).reshape(-1)
+                    numerical[:, column] = (r_plus - r_minus) / (2.0 * step)
+                relative_error = np.linalg.norm(analytic - numerical) / max(
+                    np.linalg.norm(numerical), np.finfo(np.float64).tiny
+                )
+                self.assertLess(relative_error, 2e-5)
+                np.testing.assert_allclose(analytic, numerical, rtol=3e-5, atol=2e-7)
 
 
     def test_gauss_newton_is_an_explicit_jacobian_approximation(self):
