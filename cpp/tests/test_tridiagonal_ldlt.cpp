@@ -1,5 +1,6 @@
 #include "morphophysics/solvers/tridiagonal_ldlt.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <exception>
 #include <iostream>
