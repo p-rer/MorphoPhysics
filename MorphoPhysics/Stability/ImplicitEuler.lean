@@ -108,4 +108,6 @@ theorem implicitEuler_step_energy_nonincreasing
   apply implicitEuler_energy_nonincreasing hMass hDamping hStiffness hDt rfl
   exact implicitEulerVelocity_satisfies hMass hDamping hStiffness hDt
 
+end
+
 end MorphoPhysics.Stability
