@@ -64,6 +64,20 @@ The experiment compares explicit Euler, symplectic Euler, and implicit Euler for
 
 The NumPy implementation is a vectorized independent-system batch baseline. It is not a multithreaded solver for coupled constraints. A failed step that produces non-finite state or diagnostics is rejected without mutating the last valid state. The benchmark is intended to expose the stability/accuracy/cost trade-off before choosing a method for coupled deformable systems.
 
+## Python experiment: implicit linear spring chain
+
+Run the matrix-free implicit chain benchmark:
+
+```bash
+python -m experiments.solver_baselines.run_chain --points 1000 --steps 120 --dt 0.0166666667 --stiffness 1000
+```
+
+The model uses positive point masses, a grounded endpoint spring, and nearest-neighbour springs. Its stiffness matrix is symmetric positive definite; mass-proportional and stiffness-proportional Rayleigh damping form a positive-semidefinite damping operator. The implicit-Euler system is tridiagonal and is applied without explicitly assembling a dense matrix. A Jacobi-preconditioned conjugate-gradient solver reports iteration count and a recomputed relative residual.
+
+The solver does not commit a time step when the iteration cap is reached, the true residual misses the requested tolerance, or any candidate state or diagnostic becomes non-finite. Tests compare its solution with a dense direct solve on small chains and verify non-increasing mechanical energy in the unforced damped case.
+
+This is a finite-dimensional linear reference problem. It validates the matrix-free operator and CG implementation on a controlled chain; it does not yet represent nonlinear material response, shells, self-contact, or parallel constraint scheduling. The Lean proof establishes positive definiteness and invertibility of the idealized implicit system under explicit assumptions, but does not prove convergence of this particular floating-point CG implementation.
+
 ## Lean formalization
 
 Build the Lean 4 project with:
