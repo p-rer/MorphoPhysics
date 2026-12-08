@@ -129,5 +129,42 @@ class TwoLevelPreconditionerTests(unittest.TestCase):
         np.testing.assert_array_equal(groups, np.arange(lattice.node_count))
 
 
+
+    def test_prepared_two_level_preconditioner_is_reused_across_steps(self):
+        lattice = self.make_lattice(size=4)
+        dt = 1.0 / 60.0
+        prepared = lattice.prepare_preconditioner(
+            dt, "two_level_block_jacobi", aggregate_size=2
+        )
+        for _ in range(3):
+            report = lattice.step(
+                dt,
+                preconditioner="two_level_block_jacobi",
+                prepared_preconditioner=prepared,
+            )
+            self.assertLessEqual(report["relative_residual"], lattice.tolerance)
+            self.assertEqual(report["preconditioner"], "two_level_block_jacobi")
+        self.assertEqual(lattice.steps, 3)
+
+    def test_prepared_preconditioner_rejects_wrong_owner_or_timestep(self):
+        lattice = self.make_lattice(size=3)
+        dt = 1.0 / 60.0
+        prepared = lattice.prepare_preconditioner(
+            dt, "two_level_block_jacobi"
+        )
+        other = self.make_lattice(size=3)
+        with self.assertRaises(ValueError):
+            other.step(
+                dt,
+                preconditioner="two_level_block_jacobi",
+                prepared_preconditioner=prepared,
+            )
+        with self.assertRaises(ValueError):
+            lattice.step(
+                1.0 / 30.0,
+                preconditioner="two_level_block_jacobi",
+                prepared_preconditioner=prepared,
+            )
+
 if __name__ == "__main__":
     unittest.main()
