@@ -264,6 +264,98 @@ class TriangularSpringLattice:
 
         return apply
 
+    def _coarse_grid_map(self, aggregate_size: int = 2) -> tuple[np.ndarray, int]:
+        if aggregate_size < 1:
+            raise ValueError("aggregate_size must be positive")
+        coarse_nx = (self.nx + aggregate_size - 1) // aggregate_size
+        coarse_ny = (self.ny + aggregate_size - 1) // aggregate_size
+        rows, columns = np.divmod(np.arange(self.node_count), self.nx)
+        groups = (rows // aggregate_size) * coarse_nx + columns // aggregate_size
+        return groups.astype(np.int64), coarse_nx * coarse_ny
+
+    def _galerkin_coarse_matrix(
+        self,
+        dt: float,
+        node_groups: np.ndarray,
+        coarse_node_count: int,
+    ) -> np.ndarray:
+        if node_groups.shape != (self.node_count,):
+            raise ValueError("node_groups must have one entry per fine-grid node")
+        if np.any(node_groups < 0) or np.any(node_groups >= coarse_node_count):
+            raise ValueError("node_groups contain an invalid coarse-grid index")
+        matrix = np.zeros(
+            (2 * coarse_node_count, 2 * coarse_node_count), dtype=np.float64
+        )
+        coarse_masses = np.bincount(
+            node_groups, weights=self.masses, minlength=coarse_node_count
+        )
+        mass_scale = 1.0 + dt * self.mass_damping
+        for group, mass in enumerate(coarse_masses):
+            block = slice(2 * group, 2 * group + 2)
+            matrix[block, block] += mass_scale * mass * np.eye(2)
+
+        stiffness_scale = dt * self.stiffness_damping + dt * dt
+        for edge, (fine_i, fine_j) in enumerate(zip(self.edge_i, self.edge_j)):
+            coarse_i = int(node_groups[fine_i])
+            coarse_j = int(node_groups[fine_j])
+            if coarse_i == coarse_j:
+                continue
+            block_i = slice(2 * coarse_i, 2 * coarse_i + 2)
+            block_j = slice(2 * coarse_j, 2 * coarse_j + 2)
+            kdd = (
+                stiffness_scale
+                * self.edge_stiffness[edge]
+                * np.outer(self.directions[edge], self.directions[edge])
+            )
+            matrix[block_i, block_i] += kdd
+            matrix[block_j, block_j] += kdd
+            matrix[block_i, block_j] -= kdd
+            matrix[block_j, block_i] -= kdd
+
+        if not np.all(np.isfinite(matrix)):
+            raise FloatingPointError("Galerkin coarse matrix became non-finite")
+        return 0.5 * (matrix + matrix.T)
+
+    def _two_level_block_jacobi(self, dt: float, aggregate_size: int = 2):
+        node_groups, coarse_node_count = self._coarse_grid_map(aggregate_size)
+        coarse_matrix = self._galerkin_coarse_matrix(
+            dt, node_groups, coarse_node_count
+        )
+        try:
+            np.linalg.cholesky(coarse_matrix)
+            coarse_inverse = np.linalg.solve(
+                coarse_matrix, np.eye(coarse_matrix.shape[0], dtype=np.float64)
+            )
+        except np.linalg.LinAlgError as error:
+            raise ArithmeticError(
+                "Galerkin coarse matrix is not numerically positive definite"
+            ) from error
+        coarse_inverse = 0.5 * (coarse_inverse + coarse_inverse.T)
+        if not np.all(np.isfinite(coarse_inverse)):
+            raise FloatingPointError("Galerkin coarse inverse became non-finite")
+        local_apply = self._block_jacobi(dt)
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            values = np.asarray(residual, dtype=np.float64)
+            if values.shape != (self.degree_of_freedom_count,) or not np.all(
+                np.isfinite(values)
+            ):
+                raise ValueError("residual must be a finite vector matching the lattice DOFs")
+            coarse_rhs = np.zeros((coarse_node_count, 2), dtype=np.float64)
+            np.add.at(
+                coarse_rhs, node_groups, values.reshape(self.node_count, 2)
+            )
+            coarse_correction = (
+                coarse_inverse @ coarse_rhs.reshape(-1)
+            ).reshape(coarse_node_count, 2)
+            fine_correction = coarse_correction[node_groups].reshape(-1)
+            result = local_apply(values) + fine_correction
+            if not np.all(np.isfinite(result)):
+                raise FloatingPointError("two-level preconditioner became non-finite")
+            return result
+
+        return apply
+
     def _multi_line_block_jacobi(self, dt: float):
         apply_lines = tuple(
             self._line_block_jacobi(dt, orientation) for orientation in range(3)
@@ -313,7 +405,8 @@ class TriangularSpringLattice:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
         if preconditioner not in {
-            "none", "jacobi", "block_jacobi", "line_jacobi", "multi_line_jacobi"
+            "none", "jacobi", "block_jacobi", "line_jacobi",
+            "multi_line_jacobi", "two_level_block_jacobi"
         }:
             raise ValueError(
                 "preconditioner must be none, jacobi, block_jacobi, line_jacobi, or multi_line_jacobi"
@@ -362,6 +455,15 @@ class TriangularSpringLattice:
                 rhs,
                 preconditioner_solve=self._block_jacobi(dt),
                 preconditioner_name="block_jacobi",
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        elif preconditioner == "two_level_block_jacobi":
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=self._two_level_block_jacobi(dt),
+                preconditioner_name="two_level_block_jacobi",
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
