@@ -28,6 +28,42 @@ def _finite_array(value: np.ndarray, shape: tuple[int, ...], name: str) -> np.nd
     return result
 
 
+
+
+def _validate_fixed_nodes(
+    fixed_nodes: tuple[int, ...],
+    state: RodDynamicState,
+    node_count: int,
+) -> tuple[int, ...]:
+    """Validate fully fixed nodal configurations for the momentum step."""
+    try:
+        nodes = tuple(fixed_nodes)
+    except TypeError as error:
+        raise ValueError("fixed_nodes must be an iterable of node indices") from error
+    if any(
+        not isinstance(node, (int, np.integer))
+        or isinstance(node, (bool, np.bool_))
+        or node < 0
+        or node >= node_count
+        for node in nodes
+    ):
+        raise ValueError("fixed_nodes contains an invalid node index")
+    if len(set(int(node) for node in nodes)) != len(nodes):
+        raise ValueError("fixed_nodes must not contain duplicates")
+    if len(nodes) >= node_count:
+        raise ValueError("at least one rod node must remain unconstrained")
+    fixed = tuple(sorted(int(node) for node in nodes))
+    if fixed:
+        indices = np.asarray(fixed, dtype=np.int64)
+        if not np.allclose(
+            state.linear_velocities[indices], 0.0, rtol=0.0, atol=1e-14
+        ) or not np.allclose(
+            state.angular_velocities[indices], 0.0, rtol=0.0, atol=1e-14
+        ):
+            raise ValueError("fixed-node linear and angular velocities must be zero")
+    return fixed
+
+
 def _prepare(
     rod,
     state: RodDynamicState,
@@ -41,6 +77,7 @@ def _prepare(
     inertia_mode: str,
     elastic_hessian_mode: str,
     rotation_chart_limit: float,
+    fixed_nodes: tuple[int, ...],
 ):
     count = len(rod.rest_positions)
     if not np.isfinite(dt) or dt <= 0.0:
@@ -119,6 +156,7 @@ def spatial_momentum_residual(
     inertia_mode: str = "configuration_dependent",
     elastic_hessian_mode: str = "exact",
     rotation_chart_limit: float = math.pi - 1e-5,
+    fixed_nodes: tuple[int, ...] = (),
 ) -> np.ndarray:
     """Evaluate a coupled nodal backward-Euler spatial-momentum residual.
 
@@ -137,7 +175,7 @@ def spatial_momentum_residual(
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
         external_force, external_torque, mass_damping, stiffness_damping,
-        inertia_mode, elastic_hessian_mode, rotation_chart_limit,
+        inertia_mode, elastic_hessian_mode, rotation_chart_limit, fixed_nodes,
     )
     (
         positions_n, rotations_n, linear_velocity_n, angular_velocity_n, masses,
@@ -183,6 +221,8 @@ def spatial_momentum_residual(
             dt * stiffness_damping
             * (frozen_stiffness @ delta.reshape(-1))
         ).reshape(result.shape)
+    for node in _validate_fixed_nodes(fixed_nodes, state, len(delta)):
+        result[node] = delta[node]
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("non-finite nodal spatial-momentum residual")
     return result
@@ -202,6 +242,7 @@ def spatial_momentum_jacobian(
     inertia_mode: str = "configuration_dependent",
     elastic_hessian_mode: str = "exact",
     rotation_chart_limit: float = math.pi - 1e-5,
+    fixed_nodes: tuple[int, ...] = (),
 ) -> np.ndarray:
     """Return the exact dense Jacobian of spatial_momentum_residual.
 
@@ -219,7 +260,7 @@ def spatial_momentum_jacobian(
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
         external_force, external_torque, mass_damping, stiffness_damping,
-        inertia_mode, elastic_hessian_mode, rotation_chart_limit,
+        inertia_mode, elastic_hessian_mode, rotation_chart_limit, fixed_nodes,
     )
     (
         positions_n, rotations_n, linear_velocity_n, angular_velocity_n,
@@ -313,6 +354,11 @@ def spatial_momentum_jacobian(
             start + 3 : start + 6,
         ] += rotational_inertial_jacobian
 
+    for node in _validate_fixed_nodes(fixed_nodes, state, count):
+        block = slice(6 * node, 6 * node + 6)
+        result[block, :] = 0.0
+        result[:, block] = 0.0
+        result[block, block] = np.eye(6)
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("non-finite nodal spatial-momentum Jacobian")
     return result
@@ -380,6 +426,7 @@ def implicit_euler_spatial_momentum_step(
     backtracking: float = 0.5,
     max_line_search_iterations: int = 24,
     rotation_chart_limit: float = math.pi - 1e-5,
+    fixed_nodes: tuple[int, ...] = (),
 ) -> MomentumStepResult:
     """Advance one small rod by a dense exact-Newton momentum reference step.
 
@@ -408,6 +455,7 @@ def implicit_euler_spatial_momentum_step(
     count = len(rod.rest_positions)
     try:
         masses = mass_properties.validated(count)
+        fixed = _validate_fixed_nodes(fixed_nodes, original, count)
         rod.segment_strains(original.positions, original.rotations)
         before_elastic = rod.elastic_energy(
             original.positions, original.rotations
@@ -417,6 +465,8 @@ def implicit_euler_spatial_momentum_step(
             original.linear_velocities,
             original.angular_velocities,
         ))
+        if fixed:
+            increment[np.asarray(fixed, dtype=np.int64)] = 0.0
         if not np.all(np.isfinite(increment)):
             raise FloatingPointError("initial momentum-step increment is non-finite")
         if np.any(np.linalg.norm(increment[:, 3:], axis=1) >= rotation_chart_limit):
@@ -430,6 +480,7 @@ def implicit_euler_spatial_momentum_step(
             inertia_mode=inertia_mode,
             elastic_hessian_mode=elastic_hessian_mode,
             rotation_chart_limit=rotation_chart_limit,
+                fixed_nodes=fixed,
         )
         initial_norm = float(np.linalg.norm(residual))
         final_norm = initial_norm
@@ -461,6 +512,7 @@ def implicit_euler_spatial_momentum_step(
                 inertia_mode=inertia_mode,
                 elastic_hessian_mode=elastic_hessian_mode,
                 rotation_chart_limit=rotation_chart_limit,
+                fixed_nodes=fixed,
             ).reshape(6 * count, 6 * count)
             try:
                 direction = np.linalg.solve(
@@ -491,6 +543,7 @@ def implicit_euler_spatial_momentum_step(
                         inertia_mode=inertia_mode,
                         elastic_hessian_mode=elastic_hessian_mode,
                         rotation_chart_limit=rotation_chart_limit,
+                fixed_nodes=fixed,
                     )
                     candidate_squared = float(np.dot(
                         candidate_residual.reshape(-1),
@@ -549,6 +602,7 @@ def implicit_euler_spatial_momentum_step(
             inertia_mode=inertia_mode,
             elastic_hessian_mode=elastic_hessian_mode,
             rotation_chart_limit=rotation_chart_limit,
+                fixed_nodes=fixed,
         )))
         diagnostics = MomentumStepDiagnostics(
             "converged", iterations, initial_norm, final_norm,
