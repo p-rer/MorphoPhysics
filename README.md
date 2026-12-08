@@ -54,9 +54,9 @@ The solver uses Verlet-style position integration and XPBD constraints. Stretch 
 
 ## Python experiment: discrete rod rest strains
 
-The first discrete-rod prototype defines material frames on the edges of a 3D polyline and measures axial stretch, two material-frame bending components, and material twist. Curved and helical reference configurations are stored as rest states rather than being forced toward a straight centerline. The elastic energy separates axial rigidity, two bending rigidities, and torsional rigidity.
+The first discrete-rod prototype defines material frames on the edges of a 3D polyline and measures axial stretch, two material-frame bending components, and material twist. Its configuration includes vertex positions, a base material director, and unwrapped twist increments at interior joints; rotating the geometry and director together preserves the rest energy. Curved and helical reference configurations are stored as rest states rather than being forced toward a straight centerline. The elastic energy separates axial rigidity, two bending rigidities, and torsional rigidity.
 
-This is a kinematic and constitutive reference, not yet a dynamic rod solver: it does not compute force gradients, integrate positions or twist in time, or handle contact. The discrete curvature uses the curvature-binormal representation and rejects antiparallel adjacent tangents, where that representation is singular. Twist increments are unwrapped generalized coordinates at interior joints. The tests isolate stretch, bend, and twist responses and verify zero rest energy for straight, curved, and helical configurations.
+This is a kinematic and constitutive reference, not yet a dynamic rod solver: it does not compute force gradients, integrate positions or twist in time, or handle contact. The discrete curvature uses the curvature-binormal representation and rejects antiparallel adjacent tangents, where that representation is singular. Twist increments are unwrapped generalized coordinates at interior joints. The tests isolate stretch, bend, and twist responses, verify zero rest energy for straight, curved, and helical configurations, and check objectivity under rigid-body rotation.
 
 ## Python experiment: batched oscillator solver baseline
 
