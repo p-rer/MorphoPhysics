@@ -4,7 +4,10 @@ import math
 
 import numpy as np
 
-from experiments.strand_dynamics.cosserat_analytic import analytic_energy_gradient
+from experiments.strand_dynamics.cosserat_analytic import (
+    analytic_energy_gradient,
+    assemble_gauss_newton_hessian,
+)
 from experiments.strand_dynamics.cosserat_discrete_momentum import (
     so3_left_jacobian_directional_derivative,
 )
@@ -33,6 +36,7 @@ def _prepare(
     external_force: np.ndarray | None,
     external_torque: np.ndarray | None,
     mass_damping: float,
+    stiffness_damping: float,
     rotation_chart_limit: float,
 ):
     count = len(rod.rest_positions)
@@ -40,6 +44,8 @@ def _prepare(
         raise ValueError("dt must be finite and positive")
     if not np.isfinite(mass_damping) or mass_damping < 0.0:
         raise ValueError("mass_damping must be finite and non-negative")
+    if not np.isfinite(stiffness_damping) or stiffness_damping < 0.0:
+        raise ValueError("stiffness_damping must be finite and non-negative")
     if not np.isfinite(rotation_chart_limit) or not 0.0 < rotation_chart_limit < math.pi:
         raise ValueError("rotation_chart_limit must lie in (0, pi)")
 
@@ -102,6 +108,7 @@ def spatial_momentum_residual(
     external_force: np.ndarray | None = None,
     external_torque: np.ndarray | None = None,
     mass_damping: float = 0.0,
+    stiffness_damping: float = 0.0,
     rotation_chart_limit: float = math.pi - 1e-5,
 ) -> np.ndarray:
     """Evaluate a coupled nodal backward-Euler spatial-momentum residual.
@@ -119,10 +126,10 @@ def spatial_momentum_residual(
     """
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
-        external_force, external_torque, mass_damping, rotation_chart_limit,
+        external_force, external_torque, mass_damping, stiffness_damping, rotation_chart_limit,
     )
     (
-        _, rotations_n, linear_velocity_n, angular_velocity_n, masses,
+        positions_n, rotations_n, linear_velocity_n, angular_velocity_n, masses,
         delta, force, torque, positions, rotations,
     ) = prepared
     gradient = analytic_energy_gradient(rod, positions, rotations)
@@ -152,6 +159,14 @@ def spatial_momentum_residual(
             spatial_balance + dt**2 * gradient[node, 3:]
         )
 
+    if stiffness_damping != 0.0:
+        frozen_stiffness = assemble_gauss_newton_hessian(
+            rod, positions_n, rotations_n
+        )
+        result += (
+            dt * stiffness_damping
+            * (frozen_stiffness @ delta.reshape(-1))
+        ).reshape(result.shape)
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("non-finite nodal spatial-momentum residual")
     return result
@@ -217,6 +232,11 @@ def spatial_momentum_jacobian(
         pullback.T @ energy_hessian @ pullback + elastic_chart_curvature
     )
     result = dt**2 * pulled_elastic_hessian
+    if stiffness_damping != 0.0:
+        frozen_stiffness = assemble_gauss_newton_hessian(
+            rod, positions_n, rotations_n
+        )
+        result += dt * stiffness_damping * frozen_stiffness
     damping_factor = 1.0 + dt * mass_damping
 
     for node in range(count):
@@ -317,6 +337,7 @@ def implicit_euler_spatial_momentum_step(
     external_force: np.ndarray | None = None,
     external_torque: np.ndarray | None = None,
     mass_damping: float = 0.0,
+    stiffness_damping: float = 0.0,
     max_iterations: int = 25,
     relative_tolerance: float = 1e-9,
     absolute_tolerance: float = 1e-11,
@@ -332,6 +353,8 @@ def implicit_euler_spatial_momentum_step(
     solve. It is a research oracle, not the production block-SPD solver.
     Failed solves return the original state unchanged.
     """
+    if not np.isfinite(stiffness_damping) or stiffness_damping < 0.0:
+        raise ValueError("stiffness_damping must be finite and non-negative")
     if max_iterations < 0 or max_line_search_iterations < 1:
         raise ValueError("invalid nonlinear or line-search iteration limit")
     if not np.isfinite(relative_tolerance) or relative_tolerance < 0.0:
@@ -365,6 +388,7 @@ def implicit_euler_spatial_momentum_step(
             external_force=external_force,
             external_torque=external_torque,
             mass_damping=mass_damping,
+            stiffness_damping=stiffness_damping,
             rotation_chart_limit=rotation_chart_limit,
         )
         initial_norm = float(np.linalg.norm(residual))
