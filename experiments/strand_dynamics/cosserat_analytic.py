@@ -23,6 +23,57 @@ def so3_left_jacobian_inverse(rotation_vector: np.ndarray) -> np.ndarray:
     return np.eye(3) - 0.5 * cross + coefficient * (cross @ cross)
 
 
+def so3_left_jacobian_inverse_directional_derivative(
+    rotation_vector: np.ndarray,
+    direction: np.ndarray,
+) -> np.ndarray:
+    """Directional derivative D(J_l(phi)^-1)[direction] in the principal chart."""
+    phi = np.asarray(rotation_vector, dtype=np.float64)
+    tangent = np.asarray(direction, dtype=np.float64)
+    if phi.shape != (3,) or not np.all(np.isfinite(phi)):
+        raise ValueError("rotation_vector must be a finite 3D vector")
+    if tangent.shape != (3,) or not np.all(np.isfinite(tangent)):
+        raise ValueError("direction must be a finite 3D vector")
+
+    angle = float(np.linalg.norm(phi))
+    if np.pi - angle < 1e-6:
+        raise ValueError("SO(3) logarithm is ill-conditioned near angle pi")
+    cross = _skew(phi)
+    direction_cross = _skew(tangent)
+    if angle < 1e-3:
+        angle_squared = angle * angle
+        coefficient = (
+            1.0 / 12.0
+            + angle_squared / 720.0
+            + angle_squared**2 / 30240.0
+        )
+        coefficient_derivative_over_angle = (
+            1.0 / 360.0
+            + angle_squared / 7560.0
+            + angle_squared**2 / 201600.0
+        )
+    else:
+        half = 0.5 * angle
+        cotangent = np.cos(half) / np.sin(half)
+        cosecant_squared = 1.0 / np.sin(half)**2
+        coefficient = 1.0 / angle**2 - cotangent / (2.0 * angle)
+        coefficient_derivative_over_angle = (
+            -2.0 / angle**4
+            + cotangent / (2.0 * angle**3)
+            + cosecant_squared / (4.0 * angle**2)
+        )
+
+    radial_derivative = float(np.dot(phi, tangent)) * coefficient_derivative_over_angle
+    result = (
+        -0.5 * direction_cross
+        + radial_derivative * (cross @ cross)
+        + coefficient * (direction_cross @ cross + cross @ direction_cross)
+    )
+    if not np.all(np.isfinite(result)):
+        raise FloatingPointError("non-finite SO(3) inverse-Jacobian derivative")
+    return result
+
+
 def segment_strain_jacobians(
     rod,
     positions: np.ndarray,
