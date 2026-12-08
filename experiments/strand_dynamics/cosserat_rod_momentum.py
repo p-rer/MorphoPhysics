@@ -121,8 +121,9 @@ def spatial_momentum_residual(
     Each rotational balance is pulled back to the phi chart by J_l(phi)^T.
     Elastic forces/torques are the exact endpoint gradient of the discrete
     Cosserat energy. mass_damping is a mass-proportional Rayleigh coefficient
-    (1/s). Stiffness-proportional damping and endpoint-dependent external
-    load derivatives are deliberately excluded from this oracle.
+    (1/s). Optional stiffness_damping (seconds) reproduces the frozen
+    initial-configuration Gauss--Newton Rayleigh operator used by the existing
+    reference step. Endpoint-dependent external-load derivatives are excluded.
     """
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
@@ -182,6 +183,7 @@ def spatial_momentum_jacobian(
     external_force: np.ndarray | None = None,
     external_torque: np.ndarray | None = None,
     mass_damping: float = 0.0,
+    stiffness_damping: float = 0.0,
     rotation_chart_limit: float = math.pi - 1e-5,
 ) -> np.ndarray:
     """Return the exact dense Jacobian of spatial_momentum_residual.
@@ -190,20 +192,21 @@ def spatial_momentum_jacobian(
     - the configuration-dependent spatial-inertia differential;
     - the derivative of the SO(3) left-Jacobian covector pullback;
     - the exact discrete elastic energy Hessian;
-    - the derivative of the pullback applied to the elastic gradient.
+    - the derivative of the pullback applied to the elastic gradient;
+    - an optional frozen initial-configuration Gauss--Newton damping operator.
 
     The exact elastic Hessian can be indefinite. This routine does not claim
     that the resulting Jacobian is SPD or suitable for an SPD-only solver.
     """
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
-        external_force, external_torque, mass_damping, rotation_chart_limit,
+        external_force, external_torque, mass_damping, stiffness_damping, rotation_chart_limit,
     )
     (
         positions_n, rotations_n, linear_velocity_n, angular_velocity_n,
         masses, delta, force, torque, positions, rotations,
     ) = prepared
-    del positions_n, linear_velocity_n, force
+    del linear_velocity_n, force
 
     count = len(delta)
     dofs = 6 * count
@@ -417,6 +420,7 @@ def implicit_euler_spatial_momentum_step(
                 external_force=external_force,
                 external_torque=external_torque,
                 mass_damping=mass_damping,
+                stiffness_damping=stiffness_damping,
                 rotation_chart_limit=rotation_chart_limit,
             ).reshape(6 * count, 6 * count)
             try:
@@ -444,6 +448,7 @@ def implicit_euler_spatial_momentum_step(
                         external_force=external_force,
                         external_torque=external_torque,
                         mass_damping=mass_damping,
+                        stiffness_damping=stiffness_damping,
                         rotation_chart_limit=rotation_chart_limit,
                     )
                     candidate_squared = float(np.dot(
