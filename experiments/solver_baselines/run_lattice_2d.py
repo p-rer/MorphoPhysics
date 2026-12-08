@@ -29,7 +29,7 @@ def parse_args() -> argparse.Namespace:
 def make_lattice(size: int, args: argparse.Namespace) -> TriangularSpringLattice:
     count = size * size
     masses = np.geomspace(1.0, args.mass_ratio, count)
-    edge_count = size * (size - 1) * 3 - 2 * (size - 1)
+    edge_count = (size - 1) * (3 * size - 1)
     stiffness = np.geomspace(
         args.stiffness,
         args.stiffness * args.stiffness_ratio,
@@ -99,7 +99,7 @@ def run_case(size: int, args: argparse.Namespace, preconditioner: str) -> dict[s
         "grid": f"{size}x{size}",
         "nodes": size * size,
         "degrees_of_freedom": 2 * size * size,
-        "edges": size * (size - 1) * 3 - 2 * (size - 1),
+        "edges": (size - 1) * (3 * size - 1),
         "preconditioner": preconditioner,
         "repeats_completed": len(samples),
         "steps_per_repeat": args.steps,
