@@ -235,7 +235,7 @@ factor_block_tridiagonal_ldlt(
   BlockTridiagonalLDLT<BlockSize> result;
   result.diagonal_cholesky.resize(block_count);
   result.lower.resize(block_count - 1);
-  result.diagonal_cholesky[0] = factor_spd_block(diagonal_blocks[0], 0);
+  result.diagonal_cholesky[0] = factor_spd_block<BlockSize>(diagonal_blocks[0], 0);
 
   for (std::size_t block = 1; block < block_count; ++block) {
     const auto& previous_cholesky = result.diagonal_cholesky[block - 1];
@@ -276,7 +276,7 @@ factor_block_tridiagonal_ldlt(
         schur[col * BlockSize + row] = value;
       }
     }
-    result.diagonal_cholesky[block] = factor_spd_block(schur, block);
+    result.diagonal_cholesky[block] = factor_spd_block<BlockSize>(schur, block);
   }
   return result;
 }
