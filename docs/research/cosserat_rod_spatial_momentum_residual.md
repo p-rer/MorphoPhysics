@@ -78,11 +78,26 @@ The derivative of the pulled-back momentum covector contains both terms
 \[
 D(J_l^Tq)[v]=D(J_l^T)[v]q+J_l^TDq[v].
 \]
-The implementation also differentiates the elastic chart gradient. Let \(P\) be block diagonal with translation blocks \(I_3\) and rotational blocks \(J_l(\phi_i)\). If \(G=\nabla E\) and \(H\) is the exact Hessian in endpoint world-left tangent coordinates, then
+The implementation also differentiates the elastic chart gradient. Let \(P\) be block diagonal with translation blocks \(I_3\) and rotational blocks \(J_l(\phi_i)\). If \(G=\nabla E\) and \(H\) is the exact Hessian in endpoint world-left exponential coordinates, the rotational chart change \(\eta=\log(\exp(\phi+\delta)\exp(-\phi))\) has
 \[
-D(P^TG)[v]=P^THPv+D(P^T)[v]G.
+D\eta[v]=J_l(\phi)v,\qquad
+D^2\eta[u,v]=D J_l(\phi)[v]u
+-\tfrac12(J_l(\phi)v)\times(J_l(\phi)u).
 \]
-The last term is the SO(3) chart-curvature contribution. Omitting it would differentiate only the tangent gradient, not the coordinate gradient used in the residual.
+Consequently, the coordinate-gradient Jacobian contains both the derivative of the left-Jacobian covector pullback and this noncommutative chart-connection term:
+\[
+D(P^TG)[v]
+=P^THPv+C_{\rm chart}v,
+\]
+with rotational block entries
+\[
+(C_{\rm chart})_{u,v}
+=G_\theta^T\left(
+D J_l(\phi)[v]u
+-\tfrac12(J_l(\phi)v)\times(J_l(\phi)u)
+\right).
+\]
+The cross-product correction is required because the exponential chart is not additive in the Lie algebra. It also makes the elastic coordinate Hessian symmetric in the absence of the inertial terms. Omitting this contribution would differentiate the tangent gradient in an inconsistent chart.
 
 The oracle builds the full dense Jacobian for small systems. It supports two controlled ablations: configuration-dependent endpoint inertia versus the inertia frozen at the beginning of the step, and the exact elastic Hessian versus the Gauss--Newton approximation. The latter changes the nonlinear Jacobian but not the residual itself; with complete convergence, both choices target the same residual root, so their differences must be reported through iteration counts, failures, and finite-tolerance effects rather than interpreted as different physical equations. The exact Hessian may be indefinite in a deformed configuration, so an SPD-only block LDLT cannot be substituted without changing the nonlinear solve strategy.
 
