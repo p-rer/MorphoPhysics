@@ -233,7 +233,6 @@ class ImplicitLinearChain:
 
     def stiffness_matvec(self, vector: np.ndarray) -> np.ndarray:
         y = self.stiffness_diagonal * vector
-        flux = self.edge_stiffness * (vector[:-1] - vector[1:])
         y[:-1] -= self.edge_stiffness * vector[1:]
         y[1:] -= self.edge_stiffness * vector[:-1]
         return y
