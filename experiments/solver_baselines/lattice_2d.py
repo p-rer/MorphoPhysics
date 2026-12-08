@@ -459,7 +459,7 @@ class TriangularSpringLattice:
                     result.iterations,
                     relative_residual,
                     False,
-                    "cg",
+                    result.method,
                     result.preconditioner,
                 )
             )
