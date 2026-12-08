@@ -179,24 +179,27 @@ build/cpp/verify_cosserat_block_system --input-dir build/cosserat-dynamic-system
 
 These checks validate the linearized Newton matrix and its block solver, not a native C++ nonlinear time integrator or a production-ready rod model. The nodal model is shearable and still requires time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against the DER baseline, and contact coupling.
 
-## Python experiment: free-rod momentum and objectivity diagnostics
+## Python experiment: free-rod momentum, energy, and objectivity diagnostics
 
-The free-rod momentum study evaluates the dynamic Cosserat reference without fixed nodes, external generalized loads, or Rayleigh damping. It starts from a rigid-body velocity field and tests straight, curved, and twisted rest configurations at multiple time steps:
+The free-rod study measures mechanical-energy and momentum balance for unconstrained, unforced local Cosserat rods. It covers straight, curved, and twisted rest configurations, three spatial resolutions, two time steps, and both conservative and Rayleigh-damped cases:
 
 ```bash
-python -m experiments.strand_dynamics.run_cosserat_momentum --nodes 9 --dts 0.0005 0.00025 --final-time 0.001 --output build/cosserat-momentum.json
+python -m experiments.strand_dynamics.run_cosserat_momentum --nodes 5 9 17 --dts 0.0005 0.00025 --final-time 0.001 --output build/cosserat-momentum.json
 ```
 
-The diagnostic uses world-frame linear momentum and total angular momentum about a fixed initial center of mass. Total angular momentum includes both orbital momentum and sectional spin, with spatial inertia (I_i=R_iJ_i^{body}R_i^T):
+Curved rest directors are transported along the centerline tangent, while the twisted case imposes a material-frame twist. The transverse shear and bending stiffnesses are anisotropic so the material-frame orientation is observable in the constitutive response. Every case starts from the same rigid-body continuum velocity field sampled at its own nodes. The conservative mode uses zero Rayleigh damping; the damped mode uses mass-proportional coefficient 0.5 s^-1 and stiffness-proportional coefficient 0.0002 s.
 
+Linear momentum and total angular momentum are evaluated in world coordinates. Angular momentum about the fixed initial center of mass includes orbital motion and sectional spin:
 ```text
 P = sum_i m_i v_i
-L = sum_i ((x_i - x_0) cross (m_i v_i) + I_i omega_i)
+L = sum_i ((x_i - x_0) cross (m_i v_i) + R_i J_body_i R_i^T omega_i)
 ```
 
-The study reports per-step and final relative drift together with nonlinear/linear residuals and iteration counts. Linear momentum should be conserved by the unforced translation-invariant discrete equations up to nonlinear-solve and floating-point error. Angular-momentum drift is deliberately measured rather than asserted to be zero: the current reference freezes rotational inertia over a step and omits gyroscopic terms. The output is therefore a diagnostic of the present approximation, not evidence that the complete Cosserat equations or their conservation laws have been established.
+Each case records initial/final mechanical energy, relative energy drift, linear/angular momentum drift, accumulated Rayleigh dissipation estimate, external work, absolute and relative nonlinear residuals, recomputed relative linear residuals, Newton iterations, and per-step diagnostics. The conservative case should preserve linear momentum up to nonlinear-solve and floating-point error. The Rayleigh-damped case is not expected to preserve linear momentum because mass-proportional damping contributes a distributed dissipative force. Angular-momentum conservation is measured rather than assumed: the current reference freezes rotational inertia within a step and omits gyroscopic terms. Backward Euler also introduces numerical energy dissipation, which is reported separately from the Rayleigh dissipation estimate.
 
-The unit tests also apply a superposed rigid translation and rotation to straight, curved, and twisted cases, rotate all world-frame velocities and generalized loads, and compare the transformed one-step trajectory. This checks objectivity of the implemented discrete update independently of momentum conservation. These tests do not establish convergence to a continuum Cosserat solution or validate contact-coupled dynamics.
+The relative nonlinear residual must be interpreted together with the configured absolute tolerance: convergence is accepted when the true residual norm is below the sum of the absolute and relative thresholds. Both residual measures are therefore emitted. The finest node count and smallest time step are not an exact physical solution; this experiment measures balances and refinement consistency, not continuum convergence order.
+
+The unit tests additionally apply a superposed rigid translation and rotation to straight, curved, and twisted rods, transform world-frame velocities and generalized loads, and compare the transformed one-step trajectory. This checks objectivity of the implemented discrete update independently of momentum conservation. It does not establish agreement with a continuum Cosserat solution or a DER/Kirchhoff reference, and it does not validate contact-coupled dynamics.
 
 ## Lean formalization
 
