@@ -23,6 +23,7 @@ class TriangularSpringLattice:
         stiffness_damping: float = 0.0,
         tolerance: float = 1e-10,
         max_iterations: int | None = None,
+        directional_stiffness: tuple[float, float, float] = (1.0, 1.0, 1.0),
     ) -> None:
         if nx < 2 or ny < 2:
             raise ValueError("nx and ny must both be at least two")
@@ -81,7 +82,16 @@ class TriangularSpringLattice:
             raise ValueError("edge_stiffness must be a finite scalar or an array with one value per edge")
         if np.any(stiffness < 0.0):
             raise ValueError("edge stiffnesses must be non-negative")
-        self.edge_stiffness = stiffness.copy()
+        directional = np.asarray(directional_stiffness, dtype=np.float64)
+        if directional.shape != (3,) or not np.all(np.isfinite(directional)) or np.any(directional <= 0.0):
+            raise ValueError("directional_stiffness must contain three finite, strictly positive factors")
+        orientation = np.where(
+            np.isclose(self.directions[:, 0], 1.0),
+            0,
+            np.where(self.directions[:, 0] > 0.0, 1, 2),
+        )
+        self.directional_stiffness = directional.copy()
+        self.edge_stiffness = stiffness * directional[orientation]
         self.mass_damping = float(mass_damping)
         self.stiffness_damping = float(stiffness_damping)
         self.tolerance = float(tolerance)
