@@ -108,7 +108,7 @@ void test_known_spd_system(std::size_t block_count) {
   diagonal[0] = d[0];
   for (std::size_t block = 1; block < block_count; ++block) {
     lower[block - 1] = multiply<B>(l[block - 1], d[block - 1]);
-    const auto contribution = multiply(
+    const auto contribution = multiply<B>(
         multiply<B>(l[block - 1], d[block - 1]), transpose<B>(l[block - 1]));
     diagonal[block] = add(d[block], contribution);
   }
