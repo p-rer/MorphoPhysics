@@ -80,4 +80,25 @@ theorem additive_multilevel_preconditioner_posDef
     Matrix.posSemidef_sum Finset.univ (fun level _ => hCoarse level)
   exact hLocal.add_posSemidef hSum
 
+
+/-- Nonnegative scalar weights preserve the positive-semidefinite property
+of every coarse correction, so a weighted additive hierarchy remains SPD
+when combined with an SPD fine-level action. -/
+theorem weighted_additive_multilevel_preconditioner_posDef
+    {n ι : Type*}
+    [Fintype n] [DecidableEq n]
+    [Fintype ι]
+    (localInverse : Matrix n n ℝ)
+    (coarseCorrections : ι → Matrix n n ℝ)
+    (weights : ι → ℝ)
+    (hLocal : localInverse.PosDef)
+    (hCoarse : ∀ level, (coarseCorrections level).PosSemidef)
+    (hWeights : ∀ level, 0 ≤ weights level) :
+    (localInverse + ∑ level, weights level • coarseCorrections level).PosDef := by
+  have hSum :
+      (∑ level, weights level • coarseCorrections level).PosSemidef :=
+    Matrix.posSemidef_sum Finset.univ
+      (fun level _ => (hCoarse level).smul (hWeights level))
+  exact hLocal.add_posSemidef hSum
+
 end MorphoPhysics.Solvers
