@@ -84,7 +84,12 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
         ))
 
     def test_full_residual_jacobian_matches_centered_differences(self):
-        for mass_damping, stiffness_damping in ((0.0, 0.0), (0.35, 0.0002)):
+        cases = (
+            (0.0, 0.0, "configuration_dependent"),
+            (0.35, 0.0002, "configuration_dependent"),
+            (0.0, 0.0, "frozen"),
+        )
+        for mass_damping, stiffness_damping, inertia_mode in cases:
             analytic = spatial_momentum_jacobian(
                 self.rod,
                 self.state,
@@ -95,6 +100,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
                 external_torque=self.torque,
                 mass_damping=mass_damping,
                 stiffness_damping=stiffness_damping,
+                inertia_mode=inertia_mode,
             ).reshape(18, 18)
             numerical = np.empty((18, 18))
             step = 1.5e-6
@@ -111,6 +117,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
                     external_torque=self.torque,
                     mass_damping=mass_damping,
                     stiffness_damping=stiffness_damping,
+                    inertia_mode=inertia_mode,
                 ).reshape(-1)
                 r_minus = spatial_momentum_residual(
                     self.rod, self.state, self.mass, 0.004,
@@ -126,6 +133,35 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
             )
             self.assertLess(relative_error, 2e-5)
             np.testing.assert_allclose(analytic, numerical, rtol=3e-5, atol=2e-7)
+
+
+    def test_gauss_newton_is_an_explicit_jacobian_approximation(self):
+        exact = spatial_momentum_jacobian(
+            self.rod, self.state, self.mass, 0.004, self.increment,
+            external_force=self.force, external_torque=self.torque,
+            elastic_hessian_mode="exact",
+        )
+        gauss_newton = spatial_momentum_jacobian(
+            self.rod, self.state, self.mass, 0.004, self.increment,
+            external_force=self.force, external_torque=self.torque,
+            elastic_hessian_mode="gauss_newton",
+        )
+        np.testing.assert_allclose(
+            spatial_momentum_residual(
+                self.rod, self.state, self.mass, 0.004, self.increment,
+                external_force=self.force, external_torque=self.torque,
+                elastic_hessian_mode="exact",
+            ),
+            spatial_momentum_residual(
+                self.rod, self.state, self.mass, 0.004, self.increment,
+                external_force=self.force, external_torque=self.torque,
+                elastic_hessian_mode="gauss_newton",
+            ),
+            rtol=0.0,
+            atol=0.0,
+        )
+        self.assertTrue(np.all(np.isfinite(gauss_newton)))
+        self.assertGreater(np.linalg.norm(exact - gauss_newton), 1e-8)
 
     def test_residual_is_objective_under_superposed_rigid_rotation(self):
         global_rotation = so3_exp(np.array((0.32, -0.21, 0.17)))
