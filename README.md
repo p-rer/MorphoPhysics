@@ -30,6 +30,26 @@ The initial experiment focuses on a flexible strand. It provides a small test be
 
 The layout will evolve as the validated models and implementation boundaries become clearer.
 
+
+## Python experiment: flexible strand
+
+Install the numerical dependency and run the automated checks:
+
+```bash
+python -m pip install -e .
+python -m unittest discover -s tests -v
+```
+
+Run the initial strand experiment and export every particle position to CSV:
+
+```bash
+python -m experiments.strand_dynamics.run --output build/strand.csv
+```
+
+The CSV contains `frame`, `time_s`, `particle`, `x`, `y`, and `z` columns. The runner reports simulation time, simulated steps per second, maximum stretch error, and maximum bend error. The default initial lateral velocity excites a transverse response so the strand does not remain in a purely vertical static configuration.
+
+The solver uses Verlet-style position integration and XPBD constraints. Stretch constraints preserve distances between adjacent particles. Bending is approximated by a vector-valued second-difference constraint over three consecutive particles, providing a linear restoring response around a straight rest configuration. Its compliance is currently a discretization-dependent numerical parameter, not yet a mesh-independent material constant. The rest curvature is stored in the simulation coordinate frame; material-frame transport for arbitrarily curved rest shapes is not implemented. Torsion, collision, self-collision, aerodynamic loading, branching, and cloth or volumetric behavior remain outside this experiment.
+
 ## Status
 
 This project is at an experimental stage. Interfaces, numerical methods, and directory structure may change. No production-ready solver or stable API is currently promised.
