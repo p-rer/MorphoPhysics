@@ -57,6 +57,70 @@ class OscillatorBatch:
             + self.stiffness * self.positions * self.positions
         )
 
+    def exact_state(
+        self,
+        time: float,
+        initial_positions: np.ndarray,
+        initial_velocities: np.ndarray,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        if not math.isfinite(time) or time < 0.0:
+            raise ValueError("time must be finite and non-negative")
+        x0 = np.asarray(initial_positions, dtype=np.float64)
+        v0 = np.asarray(initial_velocities, dtype=np.float64)
+        if x0.shape != self.positions.shape or v0.shape != self.positions.shape:
+            raise ValueError("initial state arrays must match the batch shape")
+        if not np.all(np.isfinite(x0)) or not np.all(np.isfinite(v0)):
+            raise ValueError("initial state arrays must be finite")
+
+        alpha = self.damping / (2.0 * self.mass)
+        omega_squared = self.stiffness / self.mass
+        discriminant = alpha * alpha - omega_squared
+        tolerance = 32.0 * np.finfo(np.float64).eps * np.maximum(alpha * alpha, omega_squared)
+        underdamped = discriminant < -tolerance
+        overdamped = discriminant > tolerance
+        critical = ~(underdamped | overdamped)
+        next_x = np.empty_like(x0)
+        next_v = np.empty_like(v0)
+
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            if np.any(underdamped):
+                frequency = np.sqrt(-discriminant[underdamped])
+                decay = np.exp(-alpha[underdamped] * time)
+                sine = np.sin(frequency * time)
+                cosine = np.cos(frequency * time)
+                b = (v0[underdamped] + alpha[underdamped] * x0[underdamped]) / frequency
+                next_x[underdamped] = decay * (
+                    x0[underdamped] * cosine + b * sine
+                )
+                next_v[underdamped] = decay * (
+                    v0[underdamped] * cosine
+                    - (
+                        omega_squared[underdamped] * x0[underdamped]
+                        + alpha[underdamped] * v0[underdamped]
+                    ) / frequency * sine
+                )
+
+            if np.any(overdamped):
+                root = np.sqrt(discriminant[overdamped])
+                r1 = -alpha[overdamped] + root
+                r2 = -alpha[overdamped] - root
+                a = (v0[overdamped] - r2 * x0[overdamped]) / (r1 - r2)
+                b = (r1 * x0[overdamped] - v0[overdamped]) / (r1 - r2)
+                e1 = np.exp(r1 * time)
+                e2 = np.exp(r2 * time)
+                next_x[overdamped] = a * e1 + b * e2
+                next_v[overdamped] = a * r1 * e1 + b * r2 * e2
+
+            if np.any(critical):
+                decay = np.exp(-alpha[critical] * time)
+                b = v0[critical] + alpha[critical] * x0[critical]
+                next_x[critical] = decay * (x0[critical] + b * time)
+                next_v[critical] = decay * (v0[critical] - alpha[critical] * b * time)
+
+        if not np.all(np.isfinite(next_x)) or not np.all(np.isfinite(next_v)):
+            raise FloatingPointError("exact reference solution is non-finite")
+        return next_x, next_v
+
     def step(self, dt: float, method: str = "implicit_euler") -> dict[str, float | None]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
