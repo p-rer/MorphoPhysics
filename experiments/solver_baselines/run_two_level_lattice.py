@@ -67,6 +67,7 @@ def run_case(
     repeats: int,
     warmup: int,
     aggregate_size: int,
+    aggregate_sizes: tuple[int, ...],
     method: str,
 ) -> dict[str, object]:
     lattice = make_lattice(
@@ -81,6 +82,7 @@ def run_case(
         dt,
         method,
         aggregate_size=aggregate_size,
+        multilevel_aggregate_sizes=aggregate_sizes,
     )
     setup_time = (time.perf_counter() - setup_start) * 1e6
 
@@ -165,7 +167,8 @@ def run_case(
         "dt": dt,
         "seed": seed,
         "method": method,
-        "aggregate_size": aggregate_size if method != "block_jacobi" else None,
+        "aggregate_size": aggregate_size if method == "two_level_block_jacobi" else None,
+        "aggregate_sizes": aggregate_sizes if method == "multilevel_block_jacobi" else None,
         "setup_microseconds": setup_time,
         "repeats_completed": repeats_completed,
         "steps_per_repeat": steps,
@@ -195,6 +198,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--aggregate-size", type=int, default=2)
+    parser.add_argument("--aggregate-sizes", type=int, nargs="+", default=[2, 4, 8])
     parser.add_argument("--tolerance", type=float, default=1e-9)
     parser.add_argument("--output", type=str, default="")
     return parser.parse_args()
@@ -217,6 +221,12 @@ def main() -> None:
         raise SystemExit("seed or step/repeat/warmup configuration is invalid")
     if args.aggregate_size < 1:
         raise SystemExit("aggregate-size must be positive")
+    if (
+        not args.aggregate_sizes
+        or any(size <= 1 for size in args.aggregate_sizes)
+        or tuple(sorted(set(args.aggregate_sizes))) != tuple(args.aggregate_sizes)
+    ):
+        raise SystemExit("aggregate-sizes must be strictly increasing integers greater than one")
     if not math.isfinite(args.tolerance) or args.tolerance <= 0.0:
         raise SystemExit("tolerance must be finite and positive")
 
@@ -226,7 +236,11 @@ def main() -> None:
         args.anisotropy_ratios, args.dts, args.seeds,
     ):
         size, mass_ratio, stiffness_ratio, anisotropy, dt, seed = config
-        for method in ("block_jacobi", "two_level_block_jacobi"):
+        for method in (
+            "block_jacobi",
+            "two_level_block_jacobi",
+            "multilevel_block_jacobi",
+        ):
             results.append(run_case(
                 size,
                 mass_ratio=mass_ratio,
@@ -239,17 +253,20 @@ def main() -> None:
                 repeats=args.repeats,
                 warmup=args.warmup,
                 aggregate_size=args.aggregate_size,
+                aggregate_sizes=tuple(args.aggregate_sizes),
                 method=method,
             ))
 
     output = json.dumps({
-        "experiment": "prepared_two_level_coarse_correction_vs_block_jacobi",
+        "experiment": "prepared_additive_multilevel_coarse_correction_vs_block_jacobi",
         "configuration": vars(args),
         "results": results,
         "interpretation": (
             "The prolongation is piecewise constant over deterministic geometric "
-            "aggregates. The coarse operator is assembled as the Galerkin product Z^T A Z. "
-            "The additive preconditioner is block-Jacobi plus Z (Z^T A Z)^-1 Z^T. "
+            "aggregates. The exact two-level option adds Z (Z^T A Z)^-1 Z^T to fine "
+            "Block-Jacobi. The multilevel option adds the block-diagonal inverse of each "
+            "coarse Galerkin operator, prolonged back to the fine grid, at all requested "
+            "aggregate sizes. Each term is SPD or positive semidefinite in exact arithmetic. "
             "Preconditioners are built once per fixed operator/timestep and reused across "
             "warm-up and measured steps. Setup cost is reported separately and also "
             "amortized over measured steps. The dense coarse inverse remains a small-system "
