@@ -64,6 +64,8 @@ def main() -> None:
             "dt": args.dt,
             "stiffness": args.stiffness,
             "tolerance": args.tolerance,
+            "solver": args.solver,
+            "preconditioner": args.preconditioner if args.solver == "cg" else "none",
         },
         "results": {
             "elapsed_seconds": elapsed,
