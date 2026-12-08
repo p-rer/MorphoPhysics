@@ -126,5 +126,62 @@ class DiscreteRodTests(unittest.TestCase):
         np.testing.assert_allclose(np.linalg.norm(second, axis=1), 1.0, atol=1e-12)
 
 
+
+    def test_stretch_energy_gradient_matches_finite_difference(self):
+        positions = straight_rod()
+        rod = self.make_rod(positions)
+        deformed = positions + np.random.default_rng(53).normal(
+            scale=0.015, size=positions.shape
+        )
+        analytic = rod.stretch_energy_gradient(deformed)
+        numerical = np.empty_like(deformed)
+        step = 1e-6
+        for index in np.ndindex(deformed.shape):
+            plus = deformed.copy()
+            minus = deformed.copy()
+            plus[index] += step
+            minus[index] -= step
+            numerical[index] = (
+                rod.elastic_energy(plus)["stretch"]
+                - rod.elastic_energy(minus)["stretch"]
+            ) / (2.0 * step)
+        np.testing.assert_allclose(analytic, numerical, rtol=2e-7, atol=2e-9)
+        np.testing.assert_allclose(np.sum(analytic, axis=0), 0.0, atol=1e-12)
+
+    def test_twist_energy_gradient_matches_finite_difference(self):
+        positions = helical_rod()
+        rest_twists = np.linspace(-0.15, 0.2, len(positions) - 2)
+        rod = self.make_rod(positions)
+        twists = rest_twists + np.random.default_rng(59).normal(
+            scale=0.08, size=rest_twists.shape
+        )
+        rod = DiscreteRod(
+            positions,
+            initial_twist_angles=rest_twists,
+            torsional_rigidity=rod.torsional_rigidity,
+        )
+        analytic = rod.twist_energy_gradient(twists)
+        numerical = np.empty_like(twists)
+        step = 1e-6
+        for index in range(twists.size):
+            plus = twists.copy()
+            minus = twists.copy()
+            plus[index] += step
+            minus[index] -= step
+            numerical[index] = (
+                rod.elastic_energy(twist_angles=plus)["twist"]
+                - rod.elastic_energy(twist_angles=minus)["twist"]
+            ) / (2.0 * step)
+        np.testing.assert_allclose(analytic, numerical, rtol=2e-7, atol=2e-9)
+
+    def test_energy_gradients_are_zero_at_rest(self):
+        rod = self.make_rod(helical_rod())
+        np.testing.assert_allclose(
+            rod.stretch_energy_gradient(), 0.0, atol=1e-13
+        )
+        np.testing.assert_allclose(
+            rod.twist_energy_gradient(), 0.0, atol=1e-13
+        )
+
 if __name__ == "__main__":
     unittest.main()
