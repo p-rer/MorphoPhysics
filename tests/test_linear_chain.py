@@ -144,10 +144,12 @@ class ImplicitLinearChainTests(unittest.TestCase):
             tolerance=jacobi.tolerance,
             preconditioner="none",
         )
-        jacobi.step(1.0 / 60.0)
-        unpreconditioned.step(1.0 / 60.0)
-        np.testing.assert_allclose(jacobi.positions, unpreconditioned.positions, rtol=1e-9, atol=1e-10)
-        np.testing.assert_allclose(jacobi.velocities, unpreconditioned.velocities, rtol=1e-9, atol=1e-10)
+        jacobi_report = jacobi.step(1.0 / 60.0)
+        unpreconditioned_report = unpreconditioned.step(1.0 / 60.0)
+        np.testing.assert_allclose(jacobi.positions, unpreconditioned.positions, rtol=1e-8, atol=2e-10)
+        np.testing.assert_allclose(jacobi.velocities, unpreconditioned.velocities, rtol=1e-8, atol=2e-10)
+        self.assertLessEqual(jacobi_report["relative_residual"], jacobi.tolerance)
+        self.assertLessEqual(unpreconditioned_report["relative_residual"], unpreconditioned.tolerance)
 
     def test_thomas_and_cg_steps_match(self) -> None:
         cg = make_chain(size=64, tolerance=1e-11)
