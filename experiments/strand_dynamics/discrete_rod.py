@@ -56,7 +56,7 @@ def _initial_director(tangent: np.ndarray, preferred: np.ndarray | None) -> np.n
 
 
 class DiscreteRod:
-    """Geometrically exact rest-strain measurements for a discrete elastic rod.
+    """Discrete material-frame strain measurements for an elastic rod.
 
     The generalized configuration consists of vertex positions and one unwrapped
     material twist increment per interior joint. This class defines the discrete
@@ -172,6 +172,7 @@ class DiscreteRod:
         self,
         positions: np.ndarray | None = None,
         *,
+        initial_director: np.ndarray | None = None,
         twist_angles: np.ndarray | None = None,
     ) -> dict[str, np.ndarray]:
         points = self.rest_positions if positions is None else np.asarray(positions, dtype=np.float64)
@@ -191,7 +192,10 @@ class DiscreteRod:
         if twists.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(twists)):
             raise ValueError("twist_angles must be finite with one value per interior joint")
 
-        frames = self._material_frames(tangents, twists, self.initial_director)
+        director = self.initial_director if initial_director is None else np.asarray(
+            initial_director, dtype=np.float64
+        )
+        frames = self._material_frames(tangents, twists, director)
         curvature = self._curvature_components(tangents, frames)
         return {
             "stretch": lengths - self.rest_lengths,
@@ -203,9 +207,12 @@ class DiscreteRod:
         self,
         positions: np.ndarray | None = None,
         *,
+        initial_director: np.ndarray | None = None,
         twist_angles: np.ndarray | None = None,
     ) -> dict[str, float]:
-        strains = self.strain_measures(positions, twist_angles=twist_angles)
+        strains = self.strain_measures(
+            positions, initial_director=initial_director, twist_angles=twist_angles
+        )
         joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
         stretch_energy = 0.5 * self.axial_rigidity * float(
             np.sum(strains["stretch"] ** 2 / self.rest_lengths)
