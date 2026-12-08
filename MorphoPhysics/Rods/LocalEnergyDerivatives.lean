@@ -416,12 +416,12 @@ with the assembled local Hessian sum hold. -/
 theorem pathEdgeEnergySum_hessian_pathBanded
     {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
     (x : Fin n → ℝ)
-    (hInner : ∀ (s : ℝ) (i j : Fin n) (edge : Fin (n - 1),
+    (hInner : ∀ (s : ℝ) (i j : Fin n) (edge : Fin (n - 1)),
       DifferentiableAt ℝ
         (fun t => pathEdgeEnergyTerm potentials edge
           (coordinateUpdate (coordinateUpdate x j s) i t))
         (coordinateUpdate x j s i))
-    (hOuter : ∀ (i j : Fin n) (edge : Fin (n - 1),
+    (hOuter : ∀ (i j : Fin n) (edge : Fin (n - 1)),
       DifferentiableAt ℝ
         (fun s => firstCoordinateDerivative
           (pathEdgeEnergyTerm potentials edge)
