@@ -80,13 +80,13 @@ D(P^TG)[v]=P^THPv+D(P^T)[v]G.
 \]
 The last term is the SO(3) chart-curvature contribution. Omitting it would differentiate only the tangent gradient, not the coordinate gradient used in the residual.
 
-The oracle builds the full dense Jacobian for small systems using the exact element Hessian. This is a verification reference; no SPD property is assumed. In fact, the elastic Hessian may be indefinite in a deformed configuration, so an SPD-only block LDLT cannot be substituted without changing the nonlinear solve strategy.
+The oracle builds the full dense Jacobian for small systems. It supports two controlled ablations: configuration-dependent endpoint inertia versus the inertia frozen at the beginning of the step, and the exact elastic Hessian versus the Gauss--Newton approximation. The latter changes the nonlinear Jacobian but not the residual itself; with complete convergence, both choices target the same residual root, so their differences must be reported through iteration counts, failures, and finite-tolerance effects rather than interpreted as different physical equations. The exact Hessian may be indefinite in a deformed configuration, so an SPD-only block LDLT cannot be substituted without changing the nonlinear solve strategy.
 
 ## Verification
 
 The tests compare the complete nodal residual Jacobian with centered finite differences over a three-node curved and twisted rod, anisotropic positive-definite constitutive matrices, distinct nodal inertias, nonzero velocities, nonzero endpoint loads, and both zero and nonzero mass damping. A separate superposed-rigid-rotation test checks that the translational and rotational residual components transform covariantly.
 
-The residual uses constant endpoint external force and torque within a step. Endpoint-dependent loads require their own derivatives and are not supported by this oracle. Stiffness-proportional Rayleigh damping is also excluded here because its consistent residual Jacobian requires differentiating the damping force and its configuration-dependent stiffness operator. The existing integrator continues to report that damping mode separately.
+The residual uses constant endpoint external force and torque within a step. Endpoint-dependent loads require their own derivatives and are not supported by this oracle. Stiffness-proportional Rayleigh damping is included only as the same frozen initial-configuration Gauss--Newton operator as in the existing step; a fully consistent configuration-dependent damping operator remains outside scope.
 
 ## Relation to independent rod literature
 
@@ -98,4 +98,4 @@ Jung et al. (2011) provide a discrete-mechanics treatment of Cosserat rod static
 
 ## Validation boundary
 
-The residual/Jacobian pair provides an independently finite-differenced local nonlinear system for the chosen nodal discrete energy and endpoint momentum balance. It does not yet establish a long-time dynamic error envelope, a DER trajectory match, conservation under finite-step integration, or performance superiority. Those require reproducible multi-resolution experiments and a scheme-matched external reference. No production solver or C++ implementation is changed by this work.
+The residual/Jacobian pair provides an independently finite-differenced local nonlinear system for the chosen nodal discrete energy and endpoint momentum balance. The dense exact-Newton step is a small-system reference and is not intended as a production solver. It does not yet establish a long-time dynamic error envelope, a DER trajectory match, exact conservation under finite-step integration, or performance superiority. Those require reproducible multi-resolution experiments and a scheme-matched external reference. No production solver or C++ implementation is changed by this work.
