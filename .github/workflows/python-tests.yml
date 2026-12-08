@@ -26,12 +26,18 @@ jobs:
       - run: python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stiffnesses 100 1000 --mass-ratio 10 --stiffness-ratio 100 --steps 10 --repeats 2 --warmup-steps 1 --dt 0.0166666667
       - run: python -m experiments.solver_baselines.run_lattice_2d --sizes 4 8 16 --stiffness 100 --stiffness-ratio 10 --mass-ratio 5 --directional-ratios 1 100 1000 --steps 4 --repeats 2 --warmup-steps 1
       - run: python -m experiments.solver_baselines.sweep_lattice_2d --sizes 4 8 --mass-ratios 1 5 --stiffness-ratios 1 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0083333333 0.0166666667 0.0333333333 --steps 3 --repeats 1 --warmup-steps 1 --seeds 1729 1730 1731 --output build/lattice-sweep.json > /dev/null
+      - run: python -m experiments.solver_baselines.sweep_lattice_2d --sizes 16 24 --mass-ratios 1 5 --stiffness-ratios 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0166666667 0.0333333333 --steps 2 --repeats 1 --warmup-steps 1 --seeds 1729 1730 1731 --output build/lattice-refinement.json > /dev/null
       - run: python -m experiments.solver_baselines.analyze_lattice_spectrum --sizes 4 8 --mass-ratios 1 5 --stiffness-ratios 1 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0083333333 0.0166666667 0.0333333333 --seeds 1729 --output build/lattice-spectrum.json > /dev/null
-      - run: test -s build/strand.csv && test -s build/lattice-sweep.json && test -s build/lattice-spectrum.json
+      - run: test -s build/strand.csv && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-spectrum.json
       - uses: actions/upload-artifact@v4
         with:
           name: lattice-sweep-${{ matrix.python-version }}
           path: build/lattice-sweep.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-refinement-${{ matrix.python-version }}
+          path: build/lattice-refinement.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
