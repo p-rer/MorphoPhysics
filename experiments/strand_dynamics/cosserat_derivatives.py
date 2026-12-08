@@ -82,33 +82,34 @@ def finite_difference_hessian(
         raise ValueError("step must be finite and positive")
     count = len(rod.rest_positions)
     dofs = 6 * count
-    zero = np.zeros((count, 6), dtype=np.float64)
-    flat_zero = zero.reshape(-1)
-    base = tangent_energy(rod, positions, rotations, zero)
+    zero = np.zeros(dofs, dtype=np.float64)
+    base = tangent_energy(rod, positions, rotations, zero.reshape(count, 6))
     hessian = np.empty((dofs, dofs), dtype=np.float64)
-    for column in range(dofs):
-        direction = np.zeros(dofs, dtype=np.float64)
-        direction[column] = step
-        plus = (flat_zero + direction).reshape(count, 6)
-        minus = (flat_zero - direction).reshape(count, 6)
-        hessian[column, column] = (
-            tangent_energy(rod, positions, rotations, plus)
-            - 2.0 * base
-            + tangent_energy(rod, positions, rotations, minus)
-        ) / (step * step)
-        for row in range(column):
-            row_direction = np.zeros(dofs, dtype=np.float64)
-            row_direction[row] = step
-            pp = (flat_zero + direction + row_direction).reshape(count, 6)
-            pm = (flat_zero + direction - row_direction).reshape(count, 6)
-            mp = (flat_zero - direction + row_direction).reshape(count, 6)
-            mm = (flat_zero - direction - row_direction).reshape(count, 6)
-            value = (
-                tangent_energy(rod, positions, rotations, pp)
-                - tangent_energy(rod, positions, rotations, pm)
-                - tangent_energy(rod, positions, rotations, mp)
-                + tangent_energy(rod, positions, rotations, mm)
-            ) / (4.0 * step * step)
-            hessian[row, column] = value
-            hessian[column, row] = value
+    for row in range(dofs):
+        row_direction = np.zeros(dofs, dtype=np.float64)
+        row_direction[row] = step
+        if row == 0:
+            pass
+        for column in range(dofs):
+            column_direction = np.zeros(dofs, dtype=np.float64)
+            column_direction[column] = step
+            if row == column:
+                plus = (zero + row_direction).reshape(count, 6)
+                minus = (zero - row_direction).reshape(count, 6)
+                hessian[row, column] = (
+                    tangent_energy(rod, positions, rotations, plus)
+                    - 2.0 * base
+                    + tangent_energy(rod, positions, rotations, minus)
+                ) / (step * step)
+            else:
+                pp = (zero + row_direction + column_direction).reshape(count, 6)
+                pm = (zero + row_direction - column_direction).reshape(count, 6)
+                mp = (zero - row_direction + column_direction).reshape(count, 6)
+                mm = (zero - row_direction - column_direction).reshape(count, 6)
+                hessian[row, column] = (
+                    tangent_energy(rod, positions, rotations, pp)
+                    - tangent_energy(rod, positions, rotations, pm)
+                    - tangent_energy(rod, positions, rotations, mp)
+                    + tangent_energy(rod, positions, rotations, mm)
+                ) / (4.0 * step * step)
     return hessian
