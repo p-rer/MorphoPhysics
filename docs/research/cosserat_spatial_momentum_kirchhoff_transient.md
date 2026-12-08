@@ -118,3 +118,19 @@ The continuum first-mode initializer leaves a discrete/continuum shape mismatch,
 The implementation whitens this symmetric generalized problem with a Cholesky factor M_ff = L Lᵀ, solves (L⁻¹ K_ff L⁻ᵀ) z = ω² z, and maps back with φ = L⁻ᵀ z. This avoids explicitly inverting M and preserves the symmetric eigenproblem. The circular section has a two-dimensional first-bending eigenspace; the reference selects the member with maximal projection onto world-x tip translation, then normalizes its tip-x component to one. It reports the generalized eigen residual and the multiplicity cluster rather than treating the eigensolver output as self-validating.
 
 The current implementation is a linearized discrete reference only. It does not yet replace the nonlinear transient initializer or quantify the backward-Euler dissipation envelope. The next step, conditional on the eigenpair tests passing, is to initialize the nonlinear rod with a small amplitude times this mode (translations and infinitesimal world-frame rotations), project the evolving state back onto the mass-normalized mode, and compare its amplitude with the discrete-frequency cosine. The continuum Euler–Bernoulli frequency remains a separate spatial/model-limit comparison. This separation permits three distinct measurements: discrete-mode initialization error, temporal dissipation relative to the discrete linear mode, and discrete-to-continuum frequency/shape discrepancy.
+
+## Discrete-mode nonlinear transient protocol
+
+The discrete eigenmode is now used to initialize a second clamped transient. The initial nodal translations and world-frame rotation increments are set to the selected first-bending eigenvector multiplied by a small tip-normalized amplitude. At each accepted nonlinear step, the configuration is mapped back to generalized coordinates using additive translations and the principal world-frame rotation logarithm. The modal coordinate is computed by the mass-inner-product projection
+
+    a(t) = (φᵀ M q(t)) / (φᵀ M φ),
+
+and compared against a(t) = a(0) cos(ω_d t), where ω_d is the discrete generalized eigenfrequency. The Euler–Bernoulli frequency is retained as a separate continuum-limit diagnostic. This prevents the continuum frequency from being used as the temporal reference for a finite discrete model.
+
+The CI benchmark runs 5, 9, and 17 nodes at 20 ms and 10 ms over 0.5 s and stores the complete histories, eigenpair residuals, discrete/continuum frequency differences, modal response errors, nonlinear residuals, and mechanical-energy changes. Its interpretation is deliberately separated: deviation from the discrete cosine measures nonlinear effects and backward-Euler temporal dissipation relative to the discrete linear mode; the discrete-to-continuum frequency difference measures spatial and model-limit discrepancy. A successful run establishes execution and the reported numerical envelope only, not exact energy conservation or a general error bound.
+
+Reproduction:
+
+    python -m experiments.strand_dynamics.run_cosserat_discrete_mode_transient \
+      --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 \
+      --output build/cosserat-discrete-mode-transient.json
