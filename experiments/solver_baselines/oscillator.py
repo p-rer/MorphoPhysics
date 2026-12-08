@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+
+class OscillatorBatch:
+    """Vectorized independent damped linear oscillators."""
+
+    def __init__(
+        self,
+        mass: float | np.ndarray,
+        stiffness: float | np.ndarray,
+        damping: float | np.ndarray,
+        positions: np.ndarray,
+        velocities: np.ndarray,
+    ) -> None:
+        x = np.asarray(positions, dtype=np.float64)
+        v = np.asarray(velocities, dtype=np.float64)
+        if x.ndim != 1 or x.size == 0 or v.shape != x.shape:
+            raise ValueError("positions and velocities must be non-empty 1D arrays of equal shape")
+        if not np.all(np.isfinite(x)) or not np.all(np.isfinite(v)):
+            raise ValueError("initial state must contain only finite values")
+
+        self.mass = self._parameter("mass", mass, x.size)
+        self.stiffness = self._parameter("stiffness", stiffness, x.size)
+        self.damping = self._parameter("damping", damping, x.size)
+        if np.any(self.mass <= 0.0):
+            raise ValueError("mass must be strictly positive")
+        if np.any(self.stiffness < 0.0) or np.any(self.damping < 0.0):
+            raise ValueError("stiffness and damping must be non-negative")
+
+        self.positions = x.copy()
+        self.velocities = v.copy()
+        self.steps = 0
+
+    @staticmethod
+    def _parameter(name: str, value: float | np.ndarray, size: int) -> np.ndarray:
+        parameter = np.asarray(value, dtype=np.float64)
+        if parameter.ndim == 0:
+            parameter = np.full(size, float(parameter), dtype=np.float64)
+        if parameter.shape != (size,) or not np.all(np.isfinite(parameter)):
+            raise ValueError(f"{name} must be finite and scalar or have shape ({size},)")
+        return parameter.copy()
+
+    def energy(self) -> np.ndarray:
+        return 0.5 * (
+            self.mass * self.velocities * self.velocities
+            + self.stiffness * self.positions * self.positions
+        )
+
+    def step(self, dt: float, method: str = "implicit_euler") -> dict[str, float | None]:
+        if not math.isfinite(dt) or dt <= 0.0:
+            raise ValueError("dt must be finite and greater than zero")
+        if method not in {"explicit_euler", "symplectic_euler", "implicit_euler"}:
+            raise ValueError("method must be explicit_euler, symplectic_euler, or implicit_euler")
+
+        x = self.positions
+        v = self.velocities
+        energy_before = self.energy()
+        equation_residual: np.ndarray | None = None
+
+        with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
+            if method == "explicit_euler":
+                acceleration = -(self.damping * v + self.stiffness * x) / self.mass
+                next_x = x + dt * v
+                next_v = v + dt * acceleration
+            elif method == "symplectic_euler":
+                acceleration = -(self.damping * v + self.stiffness * x) / self.mass
+                next_v = v + dt * acceleration
+                next_x = x + dt * next_v
+            else:
+                denominator = self.mass + dt * self.damping + dt * dt * self.stiffness
+                next_v = (self.mass * v - dt * self.stiffness * x) / denominator
+                next_x = x + dt * next_v
+                equation_residual = (
+                    self.mass * (next_v - v)
+                    + dt * self.damping * next_v
+                    + dt * self.stiffness * next_x
+                )
+
+            next_energy = 0.5 * (
+                self.mass * next_v * next_v
+                + self.stiffness * next_x * next_x
+            )
+
+        if not np.all(np.isfinite(next_x)) or not np.all(np.isfinite(next_v)):
+            raise FloatingPointError("non-finite candidate state; the previous state was preserved")
+        if not np.all(np.isfinite(next_energy)):
+            raise FloatingPointError("non-finite candidate energy; the previous state was preserved")
+
+        self.positions = next_x
+        self.velocities = next_v
+        self.steps += 1
+
+        residual_max = None
+        if equation_residual is not None:
+            residual_max = float(np.max(np.abs(equation_residual)))
+
+        return {
+            "max_energy_change": float(np.max(next_energy - energy_before)),
+            "max_equation_residual": residual_max,
+        }
