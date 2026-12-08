@@ -16,6 +16,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--dt", type=float, default=1.0 / 60.0)
     parser.add_argument("--stiffness", type=float, default=1000.0)
     parser.add_argument("--tolerance", type=float, default=1e-9)
+    parser.add_argument("--solver", choices=("cg", "thomas"), default="cg")
+    parser.add_argument("--preconditioner", choices=("none", "jacobi"), default="jacobi")
     parser.add_argument("--output", type=str, default="")
     return parser.parse_args()
 
@@ -30,6 +32,7 @@ def make_chain(args: argparse.Namespace) -> ImplicitLinearChain:
         mass_damping=0.05,
         stiffness_damping=0.001,
         tolerance=args.tolerance,
+        preconditioner=args.preconditioner,
     )
 
 
@@ -48,7 +51,7 @@ def main() -> None:
     max_energy_change = -float("inf")
     start = time.perf_counter()
     for _ in range(args.steps):
-        report = chain.step(args.dt)
+        report = chain.step(args.dt, solver=args.solver)
         max_iterations = max(max_iterations, int(report["iterations"]))
         max_residual = max(max_residual, float(report["relative_residual"]))
         max_energy_change = max(max_energy_change, float(report["energy_change"]))
@@ -65,12 +68,14 @@ def main() -> None:
         "results": {
             "elapsed_seconds": elapsed,
             "milliseconds_per_step": elapsed * 1000.0 / args.steps,
-            "max_cg_iterations": max_iterations,
+            "solver": args.solver,
+            "preconditioner": args.preconditioner if args.solver == "cg" else "none",
+            "max_solver_iterations": max_iterations,
             "max_relative_residual": max_residual,
             "max_energy_change_in_step": max_energy_change,
             "finite": bool(np.all(np.isfinite(chain.positions)) and np.all(np.isfinite(chain.velocities))),
         },
-        "note": "Matrix-free tridiagonal chain operator with Jacobi-preconditioned conjugate gradients.",
+        "note": "Matrix-free tridiagonal operator; compare conjugate gradients (Jacobi or no preconditioner) with the Thomas direct solver."
     }
     output = json.dumps(result, indent=2)
     if args.output:
