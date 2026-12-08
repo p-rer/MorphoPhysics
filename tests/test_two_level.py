@@ -189,19 +189,26 @@ class TwoLevelPreconditionerTests(unittest.TestCase):
                 )
             expected += prolongation @ coarse_inverse @ prolongation.T
 
-        apply = lattice._multilevel_block_jacobi(dt, (2, 4))
         rng = np.random.default_rng(67)
         first = rng.normal(size=lattice.degree_of_freedom_count)
         second = rng.normal(size=lattice.degree_of_freedom_count)
-        np.testing.assert_allclose(
-            apply(first), expected @ first, rtol=1e-11, atol=1e-11
-        )
-        self.assertAlmostEqual(
-            float(first @ apply(second)),
-            float(second @ apply(first)),
-            places=9,
-        )
-        self.assertGreater(float(first @ apply(first)), 0.0)
+        for weight in (0.025, 0.1, 0.25, 1.0):
+            with self.subTest(coarse_weight=weight):
+                apply = lattice._multilevel_block_jacobi(
+                    dt, (2, 4), coarse_weight=weight
+                )
+                actual_matrix = (
+                    expected - local_inverse
+                ) * weight + local_inverse
+                np.testing.assert_allclose(
+                    apply(first), actual_matrix @ first, rtol=1e-11, atol=1e-11
+                )
+                self.assertAlmostEqual(
+                    float(first @ apply(second)),
+                    float(second @ apply(first)),
+                    places=9,
+                )
+                self.assertGreater(float(first @ apply(first)), 0.0)
 
     def test_multilevel_prepared_pcg_matches_dense_reference(self):
         lattice = self.make_lattice(size=5)
