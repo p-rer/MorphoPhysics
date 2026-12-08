@@ -75,6 +75,7 @@ def run_case(size: int, args: argparse.Namespace, preconditioner: str) -> dict[s
     max_energy_change = -float("inf")
     failure = None
     finite = True
+    preconditioner_detail = preconditioner
 
     for _ in range(args.repeats):
         warmup = make_lattice(size, args)
@@ -83,6 +84,7 @@ def run_case(size: int, args: argparse.Namespace, preconditioner: str) -> dict[s
                 warmup.step(args.dt, preconditioner=preconditioner)
         except SolverConvergenceError as error:
             failure = f"warm-up failed: {error}"
+            preconditioner_detail = error.result.preconditioner
             break
 
         lattice = make_lattice(size, args)
@@ -94,11 +96,13 @@ def run_case(size: int, args: argparse.Namespace, preconditioner: str) -> dict[s
             except SolverConvergenceError as error:
                 max_iterations = max(max_iterations, int(error.result.iterations or 0))
                 max_residual = max(max_residual, error.result.relative_residual)
+                preconditioner_detail = error.result.preconditioner
                 failure = str(error)
                 break
             max_iterations = max(max_iterations, int(report["iterations"]))
             max_residual = max(max_residual, float(report["relative_residual"]))
             max_energy_change = max(max_energy_change, float(report["energy_change"]))
+            preconditioner_detail = str(report["preconditioner"])
             completed += 1
         elapsed = time.perf_counter() - start
         finite = finite and bool(
@@ -115,6 +119,7 @@ def run_case(size: int, args: argparse.Namespace, preconditioner: str) -> dict[s
         "degrees_of_freedom": 2 * size * size,
         "edges": (size - 1) * (3 * size - 1),
         "preconditioner": preconditioner,
+        "preconditioner_detail": preconditioner_detail,
         "repeats_completed": len(samples),
         "steps_per_repeat": args.steps,
         "median_microseconds_per_step": statistics.median(samples) if samples else None,
@@ -151,7 +156,7 @@ def main() -> None:
 
     results = []
     for size in args.sizes:
-        for preconditioner in ("none", "jacobi", "block_jacobi"):
+        for preconditioner in ("none", "jacobi", "block_jacobi", "line_jacobi"):
             results.append(run_case(size, args, preconditioner))
     output = json.dumps(
         {
@@ -170,7 +175,7 @@ def main() -> None:
                 "tolerance": args.tolerance,
             },
             "results": results,
-            "note": "Matrix-free triangular spring lattice; scalar and 2x2 block-Jacobi are compared with unpreconditioned CG. The ordered pattern preserves the original baseline; the permuted pattern independently permutes log-spaced masses and edge stiffnesses to avoid correlation with node and edge enumeration order. Repeated timing excludes warm-up steps.",
+            "note": "Matrix-free triangular spring lattice; unpreconditioned CG, scalar Jacobi, 2x2 node block-Jacobi, and directional block-line Jacobi are compared. Line-Jacobi selects the edge family with the largest directional stiffness factor and solves the corresponding independent lines exactly as block-tridiagonal systems. The ordered pattern preserves the original baseline; the permuted pattern independently permutes log-spaced masses and edge stiffnesses. Repeated timing excludes warm-up steps.",
         },
         indent=2,
     )
