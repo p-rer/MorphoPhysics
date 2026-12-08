@@ -13,13 +13,42 @@ from experiments.strand_dynamics.cosserat_momentum import (
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
 from experiments.strand_dynamics.run_cosserat_momentum import (
+    DAMPING_MODES,
     GEOMETRIES,
     build_free_case,
     run_study,
 )
 
 
+
 class CosseratObjectivityMomentumTests(unittest.TestCase):
+    def test_curved_and_twisted_rest_directors_follow_the_centerline(self):
+        curved_rod, _, _ = build_free_case(7, "curved")
+        twisted_rod, _, _ = build_free_case(7, "twisted")
+
+        for rod in (curved_rod, twisted_rod):
+            edges = np.diff(rod.rest_positions, axis=0)
+            edge_tangents = edges / np.linalg.norm(edges, axis=1)[:, None]
+            node_tangents = np.empty_like(rod.rest_positions)
+            node_tangents[0] = edge_tangents[0]
+            node_tangents[-1] = edge_tangents[-1]
+            for index in range(1, len(node_tangents) - 1):
+                tangent = edge_tangents[index - 1] + edge_tangents[index]
+                node_tangents[index] = tangent / np.linalg.norm(tangent)
+            alignment = np.einsum(
+                "ni,ni->n", rod.rest_rotations[:, :, 2], node_tangents
+            )
+            self.assertTrue(np.all(alignment > 1.0 - 2e-12))
+
+        self.assertGreater(
+            np.linalg.norm(curved_rod.rest_rotations[0].T @ curved_rod.rest_rotations[-1] - np.eye(3)),
+            0.05,
+        )
+        self.assertGreater(
+            np.linalg.norm(twisted_rod.rest_rotations[0].T @ twisted_rod.rest_rotations[-1] - np.eye(3)),
+            0.5,
+        )
+
     def test_momentum_snapshot_transforms_with_world_frame_and_origin(self):
         _, mass, state = build_free_case(5, "twisted")
         rotation = so3_exp(np.array((0.31, -0.22, 0.17)))
@@ -160,29 +189,49 @@ class CosseratObjectivityMomentumTests(unittest.TestCase):
                 self.assertLess(reference.diagnostics.final_relative_residual, 2e-9)
                 self.assertLess(candidate.diagnostics.final_relative_residual, 2e-9)
 
-    def test_free_rod_momentum_study_reports_unforced_balance_diagnostics(self):
+    def test_free_rod_study_reports_conservative_and_damped_balance_diagnostics(self):
         result = run_study(
-            node_count=5,
+            node_counts=(3, 4, 5),
             dts=(0.0005, 0.00025),
             final_time=0.0005,
         )
-        self.assertFalse(
-            result["momentum_is_expected_to_be_exactly_conserved_by_this_approximate_step"]
-        )
-        self.assertEqual(len(result["cases"]), len(GEOMETRIES) * 2)
+        self.assertTrue(result["linear_momentum_expected_to_be_conserved_in_unforced_conservative_cases"])
+        self.assertFalse(result["angular_momentum_is_expected_to_be_exactly_conserved_by_this_approximate_step"])
+        self.assertEqual(result["spatial_refinement_is_provided_by_node_counts"], [3, 4, 5])
+        self.assertEqual(result["time_refinement_is_provided_by_dts"], [0.0005, 0.00025])
+        expected_cases = len(GEOMETRIES) * len((3, 4, 5)) * len(DAMPING_MODES) * 2
+        self.assertEqual(len(result["cases"]), expected_cases)
+
         for case in result["cases"]:
             self.assertEqual(case["fixed_nodes"], [])
             self.assertFalse(case["external_generalized_loads"])
-            self.assertEqual(case["rayleigh_damping"], {"mass": 0.0, "stiffness": 0.0})
             for name in (
                 "final_relative_linear_momentum_drift",
                 "final_relative_angular_momentum_drift",
+                "relative_mechanical_energy_drift",
+                "maximum_absolute_nonlinear_residual",
                 "maximum_relative_nonlinear_residual",
                 "maximum_relative_linear_residual",
+                "cumulative_damping_dissipation_estimate",
+                "cumulative_external_work_estimate",
             ):
                 self.assertTrue(np.isfinite(case[name]), (case["geometry"], name))
-                self.assertGreaterEqual(case[name], 0.0)
+            self.assertGreaterEqual(case["maximum_absolute_nonlinear_residual"], 0.0)
+            self.assertGreaterEqual(case["maximum_relative_nonlinear_residual"], 0.0)
+            self.assertGreaterEqual(case["cumulative_damping_dissipation_estimate"], 0.0)
             self.assertGreaterEqual(case["maximum_newton_iterations"], 0)
+
+            if case["damping_mode"] == "conservative":
+                self.assertEqual(
+                    case["rayleigh_damping"],
+                    {"mass_per_second": 0.0, "stiffness_seconds": 0.0},
+                )
+                self.assertLess(case["maximum_relative_linear_momentum_drift"], 1e-12)
+                self.assertEqual(case["cumulative_damping_dissipation_estimate"], 0.0)
+            else:
+                self.assertEqual(case["damping_mode"], "rayleigh_damped")
+                self.assertGreater(case["cumulative_damping_dissipation_estimate"], 0.0)
+                self.assertGreater(case["rayleigh_damping"]["mass_per_second"], 0.0)
 
     def test_relative_momentum_drift_is_zero_for_identical_snapshots(self):
         _, mass, state = build_free_case(5, "curved")
