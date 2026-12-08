@@ -201,6 +201,37 @@ class CosseratObjectivityMomentumTests(unittest.TestCase):
         self.assertEqual(result["time_refinement_is_provided_by_dts"], [0.0005, 0.00025])
         expected_cases = len(GEOMETRIES) * len((3, 4, 5)) * len(DAMPING_MODES) * 2
         self.assertEqual(len(result["cases"]), expected_cases)
+        spatial_errors = result["spatial_refinement_errors"]
+        temporal_errors = result["temporal_refinement_errors"]
+        self.assertEqual(
+            len(spatial_errors),
+            len(GEOMETRIES) * len(DAMPING_MODES) * 2 * 2,
+        )
+        self.assertEqual(
+            len(temporal_errors),
+            len(GEOMETRIES) * len(DAMPING_MODES) * len((3, 4, 5)),
+        )
+        error_metrics = (
+            "position_rms_relative_to_reference_length",
+            "position_max_relative_to_reference_length",
+            "orientation_rms_radians",
+            "orientation_max_radians",
+            "linear_velocity_rms_relative",
+            "angular_velocity_rms_relative",
+        )
+        for comparison in spatial_errors + temporal_errors:
+            for name in error_metrics:
+                self.assertTrue(
+                    np.isfinite(comparison[name]),
+                    (comparison.get("geometry"), comparison.get("nodes"), name),
+                )
+                self.assertGreaterEqual(comparison[name], 0.0)
+        self.assertTrue(
+            all(entry["reference_nodes"] == 5 for entry in spatial_errors)
+        )
+        self.assertTrue(
+            all(entry["reference_dt"] == 0.00025 for entry in temporal_errors)
+        )
 
         for case in result["cases"]:
             self.assertEqual(case["fixed_nodes"], [])
