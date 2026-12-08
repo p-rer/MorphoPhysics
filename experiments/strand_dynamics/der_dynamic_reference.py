@@ -40,8 +40,8 @@ def _der_first_bending_mode(
     second_moment = math.pi * radius**4 / 4.0
     h = length / (node_count - 1)
     free_nodes = np.arange(2, node_count)
-    curvature_operator = np.zeros((node_count - 1, len(free_nodes)))
-    for joint in range(1, node_count):
+    curvature_operator = np.zeros((node_count - 2, len(free_nodes)))
+    for joint in range(1, node_count - 1):
         for node, coefficient in ((joint - 1, 1.0), (joint, -2.0), (joint + 1, 1.0)):
             if node >= 2:
                 curvature_operator[joint - 1, node - 2] += coefficient
