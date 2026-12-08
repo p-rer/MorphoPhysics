@@ -84,7 +84,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
         ))
 
     def test_full_residual_jacobian_matches_centered_differences(self):
-        for mass_damping in (0.0, 0.35):
+        for mass_damping, stiffness_damping in ((0.0, 0.0), (0.35, 0.0002)):
             analytic = spatial_momentum_jacobian(
                 self.rod,
                 self.state,
@@ -94,6 +94,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
                 external_force=self.force,
                 external_torque=self.torque,
                 mass_damping=mass_damping,
+                stiffness_damping=stiffness_damping,
             ).reshape(18, 18)
             numerical = np.empty((18, 18))
             step = 1.5e-6
@@ -109,6 +110,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
                     external_force=self.force,
                     external_torque=self.torque,
                     mass_damping=mass_damping,
+                    stiffness_damping=stiffness_damping,
                 ).reshape(-1)
                 r_minus = spatial_momentum_residual(
                     self.rod, self.state, self.mass, 0.004,
@@ -116,6 +118,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
                     external_force=self.force,
                     external_torque=self.torque,
                     mass_damping=mass_damping,
+                    stiffness_damping=stiffness_damping,
                 ).reshape(-1)
                 numerical[:, column] = (r_plus - r_minus) / (2.0 * step)
             relative_error = np.linalg.norm(analytic - numerical) / max(
