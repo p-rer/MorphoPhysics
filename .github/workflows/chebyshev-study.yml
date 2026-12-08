@@ -1,0 +1,45 @@
+name: Chebyshev solver research sweep
+
+on:
+  push:
+    branches:
+      - research/11-chebyshev-semi-iteration
+  pull_request:
+    branches: [main]
+    paths:
+      - "experiments/solver_baselines/chebyshev.py"
+      - "experiments/solver_baselines/run_chebyshev_lattice.py"
+      - "experiments/solver_baselines/lattice_2d.py"
+      - "MorphoPhysics/**"
+      - "MorphoPhysics.lean"
+      - ".github/workflows/chebyshev-study.yml"
+  workflow_dispatch:
+
+jobs:
+  chebyshev-study:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: >-
+          python -m experiments.solver_baselines.run_chebyshev_lattice
+          --sizes 3 4
+          --mass-ratios 1 5
+          --stiffness-ratios 10
+          --anisotropy-ratios 10 100
+          --dts 0.0166666667 0.0333333333
+          --seeds 1729 1730
+          --chebyshev-iterations 80
+          --repeats 3
+          --warmup 1
+          --output build/chebyshev-comparison.json
+      - run: test -s build/chebyshev-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chebyshev-pcg-comparison
+          path: build/chebyshev-comparison.json
+          if-no-files-found: error
