@@ -445,6 +445,187 @@ class TriangularSpringLattice:
 
         return apply
 
+    def _q1_coarse_map(
+        self, aggregate_size: int
+    ) -> tuple[np.ndarray, np.ndarray, int]:
+        if aggregate_size <= 1:
+            raise ValueError("aggregate_size must be greater than one")
+        x_anchors = list(range(0, self.nx, aggregate_size))
+        y_anchors = list(range(0, self.ny, aggregate_size))
+        if x_anchors[-1] != self.nx - 1:
+            x_anchors.append(self.nx - 1)
+        if y_anchors[-1] != self.ny - 1:
+            y_anchors.append(self.ny - 1)
+        coarse_nx = len(x_anchors)
+        coarse_ny = len(y_anchors)
+        coarse_count = coarse_nx * coarse_ny
+
+        def axis_weights(value: int, anchors: list[int]):
+            upper = int(np.searchsorted(anchors, value, side="right"))
+            low = max(0, upper - 1)
+            high = min(upper, len(anchors) - 1)
+            if low == high:
+                return ((low, 1.0),)
+            fraction = (value - anchors[low]) / (anchors[high] - anchors[low])
+            return ((low, 1.0 - fraction), (high, fraction))
+
+        coarse_ids = np.full((self.node_count, 4), -1, dtype=np.int64)
+        interpolation_weights = np.zeros((self.node_count, 4), dtype=np.float64)
+        for node in range(self.node_count):
+            row, column = divmod(node, self.nx)
+            x_weights = axis_weights(column, x_anchors)
+            y_weights = axis_weights(row, y_anchors)
+            combined: dict[int, float] = {}
+            for coarse_y, weight_y in y_weights:
+                for coarse_x, weight_x in x_weights:
+                    coarse_node = coarse_y * coarse_nx + coarse_x
+                    weight = weight_x * weight_y
+                    combined[coarse_node] = combined.get(coarse_node, 0.0) + weight
+            for slot, (coarse_node, weight) in enumerate(combined.items()):
+                coarse_ids[node, slot] = coarse_node
+                interpolation_weights[node, slot] = weight
+
+        if np.any(np.sum(interpolation_weights, axis=1) <= 0.0):
+            raise ArithmeticError("Q1 interpolation has an empty row")
+        if not np.allclose(
+            np.sum(interpolation_weights, axis=1), 1.0, rtol=0.0, atol=1e-14
+        ):
+            raise ArithmeticError("Q1 interpolation weights do not form a partition of unity")
+        return coarse_ids, interpolation_weights, coarse_count
+
+    def _q1_coarse_diagonal_blocks(
+        self,
+        dt: float,
+        coarse_ids: np.ndarray,
+        interpolation_weights: np.ndarray,
+        coarse_count: int,
+    ) -> np.ndarray:
+        mass_scale = 1.0 + dt * self.mass_damping
+        stiffness_scale = dt * self.stiffness_damping + dt * dt
+        blocks = np.zeros((coarse_count, 2, 2), dtype=np.float64)
+        identity = np.eye(2)
+
+        for slot in range(coarse_ids.shape[1]):
+            valid = coarse_ids[:, slot] >= 0
+            groups = coarse_ids[valid, slot]
+            weights = interpolation_weights[valid, slot]
+            contributions = (
+                mass_scale * self.masses[valid] * weights * weights
+            )[:, None, None] * identity
+            np.add.at(blocks, groups, contributions)
+
+        for edge in range(self.edge_i.size):
+            fine_i = int(self.edge_i[edge])
+            fine_j = int(self.edge_j[edge])
+            weights_i = {
+                int(group): float(weight)
+                for group, weight in zip(
+                    coarse_ids[fine_i], interpolation_weights[fine_i]
+                )
+                if group >= 0 and weight != 0.0
+            }
+            weights_j = {
+                int(group): float(weight)
+                for group, weight in zip(
+                    coarse_ids[fine_j], interpolation_weights[fine_j]
+                )
+                if group >= 0 and weight != 0.0
+            }
+            for group in weights_i.keys() | weights_j.keys():
+                difference = weights_i.get(group, 0.0) - weights_j.get(group, 0.0)
+                if difference == 0.0:
+                    continue
+                direction = self.directions[edge]
+                stiffness_block = (
+                    stiffness_scale
+                    * self.edge_stiffness[edge]
+                    * difference * difference
+                    * np.outer(direction, direction)
+                )
+                blocks[group] += stiffness_block
+
+        if not np.all(np.isfinite(blocks)):
+            raise FloatingPointError("Q1 Galerkin coarse diagonal became non-finite")
+        return blocks
+
+    def _q1_coarse_correction(self, dt: float, aggregate_size: int):
+        coarse_ids, weights, coarse_count = self._q1_coarse_map(aggregate_size)
+        coarse_blocks = self._q1_coarse_diagonal_blocks(
+            dt, coarse_ids, weights, coarse_count
+        )
+        try:
+            np.linalg.cholesky(coarse_blocks)
+            inverse_blocks = np.linalg.inv(coarse_blocks)
+        except np.linalg.LinAlgError as error:
+            raise ArithmeticError(
+                "Q1 coarse diagonal block is not numerically positive definite"
+            ) from error
+        if not np.all(np.isfinite(inverse_blocks)):
+            raise FloatingPointError("Q1 coarse block inverse became non-finite")
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            values = np.asarray(residual, dtype=np.float64)
+            if values.shape != (self.degree_of_freedom_count,) or not np.all(
+                np.isfinite(values)
+            ):
+                raise ValueError("residual must be a finite vector matching the lattice DOFs")
+            fine_values = values.reshape(self.node_count, 2)
+            coarse_rhs = np.zeros((coarse_count, 2), dtype=np.float64)
+            for slot in range(coarse_ids.shape[1]):
+                valid = coarse_ids[:, slot] >= 0
+                np.add.at(
+                    coarse_rhs,
+                    coarse_ids[valid, slot],
+                    weights[valid, slot, None] * fine_values[valid],
+                )
+            coarse_solution = np.einsum(
+                "nij,nj->ni", inverse_blocks, coarse_rhs
+            )
+            fine_correction = np.zeros_like(fine_values)
+            for slot in range(coarse_ids.shape[1]):
+                valid = coarse_ids[:, slot] >= 0
+                fine_correction[valid] += (
+                    weights[valid, slot, None]
+                    * coarse_solution[coarse_ids[valid, slot]]
+                )
+            result = fine_correction.reshape(-1)
+            if not np.all(np.isfinite(result)):
+                raise FloatingPointError("Q1 coarse correction became non-finite")
+            return result
+
+        return apply
+
+    def _q1_multilevel_block_jacobi(
+        self,
+        dt: float,
+        aggregate_sizes: tuple[int, ...] = (2, 4, 8),
+        coarse_weight: float = 0.1,
+    ):
+        if not math.isfinite(coarse_weight) or coarse_weight < 0.0:
+            raise ValueError("coarse_weight must be finite and non-negative")
+        if not aggregate_sizes or any(
+            not isinstance(size, int) or isinstance(size, bool) or size <= 1
+            for size in aggregate_sizes
+        ):
+            raise ValueError("aggregate_sizes must contain integers greater than one")
+        if tuple(sorted(set(aggregate_sizes))) != aggregate_sizes:
+            raise ValueError("aggregate_sizes must be strictly increasing")
+        coarse_actions = tuple(
+            self._q1_coarse_correction(dt, aggregate_size)
+            for aggregate_size in aggregate_sizes
+        )
+        fine_apply = self._block_jacobi(dt)
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            result = fine_apply(residual)
+            for coarse_action in coarse_actions:
+                result += coarse_weight * coarse_action(residual)
+            if not np.all(np.isfinite(result)):
+                raise FloatingPointError("Q1 multilevel preconditioner became non-finite")
+            return result
+
+        return apply
+
     def _multi_line_block_jacobi(self, dt: float):
         apply_lines = tuple(
             self._line_block_jacobi(dt, orientation) for orientation in range(3)
@@ -509,6 +690,10 @@ class TriangularSpringLattice:
             apply = self._multilevel_block_jacobi(
                 dt, multilevel_aggregate_sizes, multilevel_coarse_weight
             )
+        elif preconditioner == "q1_multilevel_block_jacobi":
+            apply = self._q1_multilevel_block_jacobi(
+                dt, multilevel_aggregate_sizes, multilevel_coarse_weight
+            )
         elif preconditioner == "jacobi":
             diagonal = self._system_diagonal(dt)
             apply = lambda residual: np.asarray(residual, dtype=np.float64) / diagonal
@@ -539,7 +724,7 @@ class TriangularSpringLattice:
         if preconditioner not in {
             "none", "jacobi", "block_jacobi", "line_jacobi",
             "multi_line_jacobi", "two_level_block_jacobi",
-            "multilevel_block_jacobi"
+            "multilevel_block_jacobi", "q1_multilevel_block_jacobi"
         }:
             raise ValueError(
                 "preconditioner must be none, jacobi, block_jacobi, line_jacobi, "
@@ -621,6 +806,15 @@ class TriangularSpringLattice:
                 rhs,
                 preconditioner_solve=self._multilevel_block_jacobi(dt),
                 preconditioner_name="multilevel_block_jacobi",
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        elif preconditioner == "q1_multilevel_block_jacobi":
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=self._q1_multilevel_block_jacobi(dt),
+                preconditioner_name="q1_multilevel_block_jacobi",
                 tolerance=self.tolerance,
                 max_iterations=self.max_iterations,
             )
