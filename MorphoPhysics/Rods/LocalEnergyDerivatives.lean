@@ -401,7 +401,24 @@ theorem pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
       (by
         intro edge _
         exact hOuter edge)
-    simpa [pathEdgeEnergySum, finiteEnergySum, pathEdgeEnergyTerm] using h
+    have hTerm (edge : Fin (n - 1)) :
+        pathEdgeEnergyTerm potentials edge =
+          edgePotential (potentials edge)
+            (pathEdgeSource edge) (pathEdgeTarget edge) := by
+      rfl
+    calc
+      mixedCoordinateDerivative (pathEdgeEnergySum potentials) x i j
+          = ∑ edge : Fin (n - 1),
+              mixedCoordinateDerivative
+                (pathEdgeEnergyTerm potentials edge) x i j := by
+                simpa [pathEdgeEnergySum, finiteEnergySum] using h
+      _ = ∑ edge : Fin (n - 1),
+            mixedCoordinateDerivative
+              (edgePotential (potentials edge)
+                (pathEdgeSource edge) (pathEdgeTarget edge)) x i j := by
+              apply Finset.sum_congr rfl
+              intro edge _
+              rw [hTerm edge]
   have hMatrixSum :
       pathEdgeHessianSum potentials x i j =
         ∑ edge : Fin (n - 1),
