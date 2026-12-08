@@ -1,0 +1,47 @@
+name: Two-level coarse correction research sweep
+
+on:
+  push:
+    branches:
+      - research/11-two-level-coarse-correction
+  pull_request:
+    branches: [main]
+    paths:
+      - "experiments/solver_baselines/lattice_2d.py"
+      - "experiments/solver_baselines/run_two_level_lattice.py"
+      - "tests/test_two_level.py"
+      - "MorphoPhysics/Solvers/TwoLevel.lean"
+      - "MorphoPhysics.lean"
+      - ".github/workflows/two-level-study.yml"
+  workflow_dispatch:
+
+jobs:
+  two-level-study:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: python -m unittest tests.test_two_level -v
+      - run: >-
+          python -m experiments.solver_baselines.run_two_level_lattice
+          --sizes 8 16
+          --mass-ratios 1 5
+          --stiffness-ratios 10
+          --anisotropy-ratios 10 100
+          --dts 0.0166666667
+          --seeds 1729 1730
+          --steps 2
+          --repeats 3
+          --warmup 1
+          --aggregate-size 2
+          --output build/two-level-comparison.json
+      - run: test -s build/two-level-comparison.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: two-level-pcg-comparison
+          path: build/two-level-comparison.json
+          if-no-files-found: error
