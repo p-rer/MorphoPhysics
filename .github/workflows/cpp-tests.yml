@@ -6,12 +6,14 @@ on:
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_rod_phase_systems.py"
+      - "experiments/strand_dynamics/export_cosserat_gn_system.py"
       - ".github/workflows/cpp-tests.yml"
   pull_request:
     branches: [main]
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_rod_phase_systems.py"
+      - "experiments/strand_dynamics/export_cosserat_gn_system.py"
       - ".github/workflows/cpp-tests.yml"
   workflow_dispatch:
 
@@ -28,6 +30,21 @@ jobs:
       - run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/cpp --config Release --parallel 2
       - run: ctest --test-dir build/cpp --output-on-failure
+      - name: Export Cosserat Gauss-Newton block systems
+        run: >-
+          python -m experiments.strand_dynamics.export_cosserat_gn_system
+          --nodes 5 8 12
+          --seeds 1729 1730
+          --output-dir build/cosserat-systems
+      - name: Verify C++ block solves against dense Python references
+        run: >-
+          build/cpp/verify_cosserat_block_system
+          --input-dir build/cosserat-systems
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-block-systems
+          path: build/cosserat-systems/*.txt
+          if-no-files-found: error
       - run: >-
           python -m experiments.strand_dynamics.export_rod_phase_systems
           --vertices 32 64 128 256 512 1024

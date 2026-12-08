@@ -38,6 +38,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME block_tridiagonal_ldlt COMMAND test_block_tridiagonal_ldlt)
 
+add_executable(verify_cosserat_block_system tests/verify_cosserat_block_system.cpp)
+target_link_libraries(verify_cosserat_block_system PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(verify_cosserat_block_system PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+
 add_executable(benchmark_batched_rod_phase_ldlt benchmarks/benchmark_batched_rod_phase_ldlt.cpp)
 target_link_libraries(benchmark_batched_rod_phase_ldlt PRIVATE morphophysics)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
