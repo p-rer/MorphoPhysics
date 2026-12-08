@@ -5,6 +5,7 @@ import numpy as np
 from experiments.solver_baselines.run_spatial_anisotropy import (
     ORIENTATION_NAMES,
     make_spatial_lattice,
+    run_case,
 )
 from experiments.solver_baselines.linear_chain import SolverConvergenceError
 
@@ -72,6 +73,26 @@ class SpatialAnisotropyTests(unittest.TestCase):
                 lattice.velocities.reshape(-1), expected, rtol=1e-10, atol=1e-11
             )
             self.assertLessEqual(report["relative_residual"], lattice.tolerance)
+
+    def test_benchmark_runs_measured_case_with_stiffness_contrast(self):
+        result = run_case(
+            4,
+            anisotropy_ratio=10.0,
+            transition_width=0.1,
+            mass_ratio=2.0,
+            stiffness_ratio=5.0,
+            dt=1.0 / 120.0,
+            seed=1729,
+            steps=1,
+            repeats=1,
+            warmup_steps=0,
+            tolerance=1e-9,
+            method="line_jacobi_horizontal",
+        )
+        self.assertEqual(result["repeats_completed"], 1)
+        self.assertIsNone(result["failure"])
+        self.assertTrue(result["finite"])
+        self.assertLessEqual(result["max_true_relative_residual"], 1e-9)
 
     def test_invalid_line_orientation_is_rejected(self):
         lattice, _ = self.make_lattice()
