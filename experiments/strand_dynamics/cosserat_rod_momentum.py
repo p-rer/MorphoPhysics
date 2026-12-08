@@ -344,7 +344,6 @@ def spatial_momentum_jacobian(
         for column in range(3):
             direction = np.eye(3)[column]
             world_direction = left_jacobian @ direction
-            generator = _skew(world_direction)
             inertia_direction = (
                 _spatial_inertia_directional_derivative(inertia_next, world_direction)
                 if inertia_mode == "configuration_dependent"
