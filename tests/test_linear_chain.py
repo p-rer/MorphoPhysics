@@ -114,6 +114,7 @@ class ImplicitLinearChainTests(unittest.TestCase):
         self.assertLess(cg_report["relative_residual"], 1e-11)
         self.assertLess(direct_report["relative_residual"], 1e-11)
         self.assertEqual(direct_report["solver"], "thomas")
+        self.assertIsNone(direct_report["iterations"])
 
     def test_cg_preconditioner_choices_match(self) -> None:
         jacobi = make_chain(size=64, tolerance=1e-10)
