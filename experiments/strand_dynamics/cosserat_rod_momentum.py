@@ -18,15 +18,10 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     so3_left_jacobian,
 )
 from experiments.strand_dynamics.cosserat_exact_hessian import assemble_exact_hessian
+from experiments.strand_dynamics.cosserat_rotational_inertia import (
+    spatial_inertia_directional_derivative,
+)
 from experiments.strand_dynamics.cosserat_rod import _skew, so3_exp
-
-
-def _spatial_inertia_directional_derivative(
-    inertia: np.ndarray,
-    world_direction: np.ndarray,
-) -> np.ndarray:
-    generator = _skew(world_direction)
-    return generator @ inertia - inertia @ generator
 
 
 def _finite_array(value: np.ndarray, shape: tuple[int, ...], name: str) -> np.ndarray:
@@ -345,7 +340,9 @@ def spatial_momentum_jacobian(
             direction = np.eye(3)[column]
             world_direction = left_jacobian @ direction
             inertia_direction = (
-                _spatial_inertia_directional_derivative(inertia_next, world_direction)
+                spatial_inertia_directional_derivative(
+                    rotations[node], inertia_body, world_direction
+                )
                 if inertia_mode == "configuration_dependent"
                 else np.zeros((3, 3), dtype=np.float64)
             )
