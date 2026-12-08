@@ -80,8 +80,12 @@ theorem implicitEuler_energy_nonincreasing
   have hElastic :
       0 ≤ stiffness * (nextPosition - position) ^ 2 :=
     mul_nonneg hStiffness (sq_nonneg (nextPosition - position))
-  rw [hEnergyIdentity]
-  nlinarith
+  have hEnergyDrop :
+      oscillatorEnergy mass stiffness nextPosition nextVelocity
+        - oscillatorEnergy mass stiffness position velocity ≤ 0 := by
+    rw [hEnergyIdentity]
+    nlinarith [hDamping, hInertia, hElastic]
+  linarith
 
 /-- The explicit state produced by the closed-form implicit-Euler update
 satisfies the one-step energy inequality. -/
