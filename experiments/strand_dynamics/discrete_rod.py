@@ -612,3 +612,109 @@ class DiscreteRod:
         if torsion_gradient.size > 1:
             torsion_gradient[:-1] -= torsion_joint_gradient[1:]
         return bend_gradient + torsion_gradient
+
+    def elastic_material_phase_hessian_bands(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        material_phases: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return diagonal and upper bands of the exact fixed-geometry phase Hessian.
+
+        The first edge phase is fixed to zero. The remaining phase coordinates
+        are ordered along the rod, so the bending and torsional contributions
+        couple only adjacent phase variables.
+        """
+        points = self.rest_positions if positions is None else np.asarray(
+            positions, dtype=np.float64
+        )
+        if points.shape != self.rest_positions.shape or not np.all(np.isfinite(points)):
+            raise ValueError("positions must be finite and have the rest-position shape")
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+        tangents = edges / lengths[:, None]
+        phases = (
+            self.rest_material_phases
+            if material_phases is None
+            else np.asarray(material_phases, dtype=np.float64)
+        )
+        if phases.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(phases)):
+            raise ValueError("material_phases must be finite with one value per interior edge")
+        director = self.initial_director if initial_director is None else np.asarray(
+            initial_director, dtype=np.float64
+        )
+        director1, director2 = self._material_frames_from_phases(
+            tangents, phases, director
+        )
+
+        joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
+        curvature = self._curvature_components(
+            tangents, (director1, director2)
+        )
+        curvature_delta = curvature - self.rest_curvature
+        coordinate_count = phases.size
+        diagonal = np.zeros(coordinate_count, dtype=np.float64)
+        upper = np.zeros(max(0, coordinate_count - 1), dtype=np.float64)
+
+        for joint in range(coordinate_count):
+            first = tangents[joint]
+            second = tangents[joint + 1]
+            denominator = 1.0 + float(np.clip(np.dot(first, second), -1.0, 1.0))
+            if denominator <= 1e-10:
+                raise ValueError("adjacent rod tangents must not be antiparallel")
+            curvature_binormal = 2.0 * np.cross(first, second) / denominator
+            weights = self.bending_rigidity / joint_lengths[joint]
+            delta = curvature_delta[joint]
+
+            def frame_derivatives(tangent, first_director, second_director):
+                first_derivative = np.array((
+                    0.5 * float(np.dot(
+                        curvature_binormal, np.cross(tangent, second_director)
+                    )),
+                    -0.5 * float(np.dot(
+                        curvature_binormal, np.cross(tangent, first_director)
+                    )),
+                ))
+                second_derivative = np.array((
+                    -0.5 * float(np.dot(curvature_binormal, second_director)),
+                    0.5 * float(np.dot(curvature_binormal, first_director)),
+                ))
+                return first_derivative, second_derivative
+
+            left_first, left_second = frame_derivatives(
+                first, director1[joint], director2[joint]
+            )
+            right_first, right_second = frame_derivatives(
+                second, director1[joint + 1], director2[joint + 1]
+            )
+            left_diagonal = float(
+                np.dot(weights * left_first, left_first)
+                + np.dot(weights * delta, left_second)
+            )
+            right_diagonal = float(
+                np.dot(weights * right_first, right_first)
+                + np.dot(weights * delta, right_second)
+            )
+            cross_diagonal = float(np.dot(weights * left_first, right_first))
+
+            if joint == 0:
+                diagonal[0] += right_diagonal
+            else:
+                left_index = joint - 1
+                right_index = joint
+                diagonal[left_index] += left_diagonal
+                diagonal[right_index] += right_diagonal
+                upper[left_index] += cross_diagonal
+
+            torsion_weight = self.torsional_rigidity / joint_lengths[joint]
+            diagonal[joint] += torsion_weight
+            if joint > 0:
+                diagonal[joint - 1] += torsion_weight
+                upper[joint - 1] -= torsion_weight
+
+        if not np.all(np.isfinite(diagonal)) or not np.all(np.isfinite(upper)):
+            raise FloatingPointError("material-phase Hessian became non-finite")
+        return diagonal, upper
