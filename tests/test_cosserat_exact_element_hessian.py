@@ -149,7 +149,10 @@ class CosseratExactElementHessianTests(unittest.TestCase):
 
     def test_invalid_rotation_chart_is_rejected(self):
         rotations = self.rotations.copy()
-        rotations[1] = so3_exp(np.array((np.pi - 1e-8, 0.0, 0.0))) @ rotations[0]
+        relative = so3_exp(np.array((np.pi - 1e-8, 0.0, 0.0)))
+        rotations[1] = (
+            rotations[0] @ relative @ self.rod.rest_relative_rotations[0]
+        )
         with self.assertRaises(ValueError):
             element_strain_hessians(self.rod, self.positions, rotations)
 
