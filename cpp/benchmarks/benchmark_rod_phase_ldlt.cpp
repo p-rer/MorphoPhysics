@@ -1,6 +1,7 @@
 #include "morphophysics/solvers/tridiagonal_ldlt.hpp"
 
 #include <algorithm>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -106,7 +107,7 @@ void benchmark_file(
     throw std::runtime_error("native LDLT failed accuracy check for " + path.string());
   }
 
-  volatile double checksum = 0.0;
+  double checksum = 0.0;
   for (std::size_t i = 0; i < 16; ++i) {
     const auto warm_factor = factor_tridiagonal_ldlt(
         system.diagonal, system.off_diagonal);
@@ -136,7 +137,7 @@ void benchmark_file(
   output << path.filename().string() << ',' << n << ',' << repeats << ','
          << samples << ',' << std::setprecision(10) << median(sample_times) << ','
          << residual << ',' << solution_error << ',' << storage_bytes << '\n';
-  (void)checksum;
+  if (!std::isfinite(checksum)) throw std::runtime_error("benchmark checksum became non-finite");
 }
 
 }  // namespace
