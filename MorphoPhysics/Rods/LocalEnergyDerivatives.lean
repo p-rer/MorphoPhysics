@@ -294,3 +294,143 @@ theorem contactGraphSupported_add
 end
 
 end MorphoPhysics.Rods
+
+
+/-- A finite sum of state-dependent energy contributions. -/
+def finiteEnergySum
+    {n : ℕ} {ι : Type*} (terms : Finset ι)
+    (localEnergies : ι → (Fin n → ℝ) → ℝ)
+    (x : Fin n → ℝ) : ℝ :=
+  ∑ e ∈ terms, localEnergies e x
+
+/-- The mixed coordinate derivative of a finite energy sum is the sum of
+the mixed coordinate derivatives of its terms. The inner-coordinate
+differentiability assumption is stated for every state on the outer
+coordinate line so that the first-derivative identity holds as a function
+near (and not merely at) the point where the outer derivative is taken.
+The outer assumption is the corresponding differentiability of each
+termwise first derivative at the base point. These are sufficient
+termwise second-derivative hypotheses; they are not claimed to be minimal. -/
+theorem mixedCoordinateDerivative_finiteEnergySum
+    {n : ℕ} {ι : Type*} (terms : Finset ι)
+    (localEnergies : ι → (Fin n → ℝ) → ℝ)
+    (x : Fin n → ℝ) (i j : Fin n)
+    (hInner : ∀ (s : ℝ) (e : ι),
+      e ∈ terms →
+        DifferentiableAt ℝ
+          (fun t => localEnergies e
+            (coordinateUpdate (coordinateUpdate x j s) i t))
+          (coordinateUpdate x j s i))
+    (hOuter : ∀ (e : ι), e ∈ terms →
+      DifferentiableAt ℝ
+        (fun s => firstCoordinateDerivative (localEnergies e)
+          (coordinateUpdate x j s) i)
+        (x j)) :
+    mixedCoordinateDerivative (finiteEnergySum terms localEnergies) x i j =
+      ∑ e ∈ terms,
+        mixedCoordinateDerivative (localEnergies e) x i j := by
+  unfold mixedCoordinateDerivative
+  have hFirst (s : ℝ) :
+      firstCoordinateDerivative (finiteEnergySum terms localEnergies)
+        (coordinateUpdate x j s) i =
+      ∑ e ∈ terms,
+        firstCoordinateDerivative (localEnergies e)
+          (coordinateUpdate x j s) i := by
+    unfold firstCoordinateDerivative finiteEnergySum
+    rw [deriv_fun_sum]
+    · rfl
+    · intro e he
+      exact hInner s e he
+  calc
+    deriv
+        (fun s => firstCoordinateDerivative
+          (finiteEnergySum terms localEnergies)
+          (coordinateUpdate x j s) i) (x j)
+        =
+      deriv
+        (fun s => ∑ e ∈ terms,
+          firstCoordinateDerivative (localEnergies e)
+            (coordinateUpdate x j s) i) (x j) := by
+          exact congrArg (fun f : ℝ → ℝ => deriv f (x j))
+            (funext hFirst)
+    _ = ∑ e ∈ terms,
+        deriv
+          (fun s => firstCoordinateDerivative (localEnergies e)
+            (coordinateUpdate x j s) i) (x j) := by
+          rw [deriv_fun_sum]
+          · rfl
+          · intro e he
+            exact hOuter e he
+
+/-- Scalar pair-potential energy contributed by one edge of a finite path. -/
+def pathEdgeEnergyTerm
+    {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
+    (edge : Fin (n - 1)) (x : Fin n → ℝ) : ℝ :=
+  edgePotential (potentials edge)
+    (pathEdgeSource edge) (pathEdgeTarget edge) x
+
+/-- Total scalar energy obtained by summing all pair-local path-edge
+contributions. -/
+def pathEdgeEnergySum
+    {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
+    (x : Fin n → ℝ) : ℝ :=
+  finiteEnergySum Finset.univ (pathEdgeEnergyTerm potentials) x
+
+/-- Under termwise second-derivative hypotheses, the Hessian obtained by
+differentiating the total path energy equals the assembled sum of its local
+edge Hessians. This is the missing calculus-to-assembly identity for the
+scalar-coordinate path model. -/
+theorem pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
+    {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
+    (x : Fin n → ℝ) (i j : Fin n)
+    (hInner : ∀ (s : ℝ) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun t => pathEdgeEnergyTerm potentials edge
+          (coordinateUpdate (coordinateUpdate x j s) i t))
+        (coordinateUpdate x j s i))
+    (hOuter : ∀ edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun s => firstCoordinateDerivative
+          (pathEdgeEnergyTerm potentials edge)
+          (coordinateUpdate x j s) i)
+        (x j)) :
+    mixedCoordinateDerivative (pathEdgeEnergySum potentials x) x i j =
+      pathEdgeHessianSum potentials x i j := by
+  have h := mixedCoordinateDerivative_finiteEnergySum
+    (terms := Finset.univ)
+    (localEnergies := pathEdgeEnergyTerm potentials)
+    (x := x) (i := i) (j := j)
+    (by
+      intro s edge _
+      exact hInner s edge)
+    (by
+      intro edge _
+      exact hOuter edge)
+  simpa [pathEdgeEnergySum, pathEdgeEnergyTerm, finiteEnergySum,
+    pathEdgeHessianSum, pathEdgePotentialHessian, edgeMatrixSum,
+    edgePotentialHessian] using h
+
+/-- The Hessian of the total scalar path energy has the path-banded stencil
+whenever the termwise differentiability hypotheses needed to identify it
+with the assembled local Hessian sum hold. -/
+theorem pathEdgeEnergySum_hessian_pathBanded
+    {n : ℕ} (potentials : Fin (n - 1) → ℝ → ℝ → ℝ)
+    (x : Fin n → ℝ)
+    (hInner : ∀ (s : ℝ) (i j : Fin n) (edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun t => pathEdgeEnergyTerm potentials edge
+          (coordinateUpdate (coordinateUpdate x j s) i t))
+        (coordinateUpdate x j s i))
+    (hOuter : ∀ (i j : Fin n) (edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun s => firstCoordinateDerivative
+          (pathEdgeEnergyTerm potentials edge)
+          (coordinateUpdate x j s) i)
+        (x j)) :
+    PathBanded
+      (fun i j => mixedCoordinateDerivative
+        (pathEdgeEnergySum potentials x) x i j) := by
+  intro i j hFar
+  rw [pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
+    potentials x i j (hInner _ i j) (hOuter i j)]
+  exact pathEdgeHessianSum_pathBanded potentials x i j hFar
