@@ -55,6 +55,35 @@ class SpatialAnisotropyTests(unittest.TestCase):
             self.assertAlmostEqual(lhs, rhs, places=9, msg=name)
             self.assertGreater(float(first @ apply(first)), 0.0, msg=name)
 
+    def test_additive_multi_line_preconditioner_is_symmetric_positive(self):
+        lattice, _ = self.make_lattice()
+        apply = lattice._multi_line_block_jacobi(1.0 / 60.0)
+        rng = np.random.default_rng(47)
+        first = rng.normal(size=lattice.degree_of_freedom_count)
+        second = rng.normal(size=lattice.degree_of_freedom_count)
+        self.assertAlmostEqual(
+            float(first @ apply(second)),
+            float(second @ apply(first)),
+            places=9,
+        )
+        self.assertGreater(float(first @ apply(first)), 0.0)
+
+    def test_additive_multi_line_solution_matches_dense_reference(self):
+        dt = 1.0 / 120.0
+        lattice, _ = self.make_lattice()
+        old_positions = lattice.positions.copy()
+        old_velocities = lattice.velocities.copy()
+        rhs = (
+            lattice.masses[:, None] * old_velocities
+            - dt * lattice.stiffness_matvec(old_positions)
+        ).reshape(-1)
+        expected = np.linalg.solve(lattice.dense_system_matrix(dt), rhs)
+        report = lattice.step(dt, preconditioner="multi_line_jacobi")
+        np.testing.assert_allclose(
+            lattice.velocities.reshape(-1), expected, rtol=1e-10, atol=1e-11
+        )
+        self.assertLessEqual(report["relative_residual"], lattice.tolerance)
+
     def test_explicit_line_orientation_matches_dense_implicit_solution(self):
         dt = 1.0 / 120.0
         for orientation in range(3):
@@ -87,7 +116,7 @@ class SpatialAnisotropyTests(unittest.TestCase):
             repeats=1,
             warmup_steps=0,
             tolerance=1e-9,
-            method="line_jacobi_horizontal",
+            method="multi_line_jacobi",
         )
         self.assertEqual(result["repeats_completed"], 1)
         self.assertIsNone(result["failure"])
