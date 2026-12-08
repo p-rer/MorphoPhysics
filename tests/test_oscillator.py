@@ -18,6 +18,27 @@ class OscillatorBatchTests(unittest.TestCase):
             self.assertTrue(np.all(np.isfinite(batch.positions)))
             self.assertTrue(np.all(np.isfinite(batch.velocities)))
 
+    def test_exact_undamped_solution(self) -> None:
+        batch = OscillatorBatch(1.0, 4.0, 0.0, np.array([1.0]), np.array([0.0]))
+        x, v = batch.exact_state(np.pi / 4.0, np.array([1.0]), np.array([0.0]))
+        np.testing.assert_allclose(x, [0.0], atol=1e-14)
+        np.testing.assert_allclose(v, [-2.0], atol=1e-14)
+
+    def test_exact_critically_damped_solution(self) -> None:
+        batch = OscillatorBatch(1.0, 1.0, 2.0, np.array([1.0]), np.array([0.0]))
+        time = 0.5
+        x, v = batch.exact_state(time, np.array([1.0]), np.array([0.0]))
+        np.testing.assert_allclose(x, [np.exp(-time) * (1.0 + time)], rtol=1e-14)
+        np.testing.assert_allclose(v, [-time * np.exp(-time)], rtol=1e-14)
+
+    def test_exact_overdamped_solution(self) -> None:
+        batch = OscillatorBatch(1.0, 1.0, 4.0, np.array([1.0]), np.array([0.0]))
+        x, v = batch.exact_state(1.0, np.array([1.0]), np.array([0.0]))
+        self.assertTrue(np.all(np.isfinite(x)))
+        self.assertTrue(np.all(np.isfinite(v)))
+        self.assertLess(float(x[0]), 1.0)
+        self.assertLess(float(v[0]), 0.0)
+
     def test_implicit_euler_equation_residual_is_small(self) -> None:
         batch = OscillatorBatch(
             np.array([0.5, 1.0, 3.0]),
