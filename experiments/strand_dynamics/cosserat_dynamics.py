@@ -191,7 +191,7 @@ def so3_left_jacobian(rotation_vector: np.ndarray) -> np.ndarray:
     angle = float(np.linalg.norm(phi))
     cross = _skew(phi)
     angle_squared = angle * angle
-    if angle < 1e-5:
+    if angle < 1e-3:
         first = 0.5 - angle_squared / 24.0 + angle_squared**2 / 720.0
         second = 1.0 / 6.0 - angle_squared / 120.0 + angle_squared**2 / 5040.0
     else:
