@@ -291,11 +291,6 @@ theorem contactGraphSupported_add
   intro i j hij hNotIJ hNotJI
   simp [hA i j hij hNotIJ hNotJI, hB i j hij hNotIJ hNotJI]
 
-end
-
-end MorphoPhysics.Rods
-
-
 /-- A finite sum of state-dependent energy contributions. -/
 def finiteEnergySum
     {n : ℕ} {ι : Type*} (terms : Finset ι)
@@ -434,3 +429,7 @@ theorem pathEdgeEnergySum_hessian_pathBanded
   rw [pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
     potentials x i j (hInner _ i j) (hOuter i j)]
   exact pathEdgeHessianSum_pathBanded potentials x i j hFar
+
+end
+
+end MorphoPhysics.Rods
