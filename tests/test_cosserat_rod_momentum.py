@@ -126,6 +126,7 @@ class CosseratRodSpatialMomentumTests(unittest.TestCase):
                     external_torque=self.torque,
                     mass_damping=mass_damping,
                     stiffness_damping=stiffness_damping,
+                    inertia_mode=inertia_mode,
                 ).reshape(-1)
                 numerical[:, column] = (r_plus - r_minus) / (2.0 * step)
             relative_error = np.linalg.norm(analytic - numerical) / max(
