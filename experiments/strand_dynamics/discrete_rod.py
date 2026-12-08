@@ -1,0 +1,234 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+
+def _unit(vector: np.ndarray, name: str) -> np.ndarray:
+    length = float(np.linalg.norm(vector))
+    if not math.isfinite(length) or length <= 1e-12:
+        raise ValueError(f"{name} must have a finite non-zero length")
+    return vector / length
+
+
+def _rotate_about_axis(vector: np.ndarray, axis: np.ndarray, angle: float) -> np.ndarray:
+    cosine = math.cos(angle)
+    sine = math.sin(angle)
+    return (
+        cosine * vector
+        + sine * np.cross(axis, vector)
+        + (1.0 - cosine) * axis * float(np.dot(axis, vector))
+    )
+
+
+def _transport_director(
+    director: np.ndarray,
+    tangent_from: np.ndarray,
+    tangent_to: np.ndarray,
+) -> np.ndarray:
+    cross = np.cross(tangent_from, tangent_to)
+    cosine = float(np.clip(np.dot(tangent_from, tangent_to), -1.0, 1.0))
+    sine = float(np.linalg.norm(cross))
+    if cosine <= -1.0 + 1e-10:
+        raise ValueError("adjacent rod tangents must not be antiparallel")
+    if sine <= 1e-12:
+        transported = director.copy()
+    else:
+        transported = (
+            director
+            + np.cross(cross, director)
+            + np.cross(cross, np.cross(cross, director)) / (1.0 + cosine)
+        )
+    transported -= float(np.dot(transported, tangent_to)) * tangent_to
+    return _unit(transported, "transported material director")
+
+
+def _initial_director(tangent: np.ndarray, preferred: np.ndarray | None) -> np.ndarray:
+    if preferred is None:
+        basis = np.eye(3)[int(np.argmin(np.abs(tangent)))]
+    else:
+        basis = np.asarray(preferred, dtype=np.float64)
+        if basis.shape != (3,) or not np.all(np.isfinite(basis)):
+            raise ValueError("initial_director must be a finite 3D vector")
+    projected = basis - float(np.dot(basis, tangent)) * tangent
+    return _unit(projected, "initial_director projected onto the normal plane")
+
+
+class DiscreteRod:
+    """Discrete material-frame strain measurements for an elastic rod.
+
+    The generalized configuration consists of vertex positions and one unwrapped
+    material twist increment per interior joint. This class defines the discrete
+    stretch, curvature, and twist strains and their elastic energy; it does not
+    yet provide a time integrator or a nonlinear dynamics solver.
+    """
+
+    def __init__(
+        self,
+        positions: np.ndarray,
+        *,
+        initial_director: np.ndarray | None = None,
+        initial_twist_angles: np.ndarray | None = None,
+        axial_rigidity: float = 1.0,
+        bending_rigidity: tuple[float, float] = (1.0, 1.0),
+        torsional_rigidity: float = 1.0,
+    ) -> None:
+        points = np.asarray(positions, dtype=np.float64)
+        if points.ndim != 2 or points.shape[1] != 3 or len(points) < 3:
+            raise ValueError("positions must have shape (n, 3), with n >= 3")
+        if not np.all(np.isfinite(points)):
+            raise ValueError("positions must contain only finite values")
+
+        for name, value in (
+            ("axial_rigidity", axial_rigidity),
+            ("torsional_rigidity", torsional_rigidity),
+        ):
+            if not math.isfinite(value) or value <= 0.0:
+                raise ValueError(f"{name} must be finite and positive")
+        bending = np.asarray(bending_rigidity, dtype=np.float64)
+        if bending.shape != (2,) or not np.all(np.isfinite(bending)) or np.any(bending <= 0.0):
+            raise ValueError("bending_rigidity must contain two finite positive values")
+
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+        tangents = edges / lengths[:, None]
+
+        joint_count = len(points) - 2
+        twists = (
+            np.zeros(joint_count, dtype=np.float64)
+            if initial_twist_angles is None
+            else np.asarray(initial_twist_angles, dtype=np.float64)
+        )
+        if twists.shape != (joint_count,) or not np.all(np.isfinite(twists)):
+            raise ValueError("initial_twist_angles must be finite with one value per interior joint")
+
+        self.rest_positions = points.copy()
+        self.rest_lengths = lengths.copy()
+        self.axial_rigidity = float(axial_rigidity)
+        self.bending_rigidity = bending.copy()
+        self.torsional_rigidity = float(torsional_rigidity)
+        self.rest_twist_angles = twists.copy()
+        self.initial_director = _initial_director(tangents[0], initial_director)
+        self.rest_curvature = self._curvature_components(
+            tangents, self._material_frames(tangents, twists, self.initial_director)
+        )
+
+    @staticmethod
+    def _material_frames(
+        tangents: np.ndarray,
+        twist_angles: np.ndarray,
+        initial_director: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        first = (
+            _initial_director(tangents[0], initial_director)
+            if initial_director is not None
+            else None
+        )
+        if first is None:
+            raise ValueError("an initial material director is required")
+        director1 = np.empty_like(tangents)
+        director2 = np.empty_like(tangents)
+        director1[0] = first
+        director2[0] = np.cross(tangents[0], director1[0])
+        for joint, angle in enumerate(twist_angles):
+            transported = _transport_director(
+                director1[joint], tangents[joint], tangents[joint + 1]
+            )
+            director1[joint + 1] = _unit(
+                _rotate_about_axis(transported, tangents[joint + 1], float(angle)),
+                "material director",
+            )
+            director2[joint + 1] = np.cross(
+                tangents[joint + 1], director1[joint + 1]
+            )
+        return director1, director2
+
+    @staticmethod
+    def _curvature_components(
+        tangents: np.ndarray,
+        frames: tuple[np.ndarray, np.ndarray],
+    ) -> np.ndarray:
+        director1, director2 = frames
+        curvature = np.empty((len(tangents) - 1, 2), dtype=np.float64)
+        for joint in range(len(tangents) - 1):
+            first = tangents[joint]
+            second = tangents[joint + 1]
+            denominator = 1.0 + float(np.clip(np.dot(first, second), -1.0, 1.0))
+            if denominator <= 1e-10:
+                raise ValueError("adjacent rod tangents must not be antiparallel")
+            curvature_binormal = 2.0 * np.cross(first, second) / denominator
+            curvature[joint, 0] = 0.5 * float(
+                np.dot(curvature_binormal, director2[joint] + director2[joint + 1])
+            )
+            curvature[joint, 1] = -0.5 * float(
+                np.dot(curvature_binormal, director1[joint] + director1[joint + 1])
+            )
+        return curvature
+
+    def strain_measures(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        twist_angles: np.ndarray | None = None,
+    ) -> dict[str, np.ndarray]:
+        points = self.rest_positions if positions is None else np.asarray(positions, dtype=np.float64)
+        if points.shape != self.rest_positions.shape or not np.all(np.isfinite(points)):
+            raise ValueError("positions must be finite and have the rest-position shape")
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+        tangents = edges / lengths[:, None]
+
+        twists = (
+            self.rest_twist_angles
+            if twist_angles is None
+            else np.asarray(twist_angles, dtype=np.float64)
+        )
+        if twists.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(twists)):
+            raise ValueError("twist_angles must be finite with one value per interior joint")
+
+        director = self.initial_director if initial_director is None else np.asarray(
+            initial_director, dtype=np.float64
+        )
+        frames = self._material_frames(tangents, twists, director)
+        curvature = self._curvature_components(tangents, frames)
+        return {
+            "stretch": lengths - self.rest_lengths,
+            "curvature": curvature - self.rest_curvature,
+            "twist": twists - self.rest_twist_angles,
+        }
+
+    def elastic_energy(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        twist_angles: np.ndarray | None = None,
+    ) -> dict[str, float]:
+        strains = self.strain_measures(
+            positions, initial_director=initial_director, twist_angles=twist_angles
+        )
+        joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
+        stretch_energy = 0.5 * self.axial_rigidity * float(
+            np.sum(strains["stretch"] ** 2 / self.rest_lengths)
+        )
+        curvature_energy = 0.5 * float(np.sum(
+            (
+                self.bending_rigidity[0] * strains["curvature"][:, 0] ** 2
+                + self.bending_rigidity[1] * strains["curvature"][:, 1] ** 2
+            ) / joint_lengths
+        ))
+        twist_energy = 0.5 * self.torsional_rigidity * float(
+            np.sum(strains["twist"] ** 2 / joint_lengths)
+        )
+        return {
+            "stretch": stretch_energy,
+            "bend": curvature_energy,
+            "twist": twist_energy,
+            "total": stretch_energy + curvature_energy + twist_energy,
+        }
