@@ -12,7 +12,7 @@ theorem galerkin_coarse_matrix_posDef
     (prolongation : Matrix n m ℝ)
     (hFine : fineOperator.PosDef)
     (hInjective : Function.Injective prolongation.mulVec) :
-    (prolongationᴴ * fineOperator * prolongation).PosDef := by
+    ((Matrix.conjTranspose prolongation) * fineOperator * prolongation).PosDef := by
   exact hFine.conjTranspose_mul_mul_same hInjective
 
 /-- A Galerkin coarse correction is positive semidefinite. -/
@@ -23,7 +23,7 @@ theorem galerkin_coarse_correction_posSemidef
     (coarseOperator : Matrix m m ℝ)
     (prolongation : Matrix n m ℝ)
     (hCoarse : coarseOperator.PosDef) :
-    (prolongation * coarseOperator⁻¹ * prolongationᴴ).PosSemidef := by
+    (prolongation * coarseOperator⁻¹ * (Matrix.conjTranspose prolongation)).PosSemidef := by
   exact hCoarse.inv.posSemidef.mul_mul_conjTranspose_same prolongation
 
 /-- The additive two-level preconditioner formed from an SPD local action
@@ -40,14 +40,14 @@ theorem twoLevel_additive_preconditioner_posDef
     (hInjective : Function.Injective prolongation.mulVec) :
     (localInverse
       + prolongation
-        * (prolongationᴴ * fineOperator * prolongation)⁻¹
-        * prolongationᴴ).PosDef := by
+        * ((Matrix.conjTranspose prolongation) * fineOperator * prolongation)⁻¹
+        * (Matrix.conjTranspose prolongation)).PosDef := by
   have hCoarse :
-      (prolongationᴴ * fineOperator * prolongation).PosDef :=
+      ((Matrix.conjTranspose prolongation) * fineOperator * prolongation).PosDef :=
     galerkin_coarse_matrix_posDef fineOperator prolongation hFine hInjective
   exact hLocal.add_posSemidef
     (galerkin_coarse_correction_posSemidef
-      (prolongationᴴ * fineOperator * prolongation)
+      ((Matrix.conjTranspose prolongation) * fineOperator * prolongation)
       prolongation hCoarse)
 
 
@@ -60,7 +60,7 @@ theorem prolonged_coarse_action_posSemidef
     (coarseInverse : Matrix m m ℝ)
     (prolongation : Matrix n m ℝ)
     (hCoarse : coarseInverse.PosSemidef) :
-    (prolongation * coarseInverse * prolongationᴴ).PosSemidef := by
+    (prolongation * coarseInverse * (Matrix.conjTranspose prolongation)).PosSemidef := by
   exact hCoarse.mul_mul_conjTranspose_same prolongation
 
 /-- Adding any finite family of positive-semidefinite coarse corrections to
