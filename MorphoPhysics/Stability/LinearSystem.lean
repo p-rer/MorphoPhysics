@@ -6,7 +6,7 @@ namespace MorphoPhysics.Stability
 when the mass matrix is positive definite and the damping and stiffness
 matrices are positive semidefinite. -/
 theorem implicitEuler_matrix_posDef
-    {ι : Type*} [DecidableEq ι]
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
     (mass damping stiffness : Matrix ι ι ℝ)
     (dt : ℝ)
     (hMass : mass.PosDef)
@@ -23,7 +23,7 @@ theorem implicitEuler_matrix_posDef
 /-- The linear system matrix for the implicit-Euler step is invertible under
 the same assumptions. -/
 theorem implicitEuler_matrix_isUnit
-    {ι : Type*} [DecidableEq ι]
+    {ι : Type*} [Fintype ι] [DecidableEq ι]
     (mass damping stiffness : Matrix ι ι ℝ)
     (dt : ℝ)
     (hMass : mass.PosDef)
