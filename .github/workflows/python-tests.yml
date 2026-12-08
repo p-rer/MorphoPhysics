@@ -68,3 +68,8 @@ jobs:
           name: cosserat-momentum-${{ matrix.python-version }}
           path: build/cosserat-momentum.json
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-momentum-ablation-${{ matrix.python-version }}
+          path: build/cosserat-momentum-ablation.json
+          if-no-files-found: error
