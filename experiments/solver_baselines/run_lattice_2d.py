@@ -18,6 +18,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--mass-ratio", type=float, default=10.0)
     parser.add_argument("--stiffness-ratio", type=float, default=100.0)
     parser.add_argument("--directional-ratios", type=float, nargs=3, default=(1.0, 1.0, 1.0))
+    parser.add_argument("--heterogeneity-pattern", choices=("ordered", "permuted"), default="ordered")
+    parser.add_argument("--seed", type=int, default=1729)
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--warmup-steps", type=int, default=1)
@@ -29,13 +31,23 @@ def parse_args() -> argparse.Namespace:
 
 def make_lattice(size: int, args: argparse.Namespace) -> TriangularSpringLattice:
     count = size * size
-    masses = np.geomspace(1.0, args.mass_ratio, count)
     edge_count = (size - 1) * (3 * size - 1)
-    stiffness = np.geomspace(
-        args.stiffness,
-        args.stiffness * args.stiffness_ratio,
-        edge_count,
-    )
+    if args.heterogeneity_pattern == "ordered":
+        masses = np.geomspace(1.0, args.mass_ratio, count)
+        stiffness = np.geomspace(
+            args.stiffness,
+            args.stiffness * args.stiffness_ratio,
+            edge_count,
+        )
+    else:
+        mass_rng = np.random.default_rng(args.seed)
+        stiffness_rng = np.random.default_rng(args.seed + 1)
+        masses = mass_rng.permutation(np.geomspace(1.0, args.mass_ratio, count))
+        stiffness = stiffness_rng.permutation(np.geomspace(
+            args.stiffness,
+            args.stiffness * args.stiffness_ratio,
+            edge_count,
+        ))
     grid = np.arange(count, dtype=np.float64)
     positions = np.column_stack((
         0.01 * np.sin(0.15 * grid),
@@ -122,8 +134,8 @@ def main() -> None:
         raise SystemExit("all grid sizes must be at least two")
     if not np.isfinite(args.stiffness) or args.stiffness <= 0.0:
         raise SystemExit("stiffness must be finite and strictly positive")
-    if not np.isfinite(args.mass_ratio) or args.mass_ratio <= 0.0:
-        raise SystemExit("mass-ratio must be finite and strictly positive")
+    if not np.isfinite(args.mass_ratio) or args.mass_ratio < 1.0:
+        raise SystemExit("mass-ratio must be finite and at least one")
     if not np.isfinite(args.stiffness_ratio) or args.stiffness_ratio < 1.0:
         raise SystemExit("stiffness-ratio must be finite and at least one")
     if len(args.directional_ratios) != 3 or any(
@@ -149,6 +161,8 @@ def main() -> None:
                 "mass_ratio": args.mass_ratio,
                 "stiffness_ratio": args.stiffness_ratio,
                 "directional_ratios": args.directional_ratios,
+                "heterogeneity_pattern": args.heterogeneity_pattern,
+                "seed": args.seed,
                 "steps": args.steps,
                 "repeats": args.repeats,
                 "warmup_steps": args.warmup_steps,
@@ -156,7 +170,7 @@ def main() -> None:
                 "tolerance": args.tolerance,
             },
             "results": results,
-            "note": "Matrix-free triangular spring lattice; scalar and 2x2 block-Jacobi are compared with unpreconditioned CG. Repeated timing excludes warm-up steps.",
+            "note": "Matrix-free triangular spring lattice; scalar and 2x2 block-Jacobi are compared with unpreconditioned CG. The ordered pattern preserves the original baseline; the permuted pattern independently permutes log-spaced masses and edge stiffnesses to avoid correlation with node and edge enumeration order. Repeated timing excludes warm-up steps.",
         },
         indent=2,
     )
