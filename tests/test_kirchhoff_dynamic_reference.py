@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 
 from experiments.strand_dynamics.kirchhoff_dynamic_reference import (
+    _build_cantilever,
     _mode_shape,
     _mode_slope,
     euler_bernoulli_first_frequency,
@@ -19,6 +20,21 @@ class KirchhoffDynamicReferenceTests(unittest.TestCase):
         self.assertAlmostEqual(float(slope[0]), 0.0, places=14)
         self.assertAlmostEqual(float(shape[-1]), 1.0, places=14)
         self.assertAlmostEqual(float(slope[-1]), 1.3765054846725362, places=12)
+
+    def test_initial_directors_are_consistent_with_left_endpoint_shear_quadrature(self):
+        rod, _, state, _, _, _ = _build_cantilever(
+            5,
+            length=1.0,
+            radius=0.02,
+            density=1000.0,
+            young_modulus=1.0e6,
+            poisson_ratio=0.3,
+            amplitude=1.0e-3,
+            shear_correction=1.0,
+        )
+        shear, _ = rod.segment_strains(state.positions, state.rotations)
+        np.testing.assert_allclose(shear[:, :2], 0.0, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(state.rotations[0], np.eye(3), rtol=0.0, atol=1e-15)
 
     def test_first_frequency_scaling(self):
         base = euler_bernoulli_first_frequency(
@@ -52,7 +68,17 @@ class KirchhoffDynamicReferenceTests(unittest.TestCase):
             self.assertLess(case["maximum_absolute_residual"], 1e-10)
             self.assertTrue(np.isfinite(case["modal_rms_error_m"]))
             self.assertTrue(np.isfinite(case["relative_mechanical_energy_change"]))
-            self.assertAlmostEqual(case["history"][0]["modal_amplitude"], 1e-3, places=12)
+            self.assertAlmostEqual(
+                case["history"][0]["modal_amplitude"],
+                case["history"][0]["analytic_modal_amplitude"],
+                places=14,
+            )
+            self.assertAlmostEqual(
+                case["history"][0]["tip_displacement"],
+                case["history"][0]["analytic_tip_displacement"],
+                places=14,
+            )
+            self.assertTrue(np.isfinite(case["initial_shape_residual_rms_m"]))
             self.assertEqual(case["history"][-1]["time"], 0.04)
         for row in study["spatial_refinement_errors"] + study["temporal_refinement_errors"]:
             self.assertTrue(np.isfinite(row["modal_rms_difference_m"]))
