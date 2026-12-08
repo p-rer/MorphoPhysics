@@ -49,7 +49,7 @@ class TriangularSpringLattice:
         edge_j: list[int] = []
         directions: list[tuple[float, float]] = []
         diagonal = (0.5, math.sqrt(3.0) * 0.5)
-        down_diagonal = (0.5, -math.sqrt(3.0) * 0.5)
+        cross_diagonal = (-0.5, math.sqrt(3.0) * 0.5)
 
         for row in range(ny):
             for column in range(nx):
@@ -62,10 +62,10 @@ class TriangularSpringLattice:
                     edge_i.append(node)
                     edge_j.append(node + nx)
                     directions.append(diagonal)
-                if column + 1 < nx and row > 0:
+                if column > 0 and row + 1 < ny:
                     edge_i.append(node)
                     edge_j.append(node + nx - 1)
-                    directions.append(down_diagonal)
+                    directions.append(cross_diagonal)
 
         self.nx = nx
         self.ny = ny
