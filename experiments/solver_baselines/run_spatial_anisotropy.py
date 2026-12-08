@@ -133,7 +133,7 @@ def run_case(
         lattice, selected = make_spatial_lattice(
             size, anisotropy_ratio=anisotropy_ratio,
             transition_width=transition_width, mass_ratio=mass_ratio,
-            seed=seed, tolerance=tolerance,
+            stiffness_ratio=stiffness_ratio, seed=seed, tolerance=tolerance,
         )
         selected_name = ORIENTATION_NAMES[selected]
         completed = 0
