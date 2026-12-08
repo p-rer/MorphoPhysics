@@ -6,6 +6,7 @@ from experiments.solver_baselines.linear_chain import (
     ImplicitLinearChain,
     SolverConvergenceError,
     conjugate_gradient,
+    solve_tridiagonal,
 )
 
 
@@ -46,6 +47,29 @@ class ConjugateGradientTests(unittest.TestCase):
         self.assertLess(result.relative_residual, 1e-12)
         self.assertAlmostEqual(result.relative_residual, true_residual, places=14)
 
+    def test_unpreconditioned_cg_matches_dense_direct_solution(self) -> None:
+        chain = make_chain(size=48)
+        matrix = chain.dense_system_matrix(1.0 / 90.0)
+        rhs = np.linspace(0.2, -1.0, chain.masses.size)
+        result = conjugate_gradient(lambda vector: matrix @ vector, rhs, tolerance=1e-11)
+        reference = np.linalg.solve(matrix, rhs)
+        self.assertTrue(result.converged)
+        self.assertEqual(result.preconditioner, "none")
+        np.testing.assert_allclose(result.solution, reference, rtol=1e-9, atol=1e-10)
+
+    def test_tridiagonal_direct_solver_matches_dense_solution(self) -> None:
+        chain = make_chain(size=32)
+        matrix = chain.dense_system_matrix(1.0 / 60.0)
+        rhs = np.linspace(-2.0, 1.0, chain.masses.size)
+        solution = solve_tridiagonal(
+            np.diag(matrix, -1),
+            np.diag(matrix),
+            np.diag(matrix, 1),
+            rhs,
+        )
+        reference = np.linalg.solve(matrix, rhs)
+        np.testing.assert_allclose(solution, reference, rtol=1e-12, atol=1e-12)
+
     def test_rejects_non_positive_definite_operator(self) -> None:
         matrix = np.diag([-1.0, 2.0])
         with self.assertRaises(ArithmeticError):
@@ -74,6 +98,32 @@ class ImplicitLinearChainTests(unittest.TestCase):
         np.testing.assert_allclose(chain.velocities, expected_v, rtol=1e-10, atol=1e-11)
         np.testing.assert_allclose(chain.positions, old_x + dt * expected_v, rtol=1e-12, atol=1e-12)
         self.assertLess(report["relative_residual"], 1e-10)
+
+    def test_thomas_and_cg_steps_match(self) -> None:
+        cg = make_chain(size=64, tolerance=1e-11)
+        direct = make_chain(size=64, tolerance=1e-11)
+        cg_report = cg.step(1.0 / 60.0, solver="cg")
+        direct_report = direct.step(1.0 / 60.0, solver="thomas")
+        np.testing.assert_allclose(cg.positions, direct.positions, rtol=1e-10, atol=1e-11)
+        np.testing.assert_allclose(cg.velocities, direct.velocities, rtol=1e-10, atol=1e-11)
+        self.assertLess(cg_report["relative_residual"], 1e-11)
+        self.assertLess(direct_report["relative_residual"], 1e-11)
+        self.assertEqual(direct_report["solver"], "thomas")
+
+    def test_cg_preconditioner_choices_match(self) -> None:
+        jacobi = make_chain(size=64, tolerance=1e-10)
+        unpreconditioned = ImplicitLinearChain(
+            jacobi.masses, jacobi.edge_stiffness, jacobi.anchor_stiffness,
+            jacobi.positions, jacobi.velocities,
+            mass_damping=jacobi.mass_damping,
+            stiffness_damping=jacobi.stiffness_damping,
+            tolerance=jacobi.tolerance,
+            preconditioner="none",
+        )
+        jacobi.step(1.0 / 60.0)
+        unpreconditioned.step(1.0 / 60.0)
+        np.testing.assert_allclose(jacobi.positions, unpreconditioned.positions, rtol=1e-9, atol=1e-10)
+        np.testing.assert_allclose(jacobi.velocities, unpreconditioned.velocities, rtol=1e-9, atol=1e-10)
 
     def test_implicit_chain_energy_does_not_increase(self) -> None:
         chain = make_chain(size=64, tolerance=1e-10)
