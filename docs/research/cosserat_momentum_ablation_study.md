@@ -4,7 +4,7 @@
 
 This experiment quantifies the effect of selected approximations in the coupled nodal spatial-momentum backward-Euler reference added in PR #65. It is deliberately separate from the production integrator. The solver uses a dense Newton system and is intended only for small reference problems.
 
-The sweep uses free straight/curved/twisted initial rest geometries, no external loads, no fixed nodes, three spatial resolutions, and two time steps. It reports finite-step changes in total linear and angular momentum, mechanical energy, nonlinear residuals, Newton iterations, line-search trials, and failure counts. The initial state is identical across ablations for each geometry/resolution/time-step tuple.
+The sweep uses free curved/twisted initial rest geometries, no external loads, no fixed nodes, three spatial resolutions, and two time steps. Each case adds deterministic sinusoidal transverse and angular velocity perturbations to the base rigid-body velocity field, so the initial motion excites non-rigid bending and rotational response rather than testing rigid-body transport alone. The perturbation amplitudes and world-space directions are included in each case record. It reports finite-step changes in total linear and angular momentum, mechanical energy, nonlinear residuals, Newton iterations, line-search trials, and failure counts. The initial state is identical across ablations for each geometry/resolution/time-step tuple.
 
 ## Ablations
 
@@ -36,4 +36,9 @@ A small nonlinear residual establishes that the selected discrete residual was s
 
 ## Reproduction
 
-    python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries curved twisted --dts 0.0005 0.00025 --final-time 0.001 --output build/cosserat-momentum-ablation.json
+    python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries curved twisted --dts 0.0005 0.00025 --final-time 0.01 --output build/cosserat-momentum-ablation.json
+
+
+## Non-rigid excitation extension
+
+The ablation cases superpose a transverse nodal velocity mode and a spatially varying angular-velocity mode proportional to \(\sin(\pi s)\), where \(s\in[0,1]\) is the normalized material coordinate. Their amplitudes are 0.04 m/s and 0.6 rad/s, respectively. This removes the prior limitation in which the initial velocity field represented only a rigid-body translation and rotation. The CI horizon is extended to 0.01 s (20 or 40 steps for the two time steps). This remains a short-horizon small-system experiment; it is not a substitute for long-time validation or an independent DER trajectory comparison.
