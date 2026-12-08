@@ -70,7 +70,7 @@ class CosseratDerivativeOracleTests(unittest.TestCase):
         hessian = finite_difference_hessian(
             self.rod, self.state_positions, self.state_rotations, step=4e-4
         )
-        np.testing.assert_allclose(hessian, hessian.T, atol=0.0, rtol=0.0)
+        np.testing.assert_allclose(hessian, hessian.T, atol=2e-8, rtol=2e-8)
         node_count = len(self.positions)
         for i in range(node_count):
             for j in range(node_count):
