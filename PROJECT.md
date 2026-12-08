@@ -121,19 +121,27 @@ Accuracy must not be silently traded away. Every optimization should be compared
 - Characterize the current XPBD strand's timestep, resolution, and compliance dependence.
 - Define common measurement conventions and reproducible parameter sets.
 
-### Phase 1 — Material and geometry models
+### Phase 1 — Material models and independent contact prototype
 
+These workstreams proceed in parallel because contact is a core requirement, not a final integration feature.
+
+Material and geometry:
 - Define geometry-independent material concepts and geometry-specific constitutive mappings.
 - Extend the strand toward rod mechanics with rest curvature and twist.
 - Develop a thin-shell experiment with in-plane and bending response.
 - Establish compression and wrinkle-resolution experiments.
 
-### Phase 2 — Contact foundation
-
-- Build broad-phase and narrow-phase prototypes.
+Contact:
+- Build broad-phase and narrow-phase prototypes on simple analytic and mesh-based cases.
 - Compare discrete, speculative, and continuous collision methods.
-- Add non-penetration and friction constraints.
-- Test strand-surface, shell-shell, and rigid-deformable contact, followed by self-contact.
+- Measure tunnelling, penetration depth, candidate counts, and runtime before coupling to deformable solvers.
+
+### Phase 2 — Coupled contact and deformation
+
+- Add non-penetration and friction constraints to the deformation solve loop.
+- Test strand-surface, shell-shell, and rigid-deformable contact.
+- Add self-contact and thickness handling where the benchmarks justify their cost.
+- Verify that contact correction does not reintroduce stretch, bend, or volume errors.
 
 ### Phase 3 — Coupled simulation
 
