@@ -54,7 +54,11 @@ r_{x,i}=(1+\Delta t\alpha_m)m_i\Delta x_i
 -\Delta t^2 f_{{\rm ext},i}
 +\Delta t^2 g_{x,i}=0.
 \]
-Here \((g_x,g_\theta)=\nabla E\) is the exact endpoint gradient of the current discrete shear/stretch and bend/twist energy.
+Here \((g_x,g_\theta)=\nabla E\) is the exact endpoint gradient of the current discrete shear/stretch and bend/twist energy. The optional stiffness-proportional Rayleigh term reproduces the existing reference step's frozen initial-configuration Gauss--Newton operator:
+\[
+r_{\rm damp,k}=\Delta t\,\alpha_k K_{\rm GN}(q_n)\Delta q.
+\]
+This is deliberately a frozen operator, not a consistent configuration-dependent damping tangent.
 
 ## Exact residual Jacobian
 
