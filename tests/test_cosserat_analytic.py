@@ -133,6 +133,34 @@ class CosseratAnalyticDerivativeTests(unittest.TestCase):
         )
         np.testing.assert_allclose(analytic, numerical, rtol=4e-5, atol=4e-7)
 
+    def test_analytic_gradient_is_objective_under_global_rotation(self):
+        global_rotation = so3_exp(np.array((0.23, -0.17, 0.11)))
+        rotated_positions = (global_rotation @ self.positions.T).T
+        rotated_rotations = np.einsum(
+            "ij,njk->nik", global_rotation, self.rotations
+        )
+        rotated_rest_positions = (global_rotation @ self.rest_positions.T).T
+        rotated_rest_rotations = np.einsum(
+            "ij,njk->nik", global_rotation, self.rest_rotations
+        )
+        rotated_rod = DiscreteCosseratRod(
+            rotated_rest_positions,
+            rotated_rest_rotations,
+            shear_stiffness=self.rod.shear_stiffness,
+            curvature_stiffness=self.rod.curvature_stiffness,
+        )
+        rotated = analytic_energy_gradient(
+            rotated_rod, rotated_positions, rotated_rotations
+        )
+        transform = np.zeros((6, 6))
+        transform[:3, :3] = global_rotation
+        transform[3:, 3:] = global_rotation
+        original = analytic_energy_gradient(
+            self.rod, self.positions, self.rotations
+        )
+        expected = np.einsum("ij,nj->ni", transform, original)
+        np.testing.assert_allclose(rotated, expected, rtol=2e-10, atol=2e-10)
+
     def test_left_jacobian_rejects_invalid_and_cut_locus_inputs(self):
         with self.assertRaises(ValueError):
             so3_left_jacobian_inverse(np.array((np.nan, 0.0, 0.0)))
