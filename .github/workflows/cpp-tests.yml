@@ -39,8 +39,22 @@ jobs:
           --repeats 1000
           --samples 7
           --output build/rod-phase-cpp-benchmark.csv
+      - name: Benchmark batched rod phase solves
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_batched_rod_phase_ldlt
+          --input-dir build/rod-phase-systems
+          --replicas 256
+          --samples 7
+          --output build/rod-phase-batch-benchmark.csv
       - uses: actions/upload-artifact@v4
         with:
           name: rod-phase-cpp-benchmark
           path: build/rod-phase-cpp-benchmark.csv
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rod-phase-batch-benchmark
+          path: build/rod-phase-batch-benchmark.csv
           if-no-files-found: error
