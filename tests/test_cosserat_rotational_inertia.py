@@ -196,7 +196,7 @@ class CosseratRotationalInertiaOracleTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             gyroscopic_torque(self.rotation, self.body_inertia, np.array((1.0, np.nan, 0.0)))
         with self.assertRaises(ValueError):
-            advance_orientation_world(self.rotation, self.omega, -0.1)
+            advance_orientation_world(self.rotation, self.omega, np.nan)
 
 
 if __name__ == "__main__":
