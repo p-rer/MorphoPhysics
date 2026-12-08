@@ -149,7 +149,6 @@ def main() -> None:
                 "mass_ratio": args.mass_ratio,
                 "stiffness_ratio": args.stiffness_ratio,
                 "directional_ratios": args.directional_ratios,
-        "directional_ratios": args.directional_ratios,
                 "steps": args.steps,
                 "repeats": args.repeats,
                 "warmup_steps": args.warmup_steps,
