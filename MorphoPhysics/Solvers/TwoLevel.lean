@@ -50,4 +50,34 @@ theorem twoLevel_additive_preconditioner_posDef
       (prolongationᴴ * fineOperator * prolongation)
       prolongation hCoarse)
 
+
+/-- Prolonging any positive-semidefinite coarse inverse action produces a
+positive-semidefinite fine-space correction. -/
+theorem prolonged_coarse_action_posSemidef
+    {n m : Type*}
+    [Fintype n] [DecidableEq n]
+    [Fintype m] [DecidableEq m]
+    (coarseInverse : Matrix m m ℝ)
+    (prolongation : Matrix n m ℝ)
+    (hCoarse : coarseInverse.PosSemidef) :
+    (prolongation * coarseInverse * prolongationᴴ).PosSemidef := by
+  exact hCoarse.mul_mul_conjTranspose_same prolongation
+
+/-- Adding any finite family of positive-semidefinite coarse corrections to
+an SPD local inverse action preserves positive definiteness. This is the
+admissibility lemma for additive multilevel PCG preconditioners. -/
+theorem additive_multilevel_preconditioner_posDef
+    {n ι : Type*}
+    [Fintype n] [DecidableEq n]
+    [Fintype ι]
+    (localInverse : Matrix n n ℝ)
+    (coarseCorrections : ι → Matrix n n ℝ)
+    (hLocal : localInverse.PosDef)
+    (hCoarse : ∀ level, (coarseCorrections level).PosSemidef) :
+    (localInverse + ∑ level, coarseCorrections level).PosDef := by
+  have hSum :
+      (∑ level, coarseCorrections level).PosSemidef :=
+    Matrix.posSemidef_sum Finset.univ (fun level _ => hCoarse level)
+  exact hLocal.add_posSemidef hSum
+
 end MorphoPhysics.Solvers
