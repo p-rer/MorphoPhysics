@@ -193,6 +193,13 @@ class CosseratDynamicsTests(unittest.TestCase):
         reference = np.linalg.solve(dense, rhs)
         np.testing.assert_allclose(result.solution.reshape(-1), reference, rtol=2e-10, atol=2e-10)
         self.assertLess(result.relative_residual, 2e-10)
+        expected_scale = 1.0 / float(np.sum(rod.rest_lengths))
+        np.testing.assert_allclose(
+            system["coordinate_scale"],
+            np.array((1.0, 1.0, 1.0, expected_scale, expected_scale, expected_scale)),
+            rtol=1e-14,
+            atol=1e-14,
+        )
 
     def test_free_uniform_translation_is_integrated_exactly(self):
         rod = make_rod(6)
@@ -324,6 +331,85 @@ class CosseratDynamicsTests(unittest.TestCase):
             )
         with self.assertRaises(ValueError):
             ImplicitEulerOptions(fixed_nodes=(0, 0)).validate()
+        with self.assertRaises(ValueError):
+            ImplicitEulerOptions(rotation_length_scale=0.0).validate()
+        with self.assertRaises(ValueError):
+            ImplicitEulerOptions(rotation_length_scale=float("nan")).validate()
+
+    def test_rotational_coordinate_scaling_is_a_consistent_congruence(self):
+        rod = make_rod(5, curvature=True, stiffness=12.0)
+        state = make_state(rod, perturb=True)
+        mass = make_mass(rod)
+        dt = 1.0 / 120.0
+        first = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(fixed_nodes=(0,), rotation_length_scale=0.2),
+        )
+        second = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(fixed_nodes=(0,), rotation_length_scale=0.8),
+        )
+        p_first = np.asarray(first["coordinate_scale"])
+        p_second = np.asarray(second["coordinate_scale"])
+        expected_first = np.array((1.0, 1.0, 1.0, 5.0, 5.0, 5.0))
+        np.testing.assert_allclose(p_first, expected_first, rtol=0.0, atol=1e-14)
+        np.testing.assert_allclose(p_second[3:], 1.25, rtol=0.0, atol=1e-14)
+        ratio = p_second / p_first
+        np.testing.assert_allclose(
+            second["diagonal"],
+            np.asarray(first["diagonal"]) * ratio[None, :, None] * ratio[None, None, :],
+            rtol=2e-12,
+            atol=2e-12,
+        )
+        np.testing.assert_allclose(
+            second["lower"],
+            np.asarray(first["lower"]) * ratio[None, :, None] * ratio[None, None, :],
+            rtol=2e-12,
+            atol=2e-12,
+        )
+        np.testing.assert_allclose(
+            second["rhs"], np.asarray(first["rhs"]) * ratio[None, :],
+            rtol=2e-12, atol=2e-12,
+        )
+        first_step = solve_block_tridiagonal_spd(
+            first["diagonal"], first["lower"], first["rhs"]
+        )
+        second_step = solve_block_tridiagonal_spd(
+            second["diagonal"], second["lower"], second["rhs"]
+        )
+        physical_first = first_step.solution.reshape(-1, 6) * p_first[None, :]
+        physical_second = second_step.solution.reshape(-1, 6) * p_second[None, :]
+        np.testing.assert_allclose(physical_first, physical_second, rtol=2e-9, atol=2e-11)
+
+    def test_physical_step_is_invariant_to_rotation_coordinate_scale(self):
+        rod = make_rod(6, curvature=True, stiffness=18.0)
+        state = make_state(rod, velocity_scale=0.01, perturb=True)
+        mass = make_mass(rod)
+        common = dict(
+            gravity=np.array((0.0, -9.81, 0.0)),
+            max_iterations=40,
+            relative_tolerance=1e-11,
+            absolute_tolerance=1e-14,
+            mass_damping=0.04,
+            stiffness_damping=0.001,
+            fixed_nodes=(0,),
+        )
+        short_scale = implicit_euler_step(
+            rod, state, mass, 1.0 / 240.0,
+            options=ImplicitEulerOptions(**common, rotation_length_scale=0.2),
+        )
+        long_scale = implicit_euler_step(
+            rod, state, mass, 1.0 / 240.0,
+            options=ImplicitEulerOptions(**common, rotation_length_scale=1.6),
+        )
+        self.assertTrue(short_scale.success, short_scale.diagnostics.status)
+        self.assertTrue(long_scale.success, long_scale.diagnostics.status)
+        np.testing.assert_allclose(short_scale.state.positions, long_scale.state.positions, rtol=2e-8, atol=2e-10)
+        np.testing.assert_allclose(short_scale.state.rotations, long_scale.state.rotations, rtol=2e-8, atol=2e-10)
+        np.testing.assert_allclose(short_scale.state.linear_velocities, long_scale.state.linear_velocities, rtol=2e-8, atol=2e-9)
+        np.testing.assert_allclose(short_scale.state.angular_velocities, long_scale.state.angular_velocities, rtol=2e-8, atol=2e-9)
 
     def test_invalid_timestep_and_mass_are_rejected(self):
         rod = make_rod(3)

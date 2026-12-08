@@ -68,6 +68,23 @@ This phase does not include end constraints, contact, friction, self-contact, ae
 
 ## Root attachment and convergence measurement
 
-A set of fully fixed nodal configurations can be supplied through \`ImplicitEulerOptions.fixed_nodes\`. These nodes are removed by principal-submatrix elimination; the remaining free nodes retain a block-tridiagonal matrix, with zero links across any fixed-node gaps. Fixed-node velocities and increments must be zero. Reactions at fixed nodes are not reconstructed in this phase. This provides a minimal strand-root attachment while keeping the constraint handling separate from the constitutive model.
+A set of fully fixed nodal configurations can be supplied through `ImplicitEulerOptions.fixed_nodes`. These nodes are removed by principal-submatrix elimination; the remaining free nodes retain a block-tridiagonal matrix, with zero links across any fixed-node gaps. Fixed-node velocities and increments must be zero. Reactions at fixed nodes are not reconstructed in this phase. This provides a minimal strand-root attachment while keeping the constraint handling separate from the constitutive model.
 
 The convergence runner holds length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares coarse spatial solutions with the finest computed spatial solution at the same time step and coarse time-step solutions with the smallest computed time step at the same spatial resolution. Position fields are linearly resampled and rotations are interpolated geodesically on SO(3). The reference is the finest computed run, not an exact solution; observed errors therefore measure refinement consistency rather than absolute error or a proven convergence order.
+
+
+## Dimensionally consistent generalized-coordinate scaling
+
+The raw generalized residual combines translational forces (N) and rotational torques (N m). Its Euclidean norm is therefore not dimensionally homogeneous. A characteristic length L_c is used to scale the rotational coordinates:
+
+    z_i = [delta x_i, L_c delta theta_i]
+    delta_i = P z_i
+    P = diag(1, 1, 1, 1/L_c, 1/L_c, 1/L_c).
+
+The Newton equation is transformed by congruence:
+
+    H_z = P^T H_delta P
+    r_z = P^T r_delta.
+
+Thus the rotational residual components are divided by L_c and have force units, and the transformed matrix remains symmetric positive definite whenever the physical Gauss-Newton matrix is SPD and P is nonsingular. The default L_c is the total rest length; `ImplicitEulerOptions.rotation_length_scale` allows an explicit numerical override. This value is a coordinate/preconditioning scale, not a material parameter. The physical increment used to update positions and orientations is recovered as delta = P z. The energy, constitutive parameters, and physical trajectory are unchanged by the coordinate transformation. Absolute and relative nonlinear residual norms are measured in this scaled system.
+

@@ -86,6 +86,7 @@ def run_case(
     options = ImplicitEulerOptions(
         max_iterations=35,
         relative_tolerance=2e-9,
+        absolute_tolerance=1e-14,
         mass_damping=0.03,
         stiffness_damping=0.001,
         fixed_nodes=(0,),
@@ -130,6 +131,7 @@ def run_case(
     return {
         "nodes": node_count,
         "dt": dt,
+        "rotation_coordinate_length_scale": float(np.sum(rod.rest_lengths)),
         "steps": steps,
         "simulated_time": steps * dt,
         "wall_seconds": elapsed,
@@ -276,6 +278,10 @@ def run_study(
         "nonlinear_hessian": "gauss_newton",
         "linear_solver": "python_block_tridiagonal_ldlt_reference",
         "fixed_nodes": [0],
+        "rotational_residual_scaling": "torque divided by characteristic rest length; scaled residual is P^T r with P=diag(1,1,1,1/L,1/L,1/L)",
+        "coordinate_scale_default": "L = total rest length",
+        "absolute_nonlinear_residual_tolerance": 1e-14,
+        "relative_nonlinear_residual_tolerance": 2e-9,
         "final_time": final_time,
         "runs": [runs[(node_count, dt)][0] for node_count in nodes for dt in time_steps],
         "spatial_refinement_errors": spatial,

@@ -71,6 +71,7 @@ class ImplicitEulerOptions:
     mass_damping: float = 0.0
     stiffness_damping: float = 0.0
     rotation_chart_limit: float = math.pi - 1e-5
+    rotation_length_scale: float | None = None
     fixed_nodes: tuple[int, ...] = ()
 
     def validate(self) -> None:
@@ -102,6 +103,10 @@ class ImplicitEulerOptions:
             raise ValueError("Rayleigh damping coefficients must be non-negative")
         if not 0.0 < self.rotation_chart_limit < math.pi:
             raise ValueError("rotation_chart_limit must lie in (0, pi)")
+        if self.rotation_length_scale is not None and (
+            not np.isfinite(self.rotation_length_scale) or self.rotation_length_scale <= 0.0
+        ):
+            raise ValueError("rotation_length_scale must be finite and positive when supplied")
 
 
 @dataclass(frozen=True)
@@ -439,6 +444,25 @@ def _prepare_step_terms(
 
 
 
+def _generalized_coordinate_scale(
+    rod: DiscreteCosseratRod,
+    options: ImplicitEulerOptions,
+) -> np.ndarray:
+    """Scale rotation coordinates by a characteristic length for unit consistency.
+
+    If no scale is supplied, the total rest length is used. The returned vector
+    P maps scaled Newton coordinates z to physical increments delta = P z.
+    """
+    length = (
+        float(options.rotation_length_scale)
+        if options.rotation_length_scale is not None
+        else float(np.sum(rod.rest_lengths))
+    )
+    if not np.isfinite(length) or length <= 0.0:
+        raise ValueError("rotation coordinate scale must be finite and positive")
+    return np.array((1.0, 1.0, 1.0, 1.0 / length, 1.0 / length, 1.0 / length))
+
+
 def _free_node_indices(options: ImplicitEulerOptions, node_count: int) -> np.ndarray:
     if any(node >= node_count for node in options.fixed_nodes):
         raise ValueError("fixed node index exceeds the rod node count")
@@ -505,7 +529,14 @@ def _assemble_newton_system(
     inertial_product = block_tridiagonal_matvec(
         reduced_system_diagonal, reduced_system_lower, reduced_increment
     )
-    residual = inertial_product - reduced_rhs_base + dt**2 * reduced_gradient
+    residual_physical = inertial_product - reduced_rhs_base + dt**2 * reduced_gradient
+    coordinate_scale = _generalized_coordinate_scale(rod, options)
+    residual = residual_physical * coordinate_scale[None, :]
+    scaled_rhs_base = reduced_rhs_base * coordinate_scale[None, :]
+    scaled_gradient = reduced_gradient * coordinate_scale[None, :]
+    scaled_inertial_product = inertial_product * coordinate_scale[None, :]
+    diagonal = diagonal * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
+    lower = lower * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
     energy = rod.elastic_energy(positions, rotations)["total"]
     objective = (
         0.5 * float(np.sum(reduced_increment * inertial_product))
@@ -513,9 +544,9 @@ def _assemble_newton_system(
         + dt**2 * energy
     )
     scale = max(
-        float(np.linalg.norm(reduced_rhs_base)),
-        dt**2 * float(np.linalg.norm(reduced_gradient)),
-        float(np.linalg.norm(inertial_product)),
+        float(np.linalg.norm(scaled_rhs_base)),
+        dt**2 * float(np.linalg.norm(scaled_gradient)),
+        float(np.linalg.norm(scaled_inertial_product)),
         np.finfo(np.float64).tiny,
     )
     return {
@@ -524,6 +555,7 @@ def _assemble_newton_system(
         "rhs": -residual,
         "residual": residual,
         "free_nodes": free_nodes,
+        "coordinate_scale": coordinate_scale,
         "objective": objective,
         "energy": energy,
         "scale": scale,
@@ -676,8 +708,10 @@ def implicit_euler_step(
             iterations = iteration
             break
         direction = np.zeros_like(increment)
-        direction[free_nodes] = np.asarray(linear.solution).reshape(len(free_nodes), 6)
-        directional_derivative = float(np.sum(residual * direction[free_nodes]))
+        scaled_direction = np.asarray(linear.solution).reshape(len(free_nodes), 6)
+        coordinate_scale = np.asarray(system["coordinate_scale"])
+        direction[free_nodes] = scaled_direction * coordinate_scale[None, :]
+        directional_derivative = float(np.sum(residual * scaled_direction))
         if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
             status = "non_descent_newton_direction"
             iterations = iteration
