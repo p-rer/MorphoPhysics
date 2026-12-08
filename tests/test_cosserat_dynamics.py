@@ -12,6 +12,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     implicit_euler_step,
     lumped_mass_properties,
     solve_block_tridiagonal_spd,
+    implicit_euler_batch,
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
 
@@ -412,6 +413,85 @@ class CosseratDynamicsTests(unittest.TestCase):
         np.testing.assert_allclose(short_scale.state.rotations, long_scale.state.rotations, rtol=2e-8, atol=2e-10)
         np.testing.assert_allclose(short_scale.state.linear_velocities, long_scale.state.linear_velocities, rtol=2e-8, atol=2e-9)
         np.testing.assert_allclose(short_scale.state.angular_velocities, long_scale.state.angular_velocities, rtol=2e-8, atol=2e-9)
+
+    def test_independent_rod_batch_matches_individual_steps(self):
+        rods = [
+            make_rod(5, curvature=True, stiffness=12.0),
+            make_rod(7, curvature=False, stiffness=18.0),
+            make_rod(4, curvature=True, stiffness=8.0),
+        ]
+        states = [make_state(rod, perturb=True) for rod in rods]
+        masses = [make_mass(rod) for rod in rods]
+        forces = []
+        options = []
+        for index, rod in enumerate(rods):
+            force = np.zeros((len(rod.rest_positions), 6))
+            force[:, 0] = 1e-4 * (index + 1)
+            forces.append(force)
+            options.append(ImplicitEulerOptions(
+                fixed_nodes=(0,),
+                mass_damping=0.03,
+                rotation_length_scale=0.2 + 0.1 * index,
+            ))
+
+        batch = implicit_euler_batch(
+            rods,
+            states,
+            masses,
+            1.0 / 240.0,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            external_forces=forces,
+            options=options,
+        )
+        self.assertEqual(len(batch), len(rods))
+        self.assertTrue(all(result.success for result in batch), [r.diagnostics.status for r in batch])
+        for index in range(len(rods)):
+            reference = implicit_euler_step(
+                rods[index],
+                states[index],
+                masses[index],
+                1.0 / 240.0,
+                gravity=np.array((0.0, -9.81, 0.0)),
+                external_force=forces[index],
+                options=options[index],
+            )
+            self.assertTrue(reference.success, reference.diagnostics.status)
+            np.testing.assert_allclose(batch[index].state.positions, reference.state.positions, rtol=1e-12, atol=1e-12)
+            np.testing.assert_allclose(batch[index].state.rotations, reference.state.rotations, rtol=1e-12, atol=1e-12)
+            np.testing.assert_allclose(batch[index].state.linear_velocities, reference.state.linear_velocities, rtol=1e-12, atol=1e-12)
+            np.testing.assert_allclose(batch[index].state.angular_velocities, reference.state.angular_velocities, rtol=1e-12, atol=1e-12)
+
+    def test_independent_rod_batch_isolates_nonlinear_failure(self):
+        rods = [make_rod(5, stiffness=15.0), make_rod(5, stiffness=15.0)]
+        states = [make_state(rod) for rod in rods]
+        masses = [make_mass(rod) for rod in rods]
+        original_second = states[1].copy()
+        result = implicit_euler_batch(
+            rods,
+            states,
+            masses,
+            1.0 / 120.0,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=(
+                ImplicitEulerOptions(fixed_nodes=(0,)),
+                ImplicitEulerOptions(fixed_nodes=(0,), max_iterations=0),
+            ),
+        )
+        self.assertTrue(result[0].success, result[0].diagnostics.status)
+        self.assertFalse(result[1].success)
+        self.assertEqual(result[1].diagnostics.status, "nonlinear_iteration_limit")
+        np.testing.assert_array_equal(result[1].state.positions, original_second.positions)
+        np.testing.assert_array_equal(result[1].state.rotations, original_second.rotations)
+        np.testing.assert_array_equal(states[1].positions, original_second.positions)
+
+    def test_independent_rod_batch_rejects_inconsistent_input_lengths(self):
+        rod = make_rod(4)
+        state = make_state(rod)
+        mass = make_mass(rod)
+        with self.assertRaises(ValueError):
+            implicit_euler_batch([rod], [state], [], 0.01)
+        with self.assertRaises(ValueError):
+            implicit_euler_batch([rod], [state], [mass], 0.01, external_forces=[])
 
     def test_invalid_timestep_and_mass_are_rejected(self):
         rod = make_rod(3)

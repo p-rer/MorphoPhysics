@@ -88,3 +88,8 @@ The Newton equation is transformed by congruence:
 
 Thus the rotational residual components are divided by L_c and have force units, and the transformed matrix remains symmetric positive definite whenever the physical Gauss-Newton matrix is SPD and P is nonsingular. The default L_c is the total rest length; `ImplicitEulerOptions.rotation_length_scale` allows an explicit numerical override. This value is a coordinate/preconditioning scale, not a material parameter. The physical increment used to update positions and orientations is recovered as delta = P z. The energy, constitutive parameters, and physical trajectory are unchanged by the coordinate transformation. Absolute and relative nonlinear residual norms are measured in this scaled system.
 
+
+
+## Independent multi-strand reference execution
+
+\`implicit_euler_batch\` advances a sequence of independent rod systems with common time step and gravity, optionally using per-strand external loads and solver options. Each strand retains its own state, mass properties, Newton solve, and diagnostics. A numerical failure is reported for that strand and does not prevent the remaining independent strands from advancing; malformed batch inputs are rejected before execution. The reference implementation is deliberately sequential Python and contains no inter-strand contact or shared constraints. Its batch timing measures independent-object execution overhead only, not parallel throughput or a production hair solver.

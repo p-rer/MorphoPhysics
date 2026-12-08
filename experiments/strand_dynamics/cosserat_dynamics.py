@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 import math
 
@@ -813,3 +814,71 @@ def implicit_euler_step(
         external_work, mechanical_change,
     )
     return RodStepResult(True, updated, diagnostics)
+
+
+def implicit_euler_batch(
+    rods: Sequence[DiscreteCosseratRod],
+    states: Sequence[RodDynamicState],
+    mass_properties: Sequence[RodMassProperties],
+    dt: float,
+    *,
+    gravity: np.ndarray | None = None,
+    external_forces: Sequence[np.ndarray | None] | None = None,
+    options: ImplicitEulerOptions | Sequence[ImplicitEulerOptions] | None = None,
+) -> tuple[RodStepResult, ...]:
+    """Advance independent rods with per-strand failure isolation.
+
+    This is a deterministic sequential Python reference for independent strand
+    systems. It does not introduce inter-strand contact or claim parallel
+    execution. A failed numerical solve is returned for that strand while
+    other strands are still advanced; malformed batch inputs raise an error.
+    """
+    rod_items = tuple(rods)
+    state_items = tuple(states)
+    mass_items = tuple(mass_properties)
+    count = len(rod_items)
+    if len(state_items) != count or len(mass_items) != count:
+        raise ValueError("rods, states, and mass_properties must have equal lengths")
+    if not np.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and positive")
+    if count == 0:
+        return ()
+
+    if external_forces is None:
+        force_items: tuple[np.ndarray | None, ...] = (None,) * count
+    else:
+        force_items = tuple(external_forces)
+        if len(force_items) != count:
+            raise ValueError("external_forces must have one entry per rod")
+
+    if options is None or isinstance(options, ImplicitEulerOptions):
+        option_items = (options,) * count
+    else:
+        option_items = tuple(options)
+        if len(option_items) != count:
+            raise ValueError("options must have one entry per rod when supplied as a sequence")
+        if any(not isinstance(item, ImplicitEulerOptions) for item in option_items):
+            raise TypeError("each per-rod option must be an ImplicitEulerOptions instance")
+
+    if gravity is not None:
+        acceleration = np.asarray(gravity, dtype=np.float64)
+        if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
+            raise ValueError("gravity must be a finite 3D vector")
+        gravity = acceleration.copy()
+
+    results = []
+    for rod, state, mass, force, rod_options in zip(
+        rod_items, state_items, mass_items, force_items, option_items
+    ):
+        results.append(
+            implicit_euler_step(
+                rod,
+                state,
+                mass,
+                dt,
+                gravity=gravity,
+                external_force=force,
+                options=rod_options,
+            )
+        )
+    return tuple(results)

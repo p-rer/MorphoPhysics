@@ -14,9 +14,20 @@ class CosseratDynamicsStudyTests(unittest.TestCase):
         )
         self.assertEqual(result["model"], "rooted_local_nodal_cosserat_rod")
         self.assertEqual(len(result["runs"]), 4)
+        self.assertEqual(len(result["independent_strand_batch_runs"]), 2)
+        self.assertEqual(
+            [entry["strand_count"] for entry in result["independent_strand_batch_runs"]],
+            [1, 4],
+        )
         self.assertEqual(len(result["spatial_refinement_errors"]), 1)
         self.assertEqual(len(result["time_refinement_errors"]), 2)
         self.assertTrue(result["reference_is_finest_computed_run_not_exact_solution"])
+        for entry in result["independent_strand_batch_runs"]:
+            self.assertEqual(entry["failure_count"], 0)
+            self.assertEqual(entry["execution"], "sequential_independent_reference")
+            self.assertFalse(entry["inter_strand_contact"])
+            self.assertTrue(np.isfinite(entry["strand_steps_per_second"]))
+            self.assertGreater(entry["strand_steps_per_second"], 0.0)
         for section in (
             result["spatial_refinement_errors"],
             result["time_refinement_errors"],

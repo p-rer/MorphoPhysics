@@ -167,10 +167,10 @@ Fully fixed nodes can be eliminated from the path system; the reference runner f
 Run the small deterministic timestep/resolution study:
 
 ```bash
-python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 8 16 32 --dts 0.0083333333 0.0166666667 --steps 12 --output build/cosserat-dynamics.json
+python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 9 17 33 --dts 0.0083333333 0.0041666667 --final-time 0.0333333333 --output build/cosserat-dynamics.json
 ```
 
-The study holds physical length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares spatial refinement against the finest computed mesh and time refinement against the smallest computed step, reporting RMS and maximum position errors, orientation-angle errors on SO(3), velocity errors, true nonlinear and linear residuals, Newton iterations, line-search trials, damping and energy diagnostics, and wall time. The reference is the finest computed run, not an exact solution, so these are refinement-consistency measurements rather than absolute-error or convergence-order proofs. The Python reference is also used to export actual implicit Newton matrices for verification by the existing C++ block-tridiagonal LDLT kernel:
+The study holds physical length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares spatial refinement against the finest computed mesh and time refinement against the smallest computed step, reporting RMS and maximum position errors, orientation-angle errors on SO(3), velocity errors, true nonlinear and linear residuals, Newton iterations, line-search trials, damping and energy diagnostics, and wall time. The reference is the finest computed run, not an exact solution, so these are refinement-consistency measurements rather than absolute-error or convergence-order proofs. The same study also steps independent batches of one and four rooted strands. This Python reference batch is sequential and intentionally has no inter-strand contact; it establishes per-strand state/failure isolation and reports sequential throughput, not parallel speedup. The Python reference is also used to export actual implicit Newton matrices for verification by the existing C++ block-tridiagonal LDLT kernel:
 
 ```bash
 python -m experiments.strand_dynamics.export_cosserat_dynamics --nodes 3 5 8 --dts 0.0083333333 0.0166666667 --seeds 1729 1730 --output-dir build/cosserat-dynamic-systems

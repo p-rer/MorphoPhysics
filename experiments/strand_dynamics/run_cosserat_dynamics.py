@@ -12,6 +12,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodDynamicState,
     circular_section_properties,
     implicit_euler_step,
+    implicit_euler_batch,
     lumped_mass_properties,
 )
 from experiments.strand_dynamics.cosserat_rod import (
@@ -21,7 +22,7 @@ from experiments.strand_dynamics.cosserat_rod import (
 )
 
 
-def _build_case(node_count: int) -> tuple[DiscreteCosseratRod, object, RodDynamicState]:
+def _build_case(node_count: int, x_offset: float = 0.0) -> tuple[DiscreteCosseratRod, object, RodDynamicState]:
     length = 0.8
     radius = 0.004
     density = 1200.0
@@ -32,6 +33,7 @@ def _build_case(node_count: int) -> tuple[DiscreteCosseratRod, object, RodDynami
     area, moments = circular_section_properties(radius)
     parameter = np.linspace(0.0, 1.0, node_count)
     positions = np.zeros((node_count, 3), dtype=np.float64)
+    positions[:, 0] = x_offset
     positions[:, 2] = length * parameter
     rotations = np.broadcast_to(np.eye(3), (node_count, 3, 3)).copy()
     shear = np.diag((
@@ -156,6 +158,99 @@ def run_case(
         "tip_z": float(state.positions[-1, 2]),
         "tip_speed": float(np.linalg.norm(state.linear_velocities[-1])),
     }, state
+
+
+def run_batch_case(
+    strand_count: int,
+    node_count: int,
+    dt: float,
+    final_time: float,
+) -> dict[str, float | int | str]:
+    if strand_count < 1:
+        raise ValueError("strand_count must be positive")
+    steps = int(round(final_time / dt))
+    if steps < 1 or not np.isclose(steps * dt, final_time, rtol=1e-8, atol=1e-12):
+        raise ValueError("final_time must be an integer multiple of dt")
+
+    cases = [
+        _build_case(node_count, x_offset=0.025 * strand_index)
+        for strand_index in range(strand_count)
+    ]
+    rods = [case[0] for case in cases]
+    masses = [case[1] for case in cases]
+    states = [case[2] for case in cases]
+    options = ImplicitEulerOptions(
+        max_iterations=35,
+        relative_tolerance=2e-9,
+        absolute_tolerance=1e-14,
+        mass_damping=0.03,
+        stiffness_damping=0.001,
+        fixed_nodes=(0,),
+    )
+
+    maximum_nonlinear_residual = 0.0
+    maximum_linear_residual = 0.0
+    maximum_iterations = 0
+    total_line_search_trials = 0
+    total_damping_dissipation = 0.0
+    start = time.perf_counter()
+    for _ in range(steps):
+        results = implicit_euler_batch(
+            rods,
+            states,
+            masses,
+            dt,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=options,
+        )
+        if len(results) != strand_count:
+            raise RuntimeError("batch solver returned an inconsistent result count")
+        failures = [
+            (index, result.diagnostics.status)
+            for index, result in enumerate(results)
+            if not result.success
+        ]
+        if failures:
+            raise RuntimeError(f"independent strand batch failed: {failures}")
+        states = [result.state for result in results]
+        for result in results:
+            diagnostics = result.diagnostics
+            maximum_nonlinear_residual = max(
+                maximum_nonlinear_residual, diagnostics.final_relative_residual
+            )
+            maximum_linear_residual = max(
+                maximum_linear_residual,
+                diagnostics.maximum_linear_relative_residual,
+            )
+            maximum_iterations = max(maximum_iterations, diagnostics.iterations)
+            total_line_search_trials += diagnostics.line_search_trials
+            total_damping_dissipation += diagnostics.damping_dissipation_estimate
+    elapsed = time.perf_counter() - start
+    total_strand_steps = strand_count * steps
+    return {
+        "execution": "sequential_independent_reference",
+        "inter_strand_contact": False,
+        "strand_count": strand_count,
+        "nodes_per_strand": node_count,
+        "total_nodes": strand_count * node_count,
+        "dt": dt,
+        "final_time": final_time,
+        "steps": steps,
+        "wall_seconds": elapsed,
+        "milliseconds_per_frame": 1000.0 * elapsed / steps,
+        "milliseconds_per_strand_step": 1000.0 * elapsed / total_strand_steps,
+        "strand_steps_per_second": total_strand_steps / elapsed,
+        "failure_count": 0,
+        "maximum_relative_nonlinear_residual": maximum_nonlinear_residual,
+        "maximum_relative_linear_residual": maximum_linear_residual,
+        "maximum_newton_iterations": maximum_iterations,
+        "total_line_search_trials": total_line_search_trials,
+        "total_damping_dissipation_estimate": total_damping_dissipation,
+        "tip_positions": [
+            [float(value) for value in state.positions[-1]]
+            for state in states
+        ],
+    }
 
 
 def _resample_state(state: RodDynamicState, target_count: int) -> RodDynamicState:
@@ -284,6 +379,10 @@ def run_study(
         "relative_nonlinear_residual_tolerance": 2e-9,
         "final_time": final_time,
         "runs": [runs[(node_count, dt)][0] for node_count in nodes for dt in time_steps],
+        "independent_strand_batch_runs": [
+            run_batch_case(strand_count, reference_nodes, reference_dt, final_time)
+            for strand_count in (1, 4)
+        ],
         "spatial_refinement_errors": spatial,
         "time_refinement_errors": temporal,
         "combined_refinement_error": combined[0],
