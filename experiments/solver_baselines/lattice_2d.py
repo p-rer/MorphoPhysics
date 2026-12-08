@@ -1,10 +1,22 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import math
+from typing import Callable
 
 import numpy as np
 
 from .linear_chain import LinearSolveResult, SolverConvergenceError, conjugate_gradient
+
+
+@dataclass(frozen=True)
+class PreparedPreconditioner:
+    """A preconditioner action prepared for one lattice operator and timestep."""
+
+    owner_id: int
+    dt: float
+    name: str
+    apply: Callable[[np.ndarray], np.ndarray]
 
 
 class TriangularSpringLattice:
@@ -394,6 +406,42 @@ class TriangularSpringLattice:
         damping = self.mass_damping * mass + self.stiffness_damping * stiffness
         return mass + dt * damping + dt * dt * stiffness
 
+    def prepare_preconditioner(
+        self,
+        dt: float,
+        preconditioner: str = "block_jacobi",
+        *,
+        line_orientation: int | None = None,
+        aggregate_size: int = 2,
+    ) -> PreparedPreconditioner:
+        """Build a reusable SPD preconditioner for fixed coefficients and dt.
+
+        The returned action is tied to this lattice instance. It may be reused
+        across state updates while masses, connectivity, stiffness, damping,
+        and dt remain unchanged.
+        """
+        if not math.isfinite(dt) or dt <= 0.0:
+            raise ValueError("dt must be finite and greater than zero")
+        if preconditioner == "block_jacobi":
+            apply = self._block_jacobi(dt)
+        elif preconditioner == "two_level_block_jacobi":
+            apply = self._two_level_block_jacobi(dt, aggregate_size)
+        elif preconditioner == "jacobi":
+            diagonal = self._system_diagonal(dt)
+            apply = lambda residual: np.asarray(residual, dtype=np.float64) / diagonal
+        elif preconditioner == "line_jacobi":
+            orientation = (
+                int(np.argmax(self.directional_stiffness))
+                if line_orientation is None
+                else line_orientation
+            )
+            apply = self._line_block_jacobi(dt, orientation)
+        elif preconditioner == "multi_line_jacobi":
+            apply = self._multi_line_block_jacobi(dt)
+        else:
+            raise ValueError("a prepared preconditioner requires a supported preconditioner method")
+        return PreparedPreconditioner(id(self), float(dt), preconditioner, apply)
+
     def step(
         self,
         dt: float,
@@ -401,6 +449,7 @@ class TriangularSpringLattice:
         *,
         preconditioner: str = "block_jacobi",
         line_orientation: int | None = None,
+        prepared_preconditioner: PreparedPreconditioner | None = None,
     ) -> dict[str, float | int | str]:
         if not math.isfinite(dt) or dt <= 0.0:
             raise ValueError("dt must be finite and greater than zero")
@@ -411,6 +460,11 @@ class TriangularSpringLattice:
             raise ValueError(
                 "preconditioner must be none, jacobi, block_jacobi, line_jacobi, or multi_line_jacobi"
             )
+        if prepared_preconditioner is not None:
+            if prepared_preconditioner.owner_id != id(self):
+                raise ValueError("prepared preconditioner belongs to a different lattice instance")
+            if prepared_preconditioner.dt != dt or prepared_preconditioner.name != preconditioner:
+                raise ValueError("prepared preconditioner does not match this step's timestep and method")
         force = (
             np.zeros_like(self.positions)
             if external_force is None
@@ -434,7 +488,16 @@ class TriangularSpringLattice:
             raise FloatingPointError("implicit lattice right-hand side is non-finite")
 
         matvec = lambda vector: self._system_matvec(vector, dt)
-        if preconditioner == "none":
+        if prepared_preconditioner is not None:
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=prepared_preconditioner.apply,
+                preconditioner_name=preconditioner,
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        elif preconditioner == "none":
             result = conjugate_gradient(
                 matvec,
                 rhs,
