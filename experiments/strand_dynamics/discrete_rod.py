@@ -232,3 +232,49 @@ class DiscreteRod:
             "twist": twist_energy,
             "total": stretch_energy + curvature_energy + twist_energy,
         }
+
+
+    def stretch_energy_gradient(
+        self,
+        positions: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Return the exact gradient of axial stretch energy w.r.t. vertex positions."""
+        points = self.rest_positions if positions is None else np.asarray(
+            positions, dtype=np.float64
+        )
+        if points.shape != self.rest_positions.shape or not np.all(np.isfinite(points)):
+            raise ValueError("positions must be finite and have the rest-position shape")
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+
+        axial_gradient = (
+            self.axial_rigidity
+            * (lengths - self.rest_lengths)
+            / (self.rest_lengths * lengths)
+        )
+        edge_gradient = axial_gradient[:, None] * edges
+        gradient = np.zeros_like(points)
+        gradient[:-1] -= edge_gradient
+        gradient[1:] += edge_gradient
+        return gradient
+
+    def twist_energy_gradient(
+        self,
+        twist_angles: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Return the exact gradient of torsional energy w.r.t. joint twist increments."""
+        twists = (
+            self.rest_twist_angles
+            if twist_angles is None
+            else np.asarray(twist_angles, dtype=np.float64)
+        )
+        if twists.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(twists)):
+            raise ValueError("twist_angles must be finite with one value per interior joint")
+        joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
+        return (
+            self.torsional_rigidity
+            * (twists - self.rest_twist_angles)
+            / joint_lengths
+        )
