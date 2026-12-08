@@ -78,7 +78,7 @@ python -m experiments.strand_dynamics.export_rod_phase_systems --vertices 32 64 
 build/cpp/benchmark_rod_phase_ldlt --input-dir build/rod-phase-systems --repeats 1000 --samples 7 --output build/rod-phase-cpp-benchmark.csv
 ```
 
-In the initial GitHub Actions run, the 1022-DOF phase system took a median of about 19.1 microseconds for factorization plus solve, with a recomputed true relative residual below (9.2\times10^{-17}) and relative solution error against the NumPy dense reference below (2.1\times10^{-14}). This timing is specific to the hosted runner and benchmark setup. It measures the fixed-geometry phase subsystem only, not a dynamic rod simulation or the fully coupled position-phase system. The Lean rest-state theorem gives the exact-arithmetic SPD condition under its explicit assumptions; runtime pivot checks remain necessary.
+In the initial GitHub Actions run, the 1022-DOF phase system took a median of about 17.1 microseconds for factorization plus solve, with a recomputed true relative residual below (9.2\times10^{-17}) and relative solution error against the NumPy dense reference below (2.1\times10^{-14}). This timing is specific to the hosted runner and benchmark setup. It measures the fixed-geometry phase subsystem only, not a dynamic rod simulation or the fully coupled position-phase system. The Lean rest-state theorem gives the exact-arithmetic SPD condition under its explicit assumptions; runtime pivot checks remain necessary.
 
 ## Python experiment: batched oscillator solver baseline
 
