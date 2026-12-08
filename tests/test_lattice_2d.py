@@ -1,12 +1,14 @@
 import unittest
+from argparse import Namespace
 
 import numpy as np
 
 from experiments.solver_baselines.lattice_2d import TriangularSpringLattice
+from experiments.solver_baselines.run_lattice_2d import make_lattice
 from experiments.solver_baselines.linear_chain import SolverConvergenceError
 
 
-def make_lattice(
+def make_lattice_for_tests(
     nx: int = 4,
     ny: int = 3,
     *,
@@ -40,9 +42,57 @@ def make_lattice(
     )
 
 
+def benchmark_args(**overrides: object) -> Namespace:
+    values = {
+        "mass_ratio": 10.0,
+        "stiffness": 100.0,
+        "stiffness_ratio": 100.0,
+        "directional_ratios": (1.0, 1.0, 1.0),
+        "heterogeneity_pattern": "permuted",
+        "seed": 1729,
+        "tolerance": 1e-10,
+    }
+    values.update(overrides)
+    return Namespace(**values)
+
+
 class TriangularSpringLatticeTests(unittest.TestCase):
+    def test_permuted_heterogeneity_preserves_ranges_without_order_correlation(self) -> None:
+        args = benchmark_args()
+        first = make_lattice(8, args)
+        second = make_lattice(8, args)
+        np.testing.assert_array_equal(first.masses, second.masses)
+        np.testing.assert_array_equal(first.edge_stiffness / np.asarray(args.directional_ratios)[
+            np.where(np.isclose(first.directions[:, 0], 1.0), 0,
+                     np.where(first.directions[:, 0] > 0.0, 1, 2))
+        ], second.edge_stiffness / np.asarray(args.directional_ratios)[
+            np.where(np.isclose(second.directions[:, 0], 1.0), 0,
+                     np.where(second.directions[:, 0] > 0.0, 1, 2))
+        ])
+        np.testing.assert_allclose(np.sort(first.masses), np.geomspace(1.0, args.mass_ratio, 64))
+        expected_stiffness = np.geomspace(args.stiffness, args.stiffness * args.stiffness_ratio, first.edge_i.size)
+        directional = np.asarray(args.directional_ratios)
+        orientation = np.where(
+            np.isclose(first.directions[:, 0], 1.0),
+            0,
+            np.where(first.directions[:, 0] > 0.0, 1, 2),
+        )
+        normalized = first.edge_stiffness / directional[orientation]
+        np.testing.assert_allclose(np.sort(normalized), expected_stiffness)
+        self.assertFalse(np.all(np.diff(first.masses) >= 0.0))
+        self.assertFalse(np.all(np.diff(normalized) >= 0.0))
+
+    def test_ordered_pattern_preserves_original_distribution(self) -> None:
+        args = benchmark_args(heterogeneity_pattern="ordered")
+        lattice = make_lattice(4, args)
+        np.testing.assert_array_equal(lattice.masses, np.geomspace(1.0, args.mass_ratio, 16))
+        np.testing.assert_allclose(
+            lattice.edge_stiffness,
+            np.geomspace(args.stiffness, args.stiffness * args.stiffness_ratio, lattice.edge_i.size),
+        )
+
     def test_directional_stiffness_scales_edge_families(self) -> None:
-        isotropic = make_lattice(4, 4)
+        isotropic = make_lattice_for_tests(4, 4)
         anisotropic = TriangularSpringLattice(
             isotropic.nx,
             isotropic.ny,
@@ -53,15 +103,15 @@ class TriangularSpringLatticeTests(unittest.TestCase):
             directional_stiffness=(1.0, 10.0, 100.0),
         )
         expected = np.where(
-            np.isclose(isotropic.directions[:, 0], 1.0),
+            np.isclose(anisotropic.directions[:, 0], 1.0),
             1.0,
-            np.where(isotropic.directions[:, 0] > 0.0, 10.0, 100.0),
+            np.where(anisotropic.directions[:, 0] > 0.0, 10.0, 100.0),
         )
         np.testing.assert_array_equal(anisotropic.edge_stiffness, expected)
         self.assertGreater(float(np.max(anisotropic.edge_stiffness)), float(np.min(anisotropic.edge_stiffness)))
 
     def test_matrix_free_operator_matches_dense_assembly(self) -> None:
-        lattice = make_lattice()
+        lattice = make_lattice_for_tests()
         dense = lattice.dense_stiffness_matrix()
         vector = np.random.default_rng(12).normal(size=(lattice.node_count, 2))
         expected = dense @ vector.reshape(-1)
@@ -69,7 +119,7 @@ class TriangularSpringLatticeTests(unittest.TestCase):
         np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=1e-12)
 
     def test_stiffness_operator_is_symmetric_positive_semidefinite(self) -> None:
-        lattice = make_lattice()
+        lattice = make_lattice_for_tests()
         matrix = lattice.dense_stiffness_matrix()
         rng = np.random.default_rng(23)
         first = rng.normal(size=lattice.degree_of_freedom_count)
@@ -82,7 +132,7 @@ class TriangularSpringLatticeTests(unittest.TestCase):
     def test_all_preconditioners_match_dense_direct_solution(self) -> None:
         for preconditioner in ("none", "jacobi", "block_jacobi"):
             with self.subTest(preconditioner=preconditioner):
-                lattice = make_lattice(tolerance=1e-12)
+                lattice = make_lattice_for_tests(tolerance=1e-12)
                 dt = 1.0 / 120.0
                 old_positions = lattice.positions.copy()
                 old_velocities = lattice.velocities.copy()
@@ -110,7 +160,7 @@ class TriangularSpringLatticeTests(unittest.TestCase):
     def test_unforced_damped_energy_does_not_increase(self) -> None:
         for preconditioner in ("none", "jacobi", "block_jacobi"):
             with self.subTest(preconditioner=preconditioner):
-                lattice = make_lattice(5, 4, tolerance=1e-10)
+                lattice = make_lattice_for_tests(5, 4, tolerance=1e-10)
                 for _ in range(40):
                     report = lattice.step(1.0 / 60.0, preconditioner=preconditioner)
                     self.assertLessEqual(report["energy_change"], 1e-9)
@@ -118,7 +168,7 @@ class TriangularSpringLatticeTests(unittest.TestCase):
                     self.assertTrue(np.all(np.isfinite(lattice.velocities)))
 
     def test_failed_solve_preserves_last_valid_state(self) -> None:
-        lattice = make_lattice(5, 5, tolerance=1e-15, max_iterations=1)
+        lattice = make_lattice_for_tests(5, 5, tolerance=1e-15, max_iterations=1)
         old_positions = lattice.positions.copy()
         old_velocities = lattice.velocities.copy()
         with self.assertRaises(SolverConvergenceError):
@@ -128,8 +178,8 @@ class TriangularSpringLatticeTests(unittest.TestCase):
         self.assertEqual(lattice.steps, 0)
 
     def test_external_force_changes_the_solution(self) -> None:
-        unforced = make_lattice(3, 3)
-        forced = make_lattice(3, 3)
+        unforced = make_lattice_for_tests(3, 3)
+        forced = make_lattice_for_tests(3, 3)
         force = np.zeros((forced.node_count, 2))
         force[-1, 1] = 1.0
         unforced.step(1.0 / 120.0)
@@ -141,7 +191,7 @@ class TriangularSpringLatticeTests(unittest.TestCase):
             TriangularSpringLattice(
                 2, 2, np.ones(4), -1.0, np.zeros((4, 2)), np.zeros((4, 2))
             )
-        lattice = make_lattice(2, 2)
+        lattice = make_lattice_for_tests(2, 2)
         with self.assertRaises(ValueError):
             lattice.step(1.0 / 60.0, np.zeros((lattice.node_count, 3)))
 
