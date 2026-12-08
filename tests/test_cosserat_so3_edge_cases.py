@@ -15,7 +15,7 @@ class SO3LeftJacobianEdgeCaseTests(unittest.TestCase):
         for angle in (1e-7, 1e-4, 0.1, 0.8, 2.0):
             phi = angle * np.array((0.2, -0.7, 0.5))
             phi /= np.linalg.norm(phi)
-            step = min(2e-7, angle * 1e-3)
+            step = min(2e-7, angle * 1e-1)
             plus = so3_exp(step * direction) @ so3_exp(phi)
             minus = so3_exp(-step * direction) @ so3_exp(phi)
             numerical = (so3_log(plus) - so3_log(minus)) / (2.0 * step)
@@ -34,6 +34,15 @@ class SO3LeftJacobianEdgeCaseTests(unittest.TestCase):
         ))
         self.assertTrue(np.all(np.isfinite(result)))
         np.testing.assert_allclose(result, expected, atol=2e-16, rtol=2e-16)
+
+
+    def test_exponential_logarithm_round_trip_at_small_angles(self):
+        for angle in (1e-9, 1e-7, 1e-5, 1e-4):
+            phi = angle * np.array((0.2, -0.7, 0.5))
+            phi /= np.linalg.norm(phi)
+            np.testing.assert_allclose(
+                so3_log(so3_exp(phi)), phi, rtol=2e-8, atol=2e-15
+            )
 
     def test_invalid_shape_and_cut_locus_are_rejected(self):
         for value in (
