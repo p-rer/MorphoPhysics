@@ -238,6 +238,7 @@ def main() -> None:
         "line_jacobi_horizontal",
         "line_jacobi_positive_slope",
         "line_jacobi_negative_slope",
+        "multi_line_jacobi",
     )
     results = []
     for configuration in product(
