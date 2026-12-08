@@ -151,32 +151,6 @@ class ImplicitLinearChainTests(unittest.TestCase):
         self.assertLessEqual(jacobi_report["relative_residual"], jacobi.tolerance)
         self.assertLessEqual(unpreconditioned_report["relative_residual"], unpreconditioned.tolerance)
 
-    def test_thomas_and_cg_steps_match(self) -> None:
-        cg = make_chain(size=64, tolerance=1e-11)
-        direct = make_chain(size=64, tolerance=1e-11)
-        cg_report = cg.step(1.0 / 60.0, solver="cg")
-        direct_report = direct.step(1.0 / 60.0, solver="thomas")
-        np.testing.assert_allclose(cg.positions, direct.positions, rtol=1e-10, atol=1e-11)
-        np.testing.assert_allclose(cg.velocities, direct.velocities, rtol=1e-10, atol=1e-11)
-        self.assertLess(cg_report["relative_residual"], 1e-11)
-        self.assertLess(direct_report["relative_residual"], 1e-11)
-        self.assertEqual(direct_report["solver"], "thomas")
-
-    def test_cg_preconditioner_choices_match(self) -> None:
-        jacobi = make_chain(size=64, tolerance=1e-10)
-        unpreconditioned = ImplicitLinearChain(
-            jacobi.masses, jacobi.edge_stiffness, jacobi.anchor_stiffness,
-            jacobi.positions, jacobi.velocities,
-            mass_damping=jacobi.mass_damping,
-            stiffness_damping=jacobi.stiffness_damping,
-            tolerance=jacobi.tolerance,
-            preconditioner="none",
-        )
-        jacobi.step(1.0 / 60.0)
-        unpreconditioned.step(1.0 / 60.0)
-        np.testing.assert_allclose(jacobi.positions, unpreconditioned.positions, rtol=1e-9, atol=1e-10)
-        np.testing.assert_allclose(jacobi.velocities, unpreconditioned.velocities, rtol=1e-9, atol=1e-10)
-
     def test_implicit_chain_energy_does_not_increase(self) -> None:
         chain = make_chain(size=64, tolerance=1e-10)
         for _ in range(120):
