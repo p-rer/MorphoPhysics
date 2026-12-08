@@ -113,6 +113,12 @@ void test_invalid_shapes_and_nonfinite_inputs() {
     (void)factor.solve({1.0, std::numeric_limits<double>::quiet_NaN()});
   } catch (const std::invalid_argument&) { threw = true; }
   require(threw, "non-finite rhs was not rejected");
+
+  morphophysics::solvers::TridiagonalLDLT invalid_factor{{1.0, 0.0}, {0.0}};
+  threw = false;
+  try { (void)invalid_factor.solve({1.0, 1.0}); }
+  catch (const std::domain_error&) { threw = true; }
+  require(threw, "manually constructed non-positive factor was not rejected");
 }
 
 void test_non_positive_pivots_are_rejected() {
