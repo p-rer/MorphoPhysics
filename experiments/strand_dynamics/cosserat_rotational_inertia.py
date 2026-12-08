@@ -135,6 +135,6 @@ def advance_orientation_world(
     """Apply a constant world-frame angular velocity over one time interval."""
     frame = _validated_rotation(rotation)
     omega = _validated_vector(world_angular_velocity, "world_angular_velocity")
-    if not np.isfinite(dt) or dt < 0.0:
-        raise ValueError("dt must be finite and non-negative")
+    if not np.isfinite(dt):
+        raise ValueError("dt must be finite")
     return so3_exp(float(dt) * omega) @ frame
