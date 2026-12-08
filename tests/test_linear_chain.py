@@ -49,7 +49,7 @@ class ConjugateGradientTests(unittest.TestCase):
     def test_rejects_non_positive_definite_operator(self) -> None:
         matrix = np.diag([-1.0, 2.0])
         with self.assertRaises(ArithmeticError):
-            conjugate_gradient(lambda x: matrix @ x, np.ones(2), np.diag([1.0, 2.0]))
+            conjugate_gradient(lambda x: matrix @ x, np.array([1.0, 0.0]), np.array([1.0, 2.0]))
 
     def test_zero_rhs_returns_zero_solution(self) -> None:
         result = conjugate_gradient(lambda x: 2.0 * x, np.zeros(5), np.full(5, 2.0))
