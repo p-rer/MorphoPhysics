@@ -198,6 +198,8 @@ def spatial_momentum_jacobian(
     external_torque: np.ndarray | None = None,
     mass_damping: float = 0.0,
     stiffness_damping: float = 0.0,
+    inertia_mode: str = "configuration_dependent",
+    elastic_hessian_mode: str = "exact",
     rotation_chart_limit: float = math.pi - 1e-5,
 ) -> np.ndarray:
     """Return the exact dense Jacobian of spatial_momentum_residual.
@@ -214,7 +216,8 @@ def spatial_momentum_jacobian(
     """
     prepared = _prepare(
         rod, state, mass_properties, dt, increment,
-        external_force, external_torque, mass_damping, stiffness_damping, rotation_chart_limit,
+        external_force, external_torque, mass_damping, stiffness_damping,
+        inertia_mode, elastic_hessian_mode, rotation_chart_limit,
     )
     (
         positions_n, rotations_n, linear_velocity_n, angular_velocity_n,
