@@ -19,23 +19,38 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int | str | None]:
+def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int | str | bool | None]:
     mass = np.ones(args.count, dtype=np.float64)
     stiffness = np.full(args.count, args.stiffness, dtype=np.float64)
-    damping = np.full(args.count, 0.05 * 2.0 * np.sqrt(args.stiffness), dtype=np.float64)
-    positions = np.ones(args.count, dtype=np.float64)
-    velocities = np.zeros(args.count, dtype=np.float64)
-    batch = OscillatorBatch(mass, stiffness, damping, positions, velocities)
+    damping_value = 0.05 * 2.0 * np.sqrt(args.stiffness)
+    damping = np.full(args.count, damping_value, dtype=np.float64)
+    initial_positions = np.ones(args.count, dtype=np.float64)
+    initial_velocities = np.zeros(args.count, dtype=np.float64)
+    batch = OscillatorBatch(mass, stiffness, damping, initial_positions, initial_velocities)
 
-    batch.step(args.dt, method)
-    start = time.perf_counter()
     max_residual = None
-    max_energy_change = None
-    for _ in range(args.steps - 1):
+    max_energy_change = -float("inf")
+    max_position_error = 0.0
+    max_velocity_error = 0.0
+    start = time.perf_counter()
+    for step in range(1, args.steps + 1):
         report = batch.step(args.dt, method)
+        max_energy_change = max(max_energy_change, float(report["max_energy_change"]))
         if report["max_equation_residual"] is not None:
-            max_residual = max(max_residual or 0.0, report["max_equation_residual"])
-        max_energy_change = max(max_energy_change or -float("inf"), report["max_energy_change"])
+            max_residual = max(max_residual or 0.0, float(report["max_equation_residual"]))
+        reference_x, reference_v = batch.exact_state(
+            step * args.dt,
+            initial_positions,
+            initial_velocities,
+        )
+        max_position_error = max(
+            max_position_error,
+            float(np.max(np.abs(batch.positions - reference_x))),
+        )
+        max_velocity_error = max(
+            max_velocity_error,
+            float(np.max(np.abs(batch.velocities - reference_v))),
+        )
     elapsed = time.perf_counter() - start
 
     return {
@@ -43,10 +58,12 @@ def run_method(args: argparse.Namespace, method: str) -> dict[str, float | int |
         "systems": args.count,
         "steps": args.steps,
         "elapsed_seconds": elapsed,
-        "microseconds_per_batch_step": elapsed * 1e6 / max(args.steps - 1, 1),
-        "system_steps_per_second": args.count * max(args.steps - 1, 1) / elapsed if elapsed > 0.0 else None,
+        "microseconds_per_batch_step": elapsed * 1e6 / args.steps,
+        "system_steps_per_second": args.count * args.steps / elapsed if elapsed > 0.0 else None,
         "max_abs_position": float(np.max(np.abs(batch.positions))),
         "max_abs_velocity": float(np.max(np.abs(batch.velocities))),
+        "max_trajectory_position_error": max_position_error,
+        "max_trajectory_velocity_error": max_velocity_error,
         "max_energy_change_in_step": max_energy_change,
         "max_implicit_equation_residual": max_residual,
         "finite": bool(np.all(np.isfinite(batch.positions)) and np.all(np.isfinite(batch.velocities))),
