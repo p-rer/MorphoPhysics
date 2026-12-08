@@ -76,7 +76,18 @@ The model uses positive point masses, a grounded endpoint spring, and nearest-ne
 
 The solver does not commit a time step when the iteration cap is reached, the true residual misses the requested tolerance, or any candidate state or diagnostic becomes non-finite. Tests compare its solution with a dense direct solve on small chains and verify non-increasing mechanical energy in the unforced damped case.
 
-This is a finite-dimensional linear reference problem. It validates the matrix-free operator and CG implementation on a controlled chain; it does not yet represent nonlinear material response, shells, self-contact, or parallel constraint scheduling. The Lean proof establishes positive definiteness and invertibility of the idealized implicit system under explicit assumptions, but does not prove convergence of this particular floating-point CG implementation.
+This is a finite-dimensional linear reference problem. It validates the matrix-free operator and iterative/direct solves on a controlled chain; it does not yet represent nonlinear material response, shells, self-contact, or parallel constraint scheduling.
+
+The same chain can be solved with either iterative or structure-specific methods:
+
+```bash
+python -m experiments.solver_baselines.run_chain --solver cg --preconditioner jacobi
+python -m experiments.solver_baselines.run_chain --solver cg --preconditioner none
+python -m experiments.solver_baselines.run_chain --solver thomas
+python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stiffnesses 100 1000 --mass-ratio 10 --stiffness-ratio 100 --steps 10
+```
+
+The comparison reports the recomputed residual, CG iteration count, per-step timing, and energy change under identical chain parameters. The Thomas algorithm is a no-pivot direct method specialized to tridiagonal systems; its pivot checks rely on the positive-definite chain model. It is not a general replacement for sparse solvers on arbitrary deformable meshes or contact systems. Small-system timings are sensitive to interpreter and allocation overhead, so solver choice must be based on scaling and residual behavior rather than one small timing sample. The Lean proof establishes positive definiteness and invertibility of the idealized implicit system under explicit assumptions, but does not prove convergence of this particular floating-point CG implementation.
 
 ## Lean formalization
 
