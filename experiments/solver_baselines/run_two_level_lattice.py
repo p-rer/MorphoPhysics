@@ -54,20 +54,6 @@ def make_lattice(
     )
 
 
-def measure_setup(
-    lattice: TriangularSpringLattice,
-    dt: float,
-    method: str,
-    aggregate_size: int,
-) -> float:
-    start = time.perf_counter()
-    if method == "block_jacobi":
-        lattice._block_jacobi(dt)
-    else:
-        lattice._two_level_block_jacobi(dt, aggregate_size)
-    return (time.perf_counter() - start) * 1e6
-
-
 def run_case(
     size: int,
     *,
@@ -83,77 +69,93 @@ def run_case(
     aggregate_size: int,
     method: str,
 ) -> dict[str, object]:
-    setup_lattice = make_lattice(
+    lattice = make_lattice(
         size, mass_ratio=mass_ratio, stiffness_ratio=stiffness_ratio,
         anisotropy_ratio=anisotropy_ratio, seed=seed, tolerance=tolerance,
     )
-    setup_time = measure_setup(setup_lattice, dt, method, aggregate_size)
+    initial_positions = lattice.positions.copy()
+    initial_velocities = lattice.velocities.copy()
+
+    setup_start = time.perf_counter()
+    prepared = lattice.prepare_preconditioner(
+        dt,
+        method,
+        aggregate_size=aggregate_size,
+    )
+    setup_time = (time.perf_counter() - setup_start) * 1e6
+
+    failure = None
+    try:
+        for _ in range(warmup):
+            lattice.step(
+                dt,
+                preconditioner=method,
+                prepared_preconditioner=prepared,
+            )
+    except (SolverConvergenceError, ArithmeticError, FloatingPointError, np.linalg.LinAlgError) as error:
+        failure = f"warm-up failed: {error}"
+
+    lattice.positions = initial_positions.copy()
+    lattice.velocities = initial_velocities.copy()
+    lattice.steps = 0
 
     samples: list[float] = []
     max_iterations = 0
     max_residual = 0.0
     max_energy_change = -float("inf")
-    failure = None
     finite = True
     repeats_completed = 0
-    for _ in range(repeats):
-        warmup_lattice = make_lattice(
-            size, mass_ratio=mass_ratio, stiffness_ratio=stiffness_ratio,
-            anisotropy_ratio=anisotropy_ratio, seed=seed, tolerance=tolerance,
-        )
-        try:
-            for _ in range(warmup):
-                warmup_lattice.step(
-                    dt, preconditioner=method
-                    if method == "block_jacobi" else "two_level_block_jacobi"
-                )
-        except (SolverConvergenceError, ArithmeticError, FloatingPointError, np.linalg.LinAlgError) as error:
-            failure = f"warm-up failed: {error}"
-            break
-
-        lattice = make_lattice(
-            size, mass_ratio=mass_ratio, stiffness_ratio=stiffness_ratio,
-            anisotropy_ratio=anisotropy_ratio, seed=seed, tolerance=tolerance,
-        )
-        completed = 0
-        start = time.perf_counter()
-        for _ in range(steps):
-            try:
-                report = lattice.step(
-                    dt,
-                    preconditioner=(
-                        "block_jacobi"
-                        if method == "block_jacobi"
-                        else "two_level_block_jacobi"
-                    ),
-                )
-            except (SolverConvergenceError, ArithmeticError, FloatingPointError, np.linalg.LinAlgError) as error:
-                if isinstance(error, SolverConvergenceError):
-                    max_iterations = max(
-                        max_iterations, int(error.result.iterations or 0)
+    if failure is None:
+        for _ in range(repeats):
+            completed = 0
+            start = time.perf_counter()
+            for _ in range(steps):
+                try:
+                    report = lattice.step(
+                        dt,
+                        preconditioner=method,
+                        prepared_preconditioner=prepared,
                     )
-                    max_residual = max(
-                        max_residual, float(error.result.relative_residual)
-                    )
-                failure = str(error)
-                break
-            max_iterations = max(max_iterations, int(report["iterations"]))
-            max_residual = max(max_residual, float(report["relative_residual"]))
-            max_energy_change = max(
-                max_energy_change, float(report["energy_change"])
+                except (SolverConvergenceError, ArithmeticError, FloatingPointError, np.linalg.LinAlgError) as error:
+                    if isinstance(error, SolverConvergenceError):
+                        max_iterations = max(
+                            max_iterations, int(error.result.iterations or 0)
+                        )
+                        max_residual = max(
+                            max_residual, float(error.result.relative_residual)
+                        )
+                    failure = str(error)
+                    break
+                max_iterations = max(
+                    max_iterations, int(report["iterations"])
+                )
+                max_residual = max(
+                    max_residual, float(report["relative_residual"])
+                )
+                max_energy_change = max(
+                    max_energy_change, float(report["energy_change"])
+                )
+                completed += 1
+            elapsed = time.perf_counter() - start
+            finite = finite and bool(
+                np.all(np.isfinite(lattice.positions))
+                and np.all(np.isfinite(lattice.velocities))
             )
-            completed += 1
-        elapsed = time.perf_counter() - start
-        finite = finite and bool(
-            np.all(np.isfinite(lattice.positions))
-            and np.all(np.isfinite(lattice.velocities))
-        )
-        if completed:
-            samples.append(elapsed * 1e6 / completed)
-            repeats_completed += 1
-        if failure is not None:
-            break
+            if completed:
+                samples.append(elapsed * 1e6 / completed)
+                repeats_completed += 1
+            lattice.positions = initial_positions.copy()
+            lattice.velocities = initial_velocities.copy()
+            lattice.steps = 0
+            if failure is not None:
+                break
 
+    median_step = statistics.median(samples) if samples else None
+    amortized_step = (
+        median_step + setup_time / (steps * repeats_completed)
+        if median_step is not None and repeats_completed > 0
+        else None
+    )
     return {
         "grid": f"{size}x{size}",
         "degrees_of_freedom": 2 * size * size,
@@ -167,7 +169,8 @@ def run_case(
         "setup_microseconds": setup_time,
         "repeats_completed": repeats_completed,
         "steps_per_repeat": steps,
-        "median_microseconds_per_step": statistics.median(samples) if samples else None,
+        "median_solve_microseconds_per_step": median_step,
+        "amortized_microseconds_per_step_including_setup": amortized_step,
         "min_microseconds_per_step": min(samples) if samples else None,
         "max_microseconds_per_step": max(samples) if samples else None,
         "max_iterations": max_iterations,
@@ -180,7 +183,7 @@ def run_case(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Compare Block-Jacobi and Galerkin two-level PCG on triangular lattices."
+        description="Compare prepared Block-Jacobi and Galerkin two-level PCG on triangular lattices."
     )
     parser.add_argument("--sizes", type=int, nargs="+", default=[8, 16])
     parser.add_argument("--mass-ratios", type=float, nargs="+", default=[1.0, 5.0])
@@ -188,7 +191,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--anisotropy-ratios", type=float, nargs="+", default=[10.0, 100.0])
     parser.add_argument("--dts", type=float, nargs="+", default=[1.0 / 60.0])
     parser.add_argument("--seeds", type=int, nargs="+", default=[1729, 1730])
-    parser.add_argument("--steps", type=int, default=2)
+    parser.add_argument("--steps", type=int, default=10)
     parser.add_argument("--repeats", type=int, default=3)
     parser.add_argument("--warmup", type=int, default=1)
     parser.add_argument("--aggregate-size", type=int, default=2)
@@ -240,16 +243,17 @@ def main() -> None:
             ))
 
     output = json.dumps({
-        "experiment": "two_level_coarse_correction_vs_block_jacobi",
+        "experiment": "prepared_two_level_coarse_correction_vs_block_jacobi",
         "configuration": vars(args),
         "results": results,
         "interpretation": (
             "The prolongation is piecewise constant over deterministic geometric "
             "aggregates. The coarse operator is assembled as the Galerkin product Z^T A Z. "
             "The additive preconditioner is block-Jacobi plus Z (Z^T A Z)^-1 Z^T. "
-            "The benchmark reports setup time separately, while per-step runtime includes "
-            "preconditioner construction in the current reference implementation. "
-            "These are Python CPU measurements, not C++ or GPU performance claims."
+            "Preconditioners are built once per fixed operator/timestep and reused across "
+            "warm-up and measured steps. Setup cost is reported separately and also "
+            "amortized over measured steps. The dense coarse inverse remains a small-system "
+            "Python reference, not a scalable production coarse solver."
         ),
     }, indent=2)
     if args.output:
