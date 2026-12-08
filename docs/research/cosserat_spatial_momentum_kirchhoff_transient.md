@@ -134,3 +134,16 @@ Reproduction:
     python -m experiments.strand_dynamics.run_cosserat_discrete_mode_transient \
       --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 \
       --output build/cosserat-discrete-mode-transient.json
+
+
+## Measured discrete-mode transient results (workflow 48173398328)
+
+The full workflow passed on Python 3.10 and 3.12, including the complete unit-test step, all six discrete-mode transient cases, output-file checks, and artifact uploads. Both runtime artifacts contain six cases (5/9/17 nodes × 20/10 ms), each completing 0.5 s with zero failures. The two Python-version artifacts agree to floating-point roundoff in the reported frequencies, modal errors, energy changes, and temporal-refinement metrics.
+
+The generalized eigenpair residuals range from 1.40e-10 to 4.79e-10, with a two-dimensional first-bending cluster as expected for the circular isotropic section. The maximum relative nonlinear residual over all cases is 1.52e-7; Newton iteration counts do not exceed two. Relative mechanical-energy changes are -2.18%, -1.72%, and -1.53% at 20 ms for 5/9/17 nodes, and -1.17%, -0.938%, and -0.842% at 10 ms. Thus the discrete-mode initialization removes most of the much larger energy loss observed with the continuum-mode initializer, but backward-Euler dissipation remains measurable and the result is not energy-conserving.
+
+The modal RMS error against the discrete-frequency cosine is 4.98, 4.03, and 3.61 µm at 20 ms for 5/9/17 nodes, and 2.51, 2.02, and 1.81 µm at 10 ms. The corresponding maximum absolute errors are 7.55, 6.31, and 5.73 µm at 20 ms, and 3.82, 3.18, and 2.88 µm at 10 ms. Halving the time step reduces the modal RMS error by approximately a factor of two for each resolution. The direct 20 ms versus 10 ms trajectory RMS differences are 2.47, 2.00, and 1.80 µm for 5/9/17 nodes. These are finite-horizon reference differences, not a formal temporal convergence-order proof.
+
+The discrete angular frequencies are 1.43024, 1.26012, and 1.18286 rad/s for 5/9/17 nodes. Relative to the Euler–Bernoulli/Kirchhoff continuum value of 1.11186 rad/s, the differences are 28.6%, 13.3%, and 6.39%, respectively. The decreasing gap is consistent with spatial refinement toward the slender-beam limit, but three resolutions and this model do not establish an asymptotic convergence rate. The continuum frequency gap must remain distinct from the temporal modal error above.
+
+The measured response supports the discrete eigenmode construction and provides a cleaner estimate of temporal dissipation than the continuum-mode initialization. Remaining limitations include the linearized reference being defined at the straight stress-free rest state, the local SO(3) logarithm used for modal projection, the small 1 mm amplitude, the 0.5 s horizon, and the absence of external loads, damping, contact, or large-amplitude motion. Angular-momentum drift in the separate long-horizon free-rod ablation remains unresolved; this experiment does not address that conservation question.
