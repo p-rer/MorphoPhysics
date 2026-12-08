@@ -102,7 +102,7 @@ I(R_{n+1})\phi-\Delta t I(R_n)\omega_n
 +\Delta t^2\nabla_\phi E
 \]
 mixes a world-frame momentum covector with an increment-coordinate potential gradient. The momentum difference must also be pulled back. The consistent residual above contains
-\(J_l(\phi)^T\) multiplying the entire world-frame momentum/torque balance. The candidate and corrected residual agree only in the small-increment limit to first order, not for general finite rotations.
+\(J_l(\phi)^T\) multiplying the entire world-frame momentum/torque balance. The candidate and corrected residual agree only at zeroth order as the increment tends to zero; their first-order terms already differ, and they are not equivalent for general finite rotations.
 
 ## 4. Exact Jacobian structure
 
