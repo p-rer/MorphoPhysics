@@ -35,12 +35,13 @@ def so3_log(rotation: np.ndarray) -> np.ndarray:
         raise ValueError("rotation must have determinant +1")
 
     cosine = float(np.clip((np.trace(matrix) - 1.0) * 0.5, -1.0, 1.0))
-    angle = math.acos(cosine)
     vee = np.array((
         matrix[2, 1] - matrix[1, 2],
         matrix[0, 2] - matrix[2, 0],
         matrix[1, 0] - matrix[0, 1],
     ))
+    sine = 0.5 * float(np.linalg.norm(vee))
+    angle = math.atan2(sine, cosine)
     if angle < 1e-8:
         return 0.5 * vee
     if math.pi - angle < 1e-6:
