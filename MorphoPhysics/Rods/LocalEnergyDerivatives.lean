@@ -291,4 +291,6 @@ theorem contactGraphSupported_add
   intro i j hij hNotIJ hNotJI
   simp [hA i j hij hNotIJ hNotJI, hB i j hij hNotIJ hNotJI]
 
+end
+
 end MorphoPhysics.Rods
