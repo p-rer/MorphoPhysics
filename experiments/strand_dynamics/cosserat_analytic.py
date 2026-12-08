@@ -107,3 +107,21 @@ def gauss_newton_element_hessians(
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("non-finite Gauss-Newton element Hessian")
     return result
+
+
+def assemble_gauss_newton_hessian(
+    rod,
+    positions: np.ndarray,
+    rotations: np.ndarray,
+) -> np.ndarray:
+    """Assemble the dense small-system reference matrix from local GN blocks."""
+    element_blocks = gauss_newton_element_hessians(rod, positions, rotations)
+    dofs = 6 * len(rod.rest_positions)
+    result = np.zeros((dofs, dofs), dtype=np.float64)
+    for edge, block in enumerate(element_blocks):
+        start = 6 * edge
+        indices = slice(start, start + 12)
+        result[indices, indices] += block
+    if not np.all(np.isfinite(result)):
+        raise FloatingPointError("non-finite assembled Gauss-Newton matrix")
+    return result
