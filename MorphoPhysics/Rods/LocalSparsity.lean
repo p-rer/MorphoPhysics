@@ -43,9 +43,6 @@ theorem pathBanded_add
   intro i j hij
   simp [hA i j hij, hB i j hij]
 
-/-- A finite sum of edge-local Hessian contributions remains path-banded.
-This theorem concerns support of the assembled matrices; it does not
-derive the edge Hessian from differentiability of an energy function. -/
 /-- Pointwise matrix assembly of the edge contributions. -/
 def edgeMatrixSum {n : ℕ}
     (edgeHessians : Fin (n - 1) → Matrix (Fin n) (Fin n) ℝ) :
