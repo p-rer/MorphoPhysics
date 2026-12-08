@@ -28,3 +28,28 @@ For an energy assembled as a sum of edge terms, each term depends only on nodes 
 ## Scope boundary
 
 This work only establishes a numerical differentiation convention and tests the sparsity implied by the existing pairwise energy. It does not provide an analytic Hessian, a dynamic integrator, a contact model, or a proof that the physical discretization avoids shear locking.
+
+
+## Analytic element strain Jacobians (research implementation)
+
+The module `experiments/strand_dynamics/cosserat_analytic.py` now derives the exact first derivative of the current edge strain map in the same world-frame left-trivialized nodal coordinates. For an edge from node i to i+1, let
+
+    e = x_(i+1) - x_i
+    q = R_i^T e / L_i
+    D = R_i^T R_(i+1) (R_i^rest^T R_(i+1)^rest)^T
+    phi = Log(D)
+
+For world-frame increments R_k(delta) = Exp(delta_theta_k) R_k, the shear derivative uses
+
+    dq/dx_i = -R_i^T/L_i,  dq/dx_(i+1) = R_i^T/L_i
+    dq/dtheta_i = R_i^T [e]/L_i
+
+and the curvature derivative is
+
+    dphi = J_l(phi)^(-1) R_i^T (dtheta_(i+1) - dtheta_i).
+
+The implementation evaluates the closed-form inverse SO(3) left Jacobian, with a small-angle series and explicit rejection near the logarithm cut locus. Each edge Jacobian is 6x12, ordered as [translation, rotation] for its two endpoints. Tests compare every local column against independent centered perturbations of the actual rod strain implementation, and compare the assembled analytic energy gradient against the dense finite-difference gradient oracle.
+
+The routine `gauss_newton_element_hessians` returns L J^T K J element blocks. These are symmetric positive-semidefinite Gauss-Newton approximations for the current quadratic strain energy; they are not the exact nonlinear Hessian because they omit residual-weighted second derivatives of the strain map. Consequently, their PSD property must not be confused with positive definiteness of the assembled physical tangent or with convergence of a nonlinear solver. The implementation remains a Python research reference and has not yet been ported to C++.
+
+The next validation gate is to run the new tests on Python 3.10/3.12, inspect error over several perturbation magnitudes and configurations (including small rotations and near-cut-locus rejection), and then compare the assembled Gauss-Newton operator against dense reference products before choosing a nonlinear solve strategy.
