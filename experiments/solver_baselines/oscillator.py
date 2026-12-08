@@ -31,6 +31,13 @@ class OscillatorBatch:
         if np.any(self.stiffness < 0.0) or np.any(self.damping < 0.0):
             raise ValueError("stiffness and damping must be non-negative")
 
+        with np.errstate(over="ignore", invalid="ignore"):
+            initial_energy = 0.5 * (
+                self.mass * v * v + self.stiffness * x * x
+            )
+        if not np.all(np.isfinite(initial_energy)):
+            raise ValueError("initial state energy must be finite")
+
         self.positions = x.copy()
         self.velocities = v.copy()
         self.steps = 0
@@ -72,6 +79,8 @@ class OscillatorBatch:
                 next_x = x + dt * next_v
             else:
                 denominator = self.mass + dt * self.damping + dt * dt * self.stiffness
+                if not np.all(np.isfinite(denominator)):
+                    raise FloatingPointError("non-finite implicit-system denominator; the previous state was preserved")
                 next_v = (self.mass * v - dt * self.stiffness * x) / denominator
                 next_x = x + dt * next_v
                 equation_residual = (
@@ -89,6 +98,11 @@ class OscillatorBatch:
             raise FloatingPointError("non-finite candidate state; the previous state was preserved")
         if not np.all(np.isfinite(next_energy)):
             raise FloatingPointError("non-finite candidate energy; the previous state was preserved")
+        energy_change = next_energy - energy_before
+        if not np.all(np.isfinite(energy_change)):
+            raise FloatingPointError("non-finite energy change; the previous state was preserved")
+        if equation_residual is not None and not np.all(np.isfinite(equation_residual)):
+            raise FloatingPointError("non-finite implicit equation residual; the previous state was preserved")
 
         self.positions = next_x
         self.velocities = next_v
@@ -99,6 +113,6 @@ class OscillatorBatch:
             residual_max = float(np.max(np.abs(equation_residual)))
 
         return {
-            "max_energy_change": float(np.max(next_energy - energy_before)),
+            "max_energy_change": float(np.max(energy_change)),
             "max_equation_residual": residual_max,
         }
