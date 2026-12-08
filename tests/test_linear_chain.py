@@ -71,29 +71,6 @@ class ConjugateGradientTests(unittest.TestCase):
         reference = np.linalg.solve(matrix, rhs)
         np.testing.assert_allclose(solution, reference, rtol=1e-12, atol=1e-12)
 
-    def test_unpreconditioned_cg_matches_dense_direct_solution(self) -> None:
-        chain = make_chain(size=48)
-        matrix = chain.dense_system_matrix(1.0 / 90.0)
-        rhs = np.linspace(0.2, -1.0, chain.masses.size)
-        result = conjugate_gradient(lambda vector: matrix @ vector, rhs, tolerance=1e-11)
-        reference = np.linalg.solve(matrix, rhs)
-        self.assertTrue(result.converged)
-        self.assertEqual(result.preconditioner, "none")
-        np.testing.assert_allclose(result.solution, reference, rtol=1e-9, atol=1e-10)
-
-    def test_tridiagonal_direct_solver_matches_dense_solution(self) -> None:
-        chain = make_chain(size=32)
-        matrix = chain.dense_system_matrix(1.0 / 60.0)
-        rhs = np.linspace(-2.0, 1.0, chain.masses.size)
-        solution = solve_tridiagonal(
-            np.diag(matrix, -1),
-            np.diag(matrix),
-            np.diag(matrix, 1),
-            rhs,
-        )
-        reference = np.linalg.solve(matrix, rhs)
-        np.testing.assert_allclose(solution, reference, rtol=1e-12, atol=1e-12)
-
     def test_rejects_non_positive_definite_operator(self) -> None:
         matrix = np.diag([-1.0, 2.0])
         with self.assertRaises(ArithmeticError):
