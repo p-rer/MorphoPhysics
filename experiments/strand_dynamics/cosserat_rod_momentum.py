@@ -260,3 +260,232 @@ def spatial_momentum_jacobian(
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("non-finite nodal spatial-momentum Jacobian")
     return result
+
+
+
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class MomentumStepDiagnostics:
+    status: str
+    iterations: int
+    initial_residual: float
+    final_residual: float
+    final_relative_residual: float
+    line_search_trials: int
+    elastic_energy_before: float
+    elastic_energy_after: float
+    kinetic_energy_before: float
+    kinetic_energy_after: float
+
+
+@dataclass(frozen=True)
+class MomentumStepResult:
+    success: bool
+    state: RodDynamicState
+    diagnostics: MomentumStepDiagnostics
+
+
+def _kinetic_energy(state: RodDynamicState, mass_properties: RodMassProperties) -> float:
+    masses = mass_properties.masses
+    translational = masses * np.einsum(
+        "ni,ni->n", state.linear_velocities, state.linear_velocities
+    )
+    rotational = np.empty(len(masses), dtype=np.float64)
+    for node in range(len(masses)):
+        inertia = (
+            state.rotations[node]
+            @ mass_properties.body_rotational_inertia[node]
+            @ state.rotations[node].T
+        )
+        rotational[node] = (
+            state.angular_velocities[node] @ inertia @ state.angular_velocities[node]
+        )
+    energy = 0.5 * float(np.sum(translational + rotational))
+    if not np.isfinite(energy):
+        raise FloatingPointError("non-finite kinetic energy")
+    return energy
+
+
+def implicit_euler_spatial_momentum_step(
+    rod,
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+    dt: float,
+    *,
+    external_force: np.ndarray | None = None,
+    external_torque: np.ndarray | None = None,
+    mass_damping: float = 0.0,
+    max_iterations: int = 25,
+    relative_tolerance: float = 1e-9,
+    absolute_tolerance: float = 1e-11,
+    armijo: float = 1e-4,
+    backtracking: float = 0.5,
+    max_line_search_iterations: int = 24,
+    rotation_chart_limit: float = math.pi - 1e-5,
+) -> MomentumStepResult:
+    """Advance one small rod by a dense exact-Newton momentum reference step.
+
+    This deliberately small-system integrator solves the coupled nodal
+    backward-Euler momentum residual with a dense indefinite-capable direct
+    solve. It is a research oracle, not the production block-SPD solver.
+    Failed solves return the original state unchanged.
+    """
+    if max_iterations < 0 or max_line_search_iterations < 1:
+        raise ValueError("invalid nonlinear or line-search iteration limit")
+    if not np.isfinite(relative_tolerance) or relative_tolerance < 0.0:
+        raise ValueError("relative_tolerance must be finite and non-negative")
+    if not np.isfinite(absolute_tolerance) or absolute_tolerance < 0.0:
+        raise ValueError("absolute_tolerance must be finite and non-negative")
+    if not np.isfinite(armijo) or not 0.0 < armijo < 0.5:
+        raise ValueError("armijo must lie in (0, 0.5)")
+    if not np.isfinite(backtracking) or not 0.0 < backtracking < 1.0:
+        raise ValueError("backtracking must lie in (0, 1)")
+
+    original = state.copy()
+    count = len(rod.rest_positions)
+    try:
+        masses = mass_properties.validated(count)
+        rod.segment_strains(original.positions, original.rotations)
+        before_elastic = rod.elastic_energy(
+            original.positions, original.rotations
+        )["total"]
+        before_kinetic = _kinetic_energy(original, masses)
+        increment = dt * np.column_stack((
+            original.linear_velocities,
+            original.angular_velocities,
+        ))
+        if not np.all(np.isfinite(increment)):
+            raise FloatingPointError("initial momentum-step increment is non-finite")
+        if np.any(np.linalg.norm(increment[:, 3:], axis=1) >= rotation_chart_limit):
+            increment[:, 3:] = 0.0
+        residual = spatial_momentum_residual(
+            rod, original, masses, dt, increment,
+            external_force=external_force,
+            external_torque=external_torque,
+            mass_damping=mass_damping,
+            rotation_chart_limit=rotation_chart_limit,
+        )
+        initial_norm = float(np.linalg.norm(residual))
+        final_norm = initial_norm
+        line_search_trials = 0
+        iterations = 0
+        status = "nonlinear_iteration_limit"
+        reference_scale = max(initial_norm, np.finfo(np.float64).tiny)
+        tolerance = absolute_tolerance + relative_tolerance * reference_scale
+
+        if not np.isfinite(initial_norm):
+            raise FloatingPointError("initial momentum residual is non-finite")
+        for iteration in range(max_iterations + 1):
+            final_norm = float(np.linalg.norm(residual))
+            if final_norm <= tolerance:
+                status = "converged"
+                iterations = iteration
+                break
+            if iteration == max_iterations:
+                status = "nonlinear_iteration_limit"
+                iterations = iteration
+                break
+
+            jacobian = spatial_momentum_jacobian(
+                rod, original, masses, dt, increment,
+                external_force=external_force,
+                external_torque=external_torque,
+                mass_damping=mass_damping,
+                rotation_chart_limit=rotation_chart_limit,
+            ).reshape(6 * count, 6 * count)
+            try:
+                direction = np.linalg.solve(
+                    jacobian, -residual.reshape(-1)
+                ).reshape(count, 6)
+            except np.linalg.LinAlgError:
+                status = "singular_newton_jacobian"
+                iterations = iteration
+                break
+            if not np.all(np.isfinite(direction)):
+                status = "non_finite_newton_direction"
+                iterations = iteration
+                break
+
+            residual_squared = float(np.dot(residual.reshape(-1), residual.reshape(-1)))
+            accepted = False
+            step_length = 1.0
+            for _ in range(max_line_search_iterations):
+                line_search_trials += 1
+                candidate = increment + step_length * direction
+                try:
+                    candidate_residual = spatial_momentum_residual(
+                        rod, original, masses, dt, candidate,
+                        external_force=external_force,
+                        external_torque=external_torque,
+                        mass_damping=mass_damping,
+                        rotation_chart_limit=rotation_chart_limit,
+                    )
+                    candidate_squared = float(np.dot(
+                        candidate_residual.reshape(-1),
+                        candidate_residual.reshape(-1),
+                    ))
+                except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                    candidate_squared = math.inf
+                if (
+                    np.isfinite(candidate_squared)
+                    and candidate_squared <= (1.0 - 2.0 * armijo * step_length)
+                    * residual_squared
+                ):
+                    increment = candidate
+                    residual = candidate_residual
+                    accepted = True
+                    break
+                step_length *= backtracking
+
+            if not accepted:
+                status = "line_search_failed"
+                iterations = iteration
+                break
+
+        if status != "converged":
+            diagnostics = MomentumStepDiagnostics(
+                status, iterations, initial_norm, final_norm,
+                final_norm / reference_scale, line_search_trials,
+                before_elastic, before_elastic, before_kinetic, before_kinetic,
+            )
+            return MomentumStepResult(False, original, diagnostics)
+
+        positions = original.positions + increment[:, :3]
+        rotations = np.stack([
+            so3_exp(increment[node, 3:]) @ original.rotations[node]
+            for node in range(count)
+        ])
+        updated = RodDynamicState(
+            positions,
+            rotations,
+            increment[:, :3] / dt,
+            increment[:, 3:] / dt,
+            original.time + dt,
+        )
+        after_elastic = rod.elastic_energy(positions, rotations)["total"]
+        after_kinetic = _kinetic_energy(updated, masses)
+        if not np.all(np.isfinite(updated.positions)) or not np.all(
+            np.isfinite(updated.linear_velocities)
+        ) or not np.all(np.isfinite(updated.angular_velocities)):
+            raise FloatingPointError("committed momentum state is non-finite")
+        final_norm = float(np.linalg.norm(spatial_momentum_residual(
+            rod, original, masses, dt, increment,
+            external_force=external_force,
+            external_torque=external_torque,
+            mass_damping=mass_damping,
+            rotation_chart_limit=rotation_chart_limit,
+        )))
+        diagnostics = MomentumStepDiagnostics(
+            "converged", iterations, initial_norm, final_norm,
+            final_norm / reference_scale, line_search_trials,
+            before_elastic, after_elastic, before_kinetic, after_kinetic,
+        )
+        return MomentumStepResult(True, updated, diagnostics)
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        diagnostics = MomentumStepDiagnostics(
+            f"assembly_failed: {error}", 0, math.inf, math.inf, math.inf,
+            0, 0.0, 0.0, 0.0, 0.0,
+        )
+        return MomentumStepResult(False, original, diagnostics)
