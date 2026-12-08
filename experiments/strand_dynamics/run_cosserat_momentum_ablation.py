@@ -134,8 +134,15 @@ def run_case(
     iteration_history = []
     residual_history = []
     energy_history = []
+    predicted_angular_change = np.zeros(3, dtype=np.float64)
+    maximum_angular_balance_error = 0.0
 
     for _ in range(steps):
+        previous_state = state
+        previous_momentum = (
+            momentum_snapshot(previous_state, mass, origin=origin)
+            if ablation == "configuration_dependent_exact" else None
+        )
         result = implicit_euler_spatial_momentum_step(
             rod,
             state,
@@ -150,6 +157,19 @@ def run_case(
             failure_count += 1
             break
         state = result.state
+        if previous_momentum is not None:
+            current_momentum = momentum_snapshot(state, mass, origin=origin)
+            step_orbital_increment = np.cross(
+                state.positions - previous_state.positions,
+                mass.masses[:, None] * previous_state.linear_velocities,
+            )
+            predicted_step_change = np.sum(step_orbital_increment, axis=0)
+            actual_step_change = current_momentum.angular - previous_momentum.angular
+            predicted_angular_change += predicted_step_change
+            maximum_angular_balance_error = max(
+                maximum_angular_balance_error,
+                float(np.linalg.norm(actual_step_change - predicted_step_change)),
+            )
         diagnostics = result.diagnostics
         max_abs_residual = max(max_abs_residual, diagnostics.final_residual)
         max_relative_residual = max(max_relative_residual, diagnostics.final_relative_residual)
@@ -198,6 +218,17 @@ def run_case(
         "final_kinetic_energy": final_kinetic,
         "relative_linear_momentum_drift": linear_drift,
         "relative_angular_momentum_drift": angular_drift,
+        "predicted_angular_momentum_change_from_backward_euler_orbital_update": (
+            predicted_angular_change.tolist()
+            if ablation == "configuration_dependent_exact" else None
+        ),
+        "maximum_step_angular_momentum_balance_error": (
+            maximum_angular_balance_error
+            if ablation == "configuration_dependent_exact" else None
+        ),
+        "actual_angular_momentum_change": (
+            (final_momentum.angular - initial_momentum.angular).tolist()
+        ),
         "initial_linear_momentum": initial_momentum.linear.tolist(),
         "final_linear_momentum": final_momentum.linear.tolist(),
         "initial_angular_momentum": initial_momentum.angular.tolist(),
