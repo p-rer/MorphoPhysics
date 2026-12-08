@@ -17,6 +17,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stiffness", type=float, default=1000.0)
     parser.add_argument("--mass-ratio", type=float, default=10.0)
     parser.add_argument("--stiffness-ratio", type=float, default=100.0)
+    parser.add_argument("--directional-ratios", type=float, nargs=3, default=(1.0, 1.0, 1.0))
     parser.add_argument("--steps", type=int, default=30)
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--warmup-steps", type=int, default=1)
@@ -51,6 +52,7 @@ def make_lattice(size: int, args: argparse.Namespace) -> TriangularSpringLattice
         mass_damping=0.05,
         stiffness_damping=0.001,
         tolerance=args.tolerance,
+        directional_stiffness=tuple(args.directional_ratios),
     )
 
 
@@ -124,6 +126,10 @@ def main() -> None:
         raise SystemExit("mass-ratio must be finite and strictly positive")
     if not np.isfinite(args.stiffness_ratio) or args.stiffness_ratio < 1.0:
         raise SystemExit("stiffness-ratio must be finite and at least one")
+    if len(args.directional_ratios) != 3 or any(
+        not np.isfinite(value) or value <= 0.0 for value in args.directional_ratios
+    ):
+        raise SystemExit("directional-ratios must contain three finite positive values")
     if args.steps < 1 or args.repeats < 1 or args.warmup_steps < 0:
         raise SystemExit("steps and repeats must be positive; warmup-steps must be non-negative")
     if not np.isfinite(args.dt) or args.dt <= 0.0:
@@ -142,6 +148,8 @@ def main() -> None:
                 "stiffness": args.stiffness,
                 "mass_ratio": args.mass_ratio,
                 "stiffness_ratio": args.stiffness_ratio,
+                "directional_ratios": args.directional_ratios,
+        "directional_ratios": args.directional_ratios,
                 "steps": args.steps,
                 "repeats": args.repeats,
                 "warmup_steps": args.warmup_steps,
