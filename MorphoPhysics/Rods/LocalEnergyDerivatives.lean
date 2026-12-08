@@ -395,9 +395,11 @@ theorem pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
     (by
       intro edge _
       exact hOuter edge)
-  simpa [pathEdgeEnergySum, pathEdgeEnergyTerm, finiteEnergySum,
+  have h' := h
+  dsimp [pathEdgeEnergyTerm] at h'
+  simpa [pathEdgeEnergySum, finiteEnergySum,
     pathEdgeHessianSum, pathEdgePotentialHessian, edgeMatrixSum,
-    edgePotentialHessian] using h
+    edgePotentialHessian] using h'
 
 /-- The Hessian of the total scalar path energy has the path-banded stencil
 whenever the termwise differentiability hypotheses needed to identify it
@@ -420,8 +422,23 @@ theorem pathEdgeEnergySum_hessian_pathBanded
       (fun i j => mixedCoordinateDerivative
         (pathEdgeEnergySum potentials) x i j) := by
   intro i j hFar
+  have hInner' : ∀ (s : ℝ) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun t => pathEdgeEnergyTerm potentials edge
+          (coordinateUpdate (coordinateUpdate x j s) i t))
+        (coordinateUpdate x j s i) := by
+    intro s edge
+    exact hInner s i j edge
+  have hOuter' : ∀ edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun s => firstCoordinateDerivative
+          (pathEdgeEnergyTerm potentials edge)
+          (coordinateUpdate x j s) i)
+        (x j) := by
+    intro edge
+    exact hOuter i j edge
   rw [pathEdgeEnergySum_hessian_eq_pathEdgeHessianSum
-    potentials x i j (hInner _ i j) (hOuter i j)]
+    potentials x i j hInner' hOuter']
   exact pathEdgeHessianSum_pathBanded potentials x i j hFar
 
 end
