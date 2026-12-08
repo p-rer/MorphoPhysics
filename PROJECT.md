@@ -250,5 +250,6 @@ Contact:
 - Stable implicit solvers and batch execution: Issue #11; independent oscillator batch baseline merged by PR #14.
 - Lean formalization of solver properties: Issue #12.
 - Lean scalar implicit-Euler stability module: compiled successfully in GitHub Actions on Lean 4.36.0 and Mathlib v4.36.0.
+- Finite-dimensional implicit system matrix positivity and invertibility: formalized with explicit finite-index assumptions; compilation is pending.
 
-The project does not yet have a validated universal material model, shell solver, volumetric solver, or general contact solver. The Lean result covers an idealized scalar model only; it does not prove stability of the current XPBD implementation or floating-point runtime code. These are explicit research targets rather than existing capabilities.
+The project does not yet have a validated universal material model, shell solver, volumetric solver, or general contact solver. The Lean scalar result covers an idealized oscillator, while the multi-degree-of-freedom matrix result is under CI verification; neither proves stability of the current XPBD implementation or floating-point runtime code. These are explicit research targets rather than existing capabilities.
