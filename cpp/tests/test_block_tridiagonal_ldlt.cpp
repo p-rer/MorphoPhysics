@@ -110,7 +110,7 @@ void test_known_spd_system(std::size_t block_count) {
     lower[block - 1] = multiply<B>(l[block - 1], d[block - 1]);
     const auto contribution = multiply<B>(
         multiply<B>(l[block - 1], d[block - 1]), transpose<B>(l[block - 1]));
-    diagonal[block] = add(d[block], contribution);
+    diagonal[block] = add<B>(d[block], contribution);
   }
 
   std::vector<double> exact(block_count * B);
