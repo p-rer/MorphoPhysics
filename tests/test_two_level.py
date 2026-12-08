@@ -247,5 +247,106 @@ class TwoLevelPreconditionerTests(unittest.TestCase):
                 multilevel_aggregate_sizes=(2, 2, 4),
             )
 
+
+    def q1_dense_prolongation(self, coarse_ids, weights, coarse_count):
+        node_count = coarse_ids.shape[0]
+        prolongation = np.zeros((2 * node_count, 2 * coarse_count))
+        for node in range(node_count):
+            for slot in range(coarse_ids.shape[1]):
+                group = int(coarse_ids[node, slot])
+                weight = float(weights[node, slot])
+                if group < 0 or weight == 0.0:
+                    continue
+                prolongation[2*node, 2*group] += weight
+                prolongation[2*node+1, 2*group+1] += weight
+        return prolongation
+
+    def test_q1_interpolation_preserves_constants_and_matches_galerkin_diagonal(self):
+        lattice = self.make_lattice(size=5)
+        dt = 1.0 / 60.0
+        for aggregate_size in (2, 3):
+            ids, weights, coarse_count = lattice._q1_coarse_map(aggregate_size)
+            np.testing.assert_allclose(
+                np.sum(weights, axis=1), 1.0, rtol=0.0, atol=1e-14
+            )
+            prolongation = self.q1_dense_prolongation(ids, weights, coarse_count)
+            expected_columns = np.linalg.matrix_rank(prolongation)
+            self.assertEqual(expected_columns, 2 * coarse_count)
+            coarse_dense = (
+                prolongation.T
+                @ lattice.dense_system_matrix(dt)
+                @ prolongation
+            )
+            actual_blocks = lattice._q1_coarse_diagonal_blocks(
+                dt, ids, weights, coarse_count
+            )
+            for group in range(coarse_count):
+                block = slice(2*group, 2*group+2)
+                np.testing.assert_allclose(
+                    actual_blocks[group],
+                    coarse_dense[block, block],
+                    rtol=1e-12,
+                    atol=1e-12,
+                )
+
+    def test_q1_coarse_action_matches_dense_block_diagonal_reference(self):
+        lattice = self.make_lattice(size=5)
+        dt = 1.0 / 60.0
+        ids, weights, coarse_count = lattice._q1_coarse_map(2)
+        prolongation = self.q1_dense_prolongation(ids, weights, coarse_count)
+        coarse_dense = (
+            prolongation.T
+            @ lattice.dense_system_matrix(dt)
+            @ prolongation
+        )
+        inverse_blocks = np.zeros_like(coarse_dense)
+        for group in range(coarse_count):
+            block = slice(2*group, 2*group+2)
+            inverse_blocks[block, block] = np.linalg.inv(
+                coarse_dense[block, block]
+            )
+        expected = prolongation @ inverse_blocks @ prolongation.T
+
+        apply = lattice._q1_coarse_correction(dt, 2)
+        rng = np.random.default_rng(79)
+        first = rng.normal(size=lattice.degree_of_freedom_count)
+        second = rng.normal(size=lattice.degree_of_freedom_count)
+        np.testing.assert_allclose(
+            apply(first), expected @ first, rtol=1e-11, atol=1e-11
+        )
+        self.assertAlmostEqual(
+            float(first @ apply(second)),
+            float(second @ apply(first)),
+            places=9,
+        )
+        self.assertGreater(float(first @ apply(first)), 0.0)
+
+    def test_q1_multilevel_prepared_pcg_matches_dense_reference(self):
+        lattice = self.make_lattice(size=5)
+        dt = 1.0 / 60.0
+        old_positions = lattice.positions.copy()
+        old_velocities = lattice.velocities.copy()
+        rhs = (
+            lattice.masses[:, None] * old_velocities
+            - dt * lattice.stiffness_matvec(old_positions)
+        ).reshape(-1)
+        expected = np.linalg.solve(lattice.dense_system_matrix(dt), rhs)
+        prepared = lattice.prepare_preconditioner(
+            dt,
+            "q1_multilevel_block_jacobi",
+            multilevel_aggregate_sizes=(2, 4),
+            multilevel_coarse_weight=0.1,
+        )
+        report = lattice.step(
+            dt,
+            preconditioner="q1_multilevel_block_jacobi",
+            prepared_preconditioner=prepared,
+        )
+        np.testing.assert_allclose(
+            lattice.velocities.reshape(-1), expected, rtol=1e-9, atol=1e-10
+        )
+        self.assertLessEqual(report["relative_residual"], lattice.tolerance)
+        self.assertEqual(report["preconditioner"], "q1_multilevel_block_jacobi")
+
 if __name__ == "__main__":
     unittest.main()
