@@ -91,7 +91,7 @@ After exporting actual rod phase systems as shown above, benchmark a batch of re
 OMP_NUM_THREADS=2 build/cpp/benchmark_batched_rod_phase_ldlt --input-dir build/rod-phase-systems --replicas 256 --samples 7 --output build/rod-phase-batch-benchmark.csv
 ```
 
-This exposes strand-level CPU parallelism; it does not parallelize the recurrence within one long tridiagonal system. Parallel cyclic reduction remains a separate GPU/long-strand candidate with different work and numerical-stability trade-offs. The Lean rest-state theorem establishes the SPD assumptions for each strand phase Hessian; a formal theorem for the aggregate block-diagonal batch operator remains future work.
+This exposes strand-level CPU parallelism; it does not parallelize the recurrence within one long tridiagonal system. In the initial two-thread GitHub Actions run, 3,072 systems (256 copies of 12 exported rod systems, totaling 1,026,048 phase DOFs) were solved 1.72x faster than the same in-process serial loop. This is a runner-specific batch measurement and should be remeasured on target hardware. Parallel cyclic reduction remains a separate GPU/long-strand candidate with different work and numerical-stability trade-offs. The Lean rest-state theorem establishes the SPD assumptions for each strand phase Hessian; a formal theorem for the aggregate block-diagonal batch operator remains future work.
 
 ## Python experiment: batched oscillator solver baseline
 
