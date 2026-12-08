@@ -108,7 +108,11 @@ def run_case(
     factor = factor_block_banded_ldlt(bands)
     factorization_microseconds = (time.perf_counter() - start) * 1e6
 
+    pcg_setup_start = time.perf_counter()
     diagonal_inverse = np.linalg.inv(bands[0])
+    pcg_preconditioner_setup_microseconds = (
+        time.perf_counter() - pcg_setup_start
+    ) * 1e6
 
     def block_jacobi(residual: np.ndarray) -> np.ndarray:
         return np.einsum(
@@ -173,6 +177,7 @@ def run_case(
     pcg_median = statistics.median(pcg_solve_times)
     rhs_total = rhs_count * repeats
     direct_amortized = direct_median + factorization_microseconds / rhs_total
+    pcg_amortized = pcg_median + pcg_preconditioner_setup_microseconds / rhs_total
     return {
         "blocks": block_count,
         "block_size": block_size,
@@ -187,8 +192,10 @@ def run_case(
         "factorization_microseconds": factorization_microseconds,
         "direct_median_microseconds_per_rhs": direct_median,
         "direct_amortized_microseconds_per_rhs": direct_amortized,
+        "pcg_preconditioner_setup_microseconds": pcg_preconditioner_setup_microseconds,
         "pcg_median_microseconds_per_rhs": pcg_median,
-        "direct_to_pcg_amortized_time_ratio": direct_amortized / pcg_median,
+        "pcg_amortized_microseconds_per_rhs": pcg_amortized,
+        "direct_to_pcg_amortized_time_ratio": direct_amortized / pcg_amortized,
         "pcg_median_iterations": statistics.median(pcg_iterations),
         "direct_max_true_relative_residual": max(direct_residuals),
         "pcg_max_true_relative_residual": max(pcg_residuals),
