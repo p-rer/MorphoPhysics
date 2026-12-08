@@ -116,13 +116,19 @@ def _build_cantilever(
         second_moments=moments,
     )
     shape = _mode_shape(coordinate)
-    slope = _mode_slope(coordinate, length)
     positions = rest_positions.copy()
     positions[:, 0] = amplitude * shape
-    rotations = np.stack([
-        so3_exp(np.array((0.0, amplitude * slope[i], 0.0)))
-        for i in range(node_count)
-    ])
+    # The current element shear quadrature uses the left nodal director.
+    # Keep the clamped first segment aligned with its fixed director, then
+    # align each remaining nodal director with its outgoing segment chord.
+    positions[1, 0] = positions[0, 0]
+    rotations = []
+    for index in range(node_count):
+        segment = min(index, node_count - 2)
+        edge = positions[segment + 1] - positions[segment]
+        angle = math.atan2(float(edge[0]), float(edge[2]))
+        rotations.append(so3_exp(np.array((0.0, angle, 0.0))))
+    rotations = np.stack(rotations)
     state = RodDynamicState(
         positions,
         rotations,
@@ -191,13 +197,18 @@ def run_case(
         amplitude=amplitude,
         shear_correction=shear_correction,
     )
+    initial_modal_amplitude = _modal_amplitude(state.positions, shape, coordinate)
+    initial_tip_displacement = float(state.positions[-1, 0])
+    initial_shape_residual = state.positions[:, 0] - initial_modal_amplitude * shape
+    initial_shape_rms_error = float(np.sqrt(np.mean(initial_shape_residual**2)))
+    initial_elastic = rod.elastic_energy(state.positions, state.rotations)
     initial_energy = _mechanical_energy(rod, state, mass)
     history = [{
         "time": 0.0,
-        "modal_amplitude": _modal_amplitude(state.positions, shape, coordinate),
-        "analytic_modal_amplitude": amplitude,
-        "tip_displacement": float(state.positions[-1, 0]),
-        "analytic_tip_displacement": amplitude,
+        "modal_amplitude": initial_modal_amplitude,
+        "analytic_modal_amplitude": initial_modal_amplitude,
+        "tip_displacement": initial_tip_displacement,
+        "analytic_tip_displacement": initial_tip_displacement,
         "absolute_nonlinear_residual": 0.0,
     }]
     max_residual = 0.0
@@ -227,13 +238,13 @@ def run_case(
         max_relative_residual = max(max_relative_residual, diagnostics.final_relative_residual)
         maximum_newton_iterations = max(maximum_newton_iterations, diagnostics.iterations)
         total_line_search_trials += diagnostics.line_search_trials
-        analytic_amplitude = amplitude * math.cos(frequency * state.time)
+        cosine = math.cos(frequency * state.time)
         history.append({
             "time": state.time,
             "modal_amplitude": _modal_amplitude(state.positions, shape, coordinate),
-            "analytic_modal_amplitude": analytic_amplitude,
+            "analytic_modal_amplitude": initial_modal_amplitude * cosine,
             "tip_displacement": float(state.positions[-1, 0]),
-            "analytic_tip_displacement": analytic_amplitude,
+            "analytic_tip_displacement": initial_tip_displacement * cosine,
             "absolute_nonlinear_residual": diagnostics.final_residual,
         })
 
@@ -265,10 +276,15 @@ def run_case(
         "maximum_absolute_residual": max_residual,
         "maximum_relative_residual": max_relative_residual,
         "initial_mechanical_energy": initial_energy,
+        "initial_shear_stretch_energy": float(initial_elastic["shear_stretch"]),
+        "initial_bend_twist_energy": float(initial_elastic["bend_twist"]),
+        "initial_shape_residual_rms_m": initial_shape_rms_error,
         "final_mechanical_energy": final_energy,
         "relative_mechanical_energy_change": (final_energy - initial_energy) / energy_scale,
         "euler_bernoulli_reference_frequency_rad_per_s": frequency,
-        "initial_tip_displacement_m": amplitude,
+        "requested_mode_amplitude_m": amplitude,
+        "initial_tip_displacement_m": initial_tip_displacement,
+        "initial_modal_amplitude_m": initial_modal_amplitude,
         "modal_rms_error_m": float(np.sqrt(np.mean(modal_delta**2))),
         "modal_max_abs_error_m": float(np.max(np.abs(modal_delta))),
         "tip_rms_error_m": float(np.sqrt(np.mean(tip_delta**2))),
@@ -353,7 +369,7 @@ def run_study(
             "young_modulus_pa": parameters.get("young_modulus", 1.0e6),
             "poisson_ratio": parameters.get("poisson_ratio", 0.3),
             "shear_correction": parameters.get("shear_correction", 1.0),
-            "initial_tip_displacement_m": parameters.get("amplitude", 1.0e-3),
+            "requested_continuum_mode_amplitude_m": parameters.get("amplitude", 1.0e-3),
             "node_counts": list(ordered_nodes),
             "time_steps_s": list(ordered_dts),
             "final_time_s": final_time,
