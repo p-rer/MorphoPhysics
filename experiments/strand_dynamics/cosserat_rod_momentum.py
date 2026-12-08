@@ -479,6 +479,8 @@ def implicit_euler_spatial_momentum_step(
                         external_torque=external_torque,
                         mass_damping=mass_damping,
                         stiffness_damping=stiffness_damping,
+                        inertia_mode=inertia_mode,
+                        elastic_hessian_mode=elastic_hessian_mode,
                         rotation_chart_limit=rotation_chart_limit,
                     )
                     candidate_squared = float(np.dot(
