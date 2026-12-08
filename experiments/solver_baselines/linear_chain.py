@@ -36,6 +36,8 @@ def conjugate_gradient(
     rhs: np.ndarray,
     diagonal: np.ndarray | None = None,
     *,
+    preconditioner_solve: Callable[[np.ndarray], np.ndarray] | None = None,
+    preconditioner_name: str | None = None,
     tolerance: float = 1e-10,
     max_iterations: int | None = None,
 ) -> LinearSolveResult:
@@ -44,11 +46,19 @@ def conjugate_gradient(
         raise ValueError("rhs must be a non-empty 1D array")
     if not np.all(np.isfinite(b)):
         raise ValueError("rhs must be finite")
-    preconditioner = "none" if diagonal is None else "jacobi"
+    if diagonal is not None and preconditioner_solve is not None:
+        raise ValueError("provide either a diagonal or a preconditioner callback, not both")
+    if preconditioner_solve is None and preconditioner_name is not None:
+        raise ValueError("preconditioner_name requires a preconditioner callback")
+    preconditioner = (
+        "none" if diagonal is None and preconditioner_solve is None
+        else "jacobi" if diagonal is not None
+        else preconditioner_name or "custom"
+    )
     d = np.ones_like(b) if diagonal is None else np.asarray(diagonal, dtype=np.float64)
     if d.shape != b.shape or not np.all(np.isfinite(d)):
         raise ValueError("preconditioner diagonal must be finite and match rhs")
-    if np.any(d <= 0.0):
+    if diagonal is not None and np.any(d <= 0.0):
         raise ValueError("preconditioner diagonal must be strictly positive")
     if not math.isfinite(tolerance) or tolerance <= 0.0:
         raise ValueError("tolerance must be finite and greater than zero")
@@ -61,8 +71,18 @@ def conjugate_gradient(
     if norm_b == 0.0:
         return LinearSolveResult(x, 0, 0.0, True, "cg", preconditioner)
 
+    def apply_preconditioner(residual: np.ndarray) -> np.ndarray:
+        value = (
+            np.asarray(preconditioner_solve(residual), dtype=np.float64)
+            if preconditioner_solve is not None
+            else residual / d
+        )
+        if value.shape != b.shape or not np.all(np.isfinite(value)):
+            raise FloatingPointError("preconditioner returned an invalid vector")
+        return value
+
     r = b.copy()
-    z = r / d
+    z = apply_preconditioner(r)
     p = z.copy()
     rz = float(np.dot(r, z))
     if not math.isfinite(rz) or rz <= 0.0:
@@ -97,7 +117,7 @@ def conjugate_gradient(
                 return LinearSolveResult(x_next, iteration, true_relative_residual, True, "cg", preconditioner)
             x = x_next
             r = true_residual
-            z = r / d
+            z = apply_preconditioner(r)
             p = z.copy()
             rz = float(np.dot(r, z))
             if not math.isfinite(rz) or rz <= 0.0:
@@ -105,7 +125,7 @@ def conjugate_gradient(
             relative_residual = true_relative_residual
             continue
 
-        z_next = r_next / d
+        z_next = apply_preconditioner(r_next)
         rz_next = float(np.dot(r_next, z_next))
         if not math.isfinite(rz_next) or rz_next <= 0.0:
             raise ArithmeticError("preconditioned residual lost positive definiteness")
