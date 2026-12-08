@@ -170,3 +170,37 @@ For angular momentum about a fixed origin, these relations yield
 Thus the remaining finite-step defect is predicted by the cross product of the backward-Euler position increment with the old nodal linear momentum. It vanishes for a single rigid translation/rotation update in special aligned cases, but is generally nonzero under non-rigid motion. Since each increment is O(Δt), the accumulated global defect is expected to be first order in Δt over a fixed time horizon, consistent with the measured 0.502–0.519 ratios.
 
 The ablation runner now records this predicted increment and the per-step discrepancy between the measured total-angular-momentum change and the predicted orbital-update defect for the undamped baseline. A focused regression test checks that the accumulated measured change agrees with the predicted sum. This is a discrete balance identity for the stated equations, not a claim that backward Euler conserves angular momentum. The new diagnostic does not apply unchanged to the Rayleigh-damped ablation, external loads, or constrained rods, where additional torque/work terms must be included. The full-head CI artifact is required before treating the regression as verified.
+
+
+## Gyroscopic term and configuration-dependent spatial inertia
+
+For a node whose body-frame sectional inertia is constant, let the spatial inertia and spatial angular velocity be
+
+    I(R) = R J_body Rᵀ,       ω = (Ṙ Rᵀ)∨.
+
+Under the spatial (left-trivialized) kinematics Ṙ = [ω]× R, the inertia derivative is
+
+    Ī = [ω]× I − I [ω]×.
+
+Consequently,
+
+    d(Iω)/dt = I ω̇ + Īω
+             = I ω̇ + ω × (Iω).
+
+The second term is the Euler gyroscopic term. It is not an additional external torque; it appears when the spatial angular momentum h = I(R)ω is differentiated while the body-frame inertia remains fixed. For isotropic sectional inertia, I commutes with every rotation and the term vanishes. For anisotropic sections or a general non-principal-axis angular velocity, it is generally nonzero.
+
+The current configuration-dependent backward-Euler residual uses the endpoint momentum difference
+
+    I(Rⁿ⁺¹) ωⁿ⁺¹ − I(Rⁿ) ωⁿ = Δt τⁿ⁺¹,
+
+with Rⁿ⁺¹ = Exp(φ^)Rⁿ and ωⁿ⁺¹ = φ/Δt for this one-step exponential update. Therefore the gyroscopic contribution is represented implicitly by the change in spatial inertia; adding a separate ω × (Iω) term to this momentum-difference residual would double-count it. This statement applies to the configuration-dependent-inertia branch. The frozen-inertia ablation sets I(Rⁿ⁺¹) = I(Rⁿ), thereby removing this inertia-transport contribution and changing the discrete equations.
+
+For a world-frame tangent perturbation η, the exact inertia derivative used in the Newton Jacobian is
+
+    D I(R)[η] = [η]× I − I [η]×.
+
+The Jacobian maps an increment-chart direction δφ to η = J_l(φ)δφ before applying this derivative. A focused regression test checks the directional derivative against a centered finite difference of Exp(±εη) I Exp(±εη)ᵀ and verifies the identity
+
+    (D I(R)[ω]) ω = ω × (Iω).
+
+This validates the inertia-transport/gyroscopic identity and its sign convention. It does not, by itself, establish the accuracy of the full nonlinear time integrator, the elastic torque discretization, or a general conservation property. The discrete angular-momentum balance experiment above remains a separate test of the complete accepted-step equations.
