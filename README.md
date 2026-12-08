@@ -179,6 +179,17 @@ build/cpp/verify_cosserat_block_system --input-dir build/cosserat-dynamic-system
 
 These checks validate the linearized Newton matrix and its block solver, not a native C++ nonlinear time integrator or a production-ready rod model. The nodal model is shearable and still requires time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against the DER baseline, and contact coupling.
 
+## Python reference: configuration-dependent sectional inertia and gyroscopic oracle
+
+The dynamic Cosserat step currently freezes each world-frame sectional inertia tensor over a time step and omits gyroscopic torque. Before changing that integrator, a separate analytical oracle now exposes the rigid-section equation in world coordinates:
+
+`I(R) = R J_body R^T`,
+`r = I(R) alpha + omega x (I(R) omega) - tau`.
+
+For a world-frame left perturbation `R(epsilon) = Exp(epsilon [delta_theta]) R`, the inertia derivative is `delta I = [delta_theta] I - I [delta_theta]`. The exact local Jacobians are checked for orientation, angular velocity, and angular acceleration. The angular-velocity block is `-[I omega]x + [omega]x I`; the orientation block differentiates both `I alpha` and the gyroscopic term. These are derivatives of the continuous rigid-section balance with world-frame `omega` and `alpha` held fixed, not yet the Jacobian of a fully discrete rod time step.
+
+The dedicated tests compare all derivative blocks with central finite differences, check spatial-inertia covariance under superposed world rotations, verify that gyroscopic torque does no instantaneous work, and check the spatial angular-momentum rate identity. Spherical inertia is a zero-gyroscopic limiting case. This module is an independent mathematical/numerical reference only: it does not alter `implicit_euler_step`, claim a complete flexible-rod inertial assembly, or establish a discrete energy/momentum-conserving integrator.
+
 ## Python experiment: free-rod momentum, energy, and objectivity diagnostics
 
 The free-rod study measures mechanical-energy and momentum balance for unconstrained, unforced local Cosserat rods. It covers straight, curved, and twisted rest configurations, three spatial resolutions, two time steps, and both conservative and Rayleigh-damped cases:
