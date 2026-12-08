@@ -175,6 +175,7 @@ class TwoLevelPreconditionerTests(unittest.TestCase):
         for node, block in enumerate(lattice._system_diagonal_blocks(dt)):
             expected[2*node:2*node+2, 2*node:2*node+2] = np.linalg.inv(block)
 
+        local_inverse = expected.copy()
         for aggregate_size in (2, 4):
             groups, coarse_count = lattice._coarse_grid_map(aggregate_size)
             prolongation = self.dense_prolongation(
