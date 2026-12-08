@@ -360,5 +360,54 @@ class DiscreteRodTests(unittest.TestCase):
                 if abs(row - column) > 1:
                     self.assertLess(abs(hessian[row, column]), 2e-7)
 
+    def test_material_phase_hessian_bands_match_gradient_jacobian(self):
+        rng = np.random.default_rng(163)
+        for positions in (straight_rod(), curved_rod(), helical_rod()):
+            with self.subTest(vertex_count=len(positions)):
+                base = self.make_rod(positions)
+                deformed = positions + rng.normal(
+                    scale=0.001, size=positions.shape
+                )
+                phases = base.rest_material_phases + rng.normal(
+                    scale=0.08, size=base.rest_material_phases.shape
+                )
+                diagonal, upper = base.elastic_material_phase_hessian_bands(
+                    deformed, material_phases=phases
+                )
+                dense = np.diag(diagonal)
+                if upper.size:
+                    dense += np.diag(upper, 1) + np.diag(upper, -1)
+                numerical = np.empty_like(dense)
+                step = 2e-6
+                for column in range(phases.size):
+                    plus = phases.copy()
+                    minus = phases.copy()
+                    plus[column] += step
+                    minus[column] -= step
+                    numerical[:, column] = (
+                        base.elastic_material_phase_gradient(
+                            deformed, material_phases=plus
+                        )
+                        - base.elastic_material_phase_gradient(
+                            deformed, material_phases=minus
+                        )
+                    ) / (2.0 * step)
+                np.testing.assert_allclose(
+                    dense, numerical, rtol=2e-6, atol=2e-8
+                )
+                np.testing.assert_allclose(dense, dense.T, atol=1e-12)
+                for row in range(phases.size):
+                    for column in range(phases.size):
+                        if abs(row - column) > 1:
+                            self.assertEqual(dense[row, column], 0.0)
+
+    def test_rest_material_phase_hessian_is_positive_definite(self):
+        for positions in (straight_rod(), curved_rod(), helical_rod()):
+            rod = self.make_rod(positions)
+            diagonal, upper = rod.elastic_material_phase_hessian_bands()
+            dense = np.diag(diagonal)
+            if upper.size:
+                dense += np.diag(upper, 1) + np.diag(upper, -1)
+            np.linalg.cholesky(dense)
 if __name__ == "__main__":
     unittest.main()
