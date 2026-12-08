@@ -255,5 +255,110 @@ class DiscreteRodTests(unittest.TestCase):
                 rod.bending_energy_twist_gradient(), 0.0, atol=1e-12
             )
 
+
+    def test_material_phase_energy_matches_increment_coordinates(self):
+        rng = np.random.default_rng(137)
+        for positions in (straight_rod(), curved_rod(), helical_rod()):
+            base = self.make_rod(positions)
+            twists = base.rest_twist_angles + rng.normal(
+                scale=0.1, size=base.rest_twist_angles.shape
+            )
+            deformed = positions + rng.normal(scale=0.002, size=positions.shape)
+            phases = DiscreteRod.twist_increments_to_material_phases(twists)
+            increment_energy = base.elastic_energy(
+                deformed, twist_angles=twists
+            )
+            phase_energy = base.elastic_energy_from_material_phases(
+                deformed, material_phases=phases
+            )
+            for key in ("stretch", "bend", "twist", "total"):
+                self.assertAlmostEqual(
+                    increment_energy[key], phase_energy[key], places=11
+                )
+
+    def test_twist_increment_and_material_phase_coordinates_round_trip(self):
+        twists = np.random.default_rng(139).normal(size=17)
+        phases = DiscreteRod.twist_increments_to_material_phases(twists)
+        recovered = DiscreteRod.material_phases_to_twist_increments(phases)
+        np.testing.assert_allclose(recovered, twists, rtol=0.0, atol=1e-15)
+
+    def test_material_phase_gradient_matches_finite_difference(self):
+        positions = helical_rod()
+        rest_twists = np.linspace(-0.1, 0.2, len(positions) - 2)
+        rod = DiscreteRod(
+            positions,
+            initial_twist_angles=rest_twists,
+            axial_rigidity=120.0,
+            bending_rigidity=(0.7, 1.6),
+            torsional_rigidity=0.8,
+        )
+        phases = rod.rest_material_phases + np.random.default_rng(149).normal(
+            scale=0.12, size=rod.rest_material_phases.shape
+        )
+        analytic = rod.elastic_material_phase_gradient(
+            material_phases=phases
+        )
+        numerical = np.empty_like(phases)
+        step = 1e-6
+        for index in range(phases.size):
+            plus = phases.copy()
+            minus = phases.copy()
+            plus[index] += step
+            minus[index] -= step
+            numerical[index] = (
+                rod.elastic_energy_from_material_phases(
+                    material_phases=plus
+                )["total"]
+                - rod.elastic_energy_from_material_phases(
+                    material_phases=minus
+                )["total"]
+            ) / (2.0 * step)
+        np.testing.assert_allclose(
+            analytic, numerical, rtol=3e-7, atol=3e-9
+        )
+
+    def test_material_phase_gradient_is_difference_transform_of_increment_gradient(self):
+        positions = curved_rod()
+        rod = self.make_rod(positions)
+        twists = rod.rest_twist_angles + np.random.default_rng(151).normal(
+            scale=0.1, size=rod.rest_twist_angles.shape
+        )
+        phases = DiscreteRod.twist_increments_to_material_phases(twists)
+        increment_gradient = rod.elastic_twist_gradient(
+            twist_angles=twists
+        )
+        phase_gradient = rod.elastic_material_phase_gradient(
+            material_phases=phases
+        )
+        expected = increment_gradient.copy()
+        if expected.size > 1:
+            expected[:-1] -= increment_gradient[1:]
+        np.testing.assert_allclose(
+            phase_gradient, expected, rtol=2e-11, atol=2e-11
+        )
+
+    def test_material_phase_energy_hessian_is_tridiagonal_for_fixed_geometry(self):
+        positions = helical_rod()
+        rod = self.make_rod(positions)
+        phases = rod.rest_material_phases + np.random.default_rng(157).normal(
+            scale=0.08, size=rod.rest_material_phases.shape
+        )
+        size = phases.size
+        hessian = np.empty((size, size))
+        step = 2e-6
+        for column in range(size):
+            plus = phases.copy()
+            minus = phases.copy()
+            plus[column] += step
+            minus[column] -= step
+            hessian[:, column] = (
+                rod.elastic_material_phase_gradient(material_phases=plus)
+                - rod.elastic_material_phase_gradient(material_phases=minus)
+            ) / (2.0 * step)
+        for row in range(size):
+            for column in range(size):
+                if abs(row - column) > 1:
+                    self.assertLess(abs(hessian[row, column]), 2e-7)
+
 if __name__ == "__main__":
     unittest.main()
