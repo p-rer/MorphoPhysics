@@ -10,6 +10,7 @@ The project investigates how physically plausible motion and deformation can be 
 - Reuse general physical models across different structures instead of building isolated solvers for every use case.
 - Keep assumptions about topology, scale, attachment, and boundary conditions explicit and as limited as practical.
 - Validate numerical behavior in Python before implementing performance-critical components in C++.
+- Use Lean 4 to formalize mathematical properties of idealized solver models.
 - Evaluate stability, constraint error, observable motion, and computational cost rather than relying on visual plausibility alone.
 
 ## Areas of investigation
@@ -18,7 +19,7 @@ The intended scope includes flexible filaments such as hair, fur, and tails; clo
 
 ## Development approach
 
-Python experiments are the first stage. Each experiment should isolate a physical question, expose its assumptions and parameters, and produce reproducible results. C++ implementation will follow when a model and its numerical behavior are sufficiently understood.
+Python experiments are the first stage. Each experiment should isolate a physical question, expose its assumptions and parameters, and produce reproducible results. Lean formalization is used to check mathematical implications under explicit assumptions. C++ implementation will follow when a model and its numerical behavior are sufficiently understood.
 
 The initial experiment focuses on a flexible strand. It provides a small test bed for attachment constraints, stretch and bend behavior, time integration, and stability. The experiment is deliberately independent of a renderer or a specific character representation.
 
@@ -26,7 +27,8 @@ The initial experiment focuses on a flexible strand. It provides a small test be
 
 - `experiments/`: numerical experiments and scripts.
 - `tests/`: automated checks for numerical behavior.
-- `cpp/`: future C++ implementation.
+- `MorphoPhysics/`: Lean formalization of idealized mathematical properties.
+- `cpp/`: future C++ runtime implementation.
 
 The layout will evolve as the validated models and implementation boundaries become clearer.
 
@@ -61,6 +63,20 @@ python -m experiments.solver_baselines.run --count 100000 --steps 240 --dt 0.016
 The experiment compares explicit Euler, symplectic Euler, and implicit Euler for independent linear oscillators. It reports batch throughput, state magnitudes, maximum trajectory error against the analytic damped-oscillator solution, per-step energy change, and the implicit equation residual. The timing excludes the separate analytic-reference replay.
 
 The NumPy implementation is a vectorized independent-system batch baseline. It is not a multithreaded solver for coupled constraints. A failed step that produces non-finite state or diagnostics is rejected without mutating the last valid state. The benchmark is intended to expose the stability/accuracy/cost trade-off before choosing a method for coupled deformable systems.
+
+## Lean formalization
+
+Build the Lean 4 project with:
+
+```bash
+lake build
+```
+
+Lean and Mathlib versions are pinned by `lean-toolchain`, `lakefile.toml`, and `lake-manifest.json`. The proofs concern exact mathematical models and do not, by themselves, prove the behavior of floating-point runtime implementations.
+
+## Project plan
+
+The physical scope, material models, contact strategy, solver architecture, formalization strategy, and development phases are documented in [PROJECT.md](PROJECT.md).
 
 ## Status
 
