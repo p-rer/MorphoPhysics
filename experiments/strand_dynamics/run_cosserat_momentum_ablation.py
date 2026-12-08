@@ -224,7 +224,7 @@ def run_study(
                         errors = _state_error(
                             candidate["final_state"],
                             reference["final_state"],
-                            0.7,
+                            float(np.sum(build_free_case(node_count, geometry)[0].rest_lengths)),
                         )
                     comparisons.append({
                         "nodes": node_count,
