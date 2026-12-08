@@ -1,0 +1,300 @@
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from .linear_chain import LinearSolveResult, SolverConvergenceError, conjugate_gradient
+
+
+class TriangularSpringLattice:
+    """Linearized central-force springs on a two-dimensional triangular lattice."""
+
+    def __init__(
+        self,
+        nx: int,
+        ny: int,
+        masses: np.ndarray,
+        edge_stiffness: float | np.ndarray,
+        positions: np.ndarray,
+        velocities: np.ndarray,
+        *,
+        mass_damping: float = 0.0,
+        stiffness_damping: float = 0.0,
+        tolerance: float = 1e-10,
+        max_iterations: int | None = None,
+    ) -> None:
+        if nx < 2 or ny < 2:
+            raise ValueError("nx and ny must both be at least two")
+        count = nx * ny
+        m = np.asarray(masses, dtype=np.float64)
+        x = np.asarray(positions, dtype=np.float64)
+        v = np.asarray(velocities, dtype=np.float64)
+        if m.shape != (count,) or x.shape != (count, 2) or v.shape != x.shape:
+            raise ValueError("masses must have shape (nx*ny,) and state arrays must have shape (nx*ny, 2)")
+        if not all(np.all(np.isfinite(a)) for a in (m, x, v)):
+            raise ValueError("masses and initial state must be finite")
+        if np.any(m <= 0.0):
+            raise ValueError("masses must be strictly positive")
+        if not math.isfinite(mass_damping) or mass_damping < 0.0:
+            raise ValueError("mass_damping must be finite and non-negative")
+        if not math.isfinite(stiffness_damping) or stiffness_damping < 0.0:
+            raise ValueError("stiffness_damping must be finite and non-negative")
+        if not math.isfinite(tolerance) or tolerance <= 0.0:
+            raise ValueError("tolerance must be finite and greater than zero")
+        if max_iterations is not None and max_iterations < 1:
+            raise ValueError("max_iterations must be positive")
+
+        edge_i: list[int] = []
+        edge_j: list[int] = []
+        directions: list[tuple[float, float]] = []
+        diagonal = (0.5, math.sqrt(3.0) * 0.5)
+        down_diagonal = (0.5, -math.sqrt(3.0) * 0.5)
+
+        for row in range(ny):
+            for column in range(nx):
+                node = row * nx + column
+                if column + 1 < nx:
+                    edge_i.append(node)
+                    edge_j.append(node + 1)
+                    directions.append((1.0, 0.0))
+                if row + 1 < ny:
+                    edge_i.append(node)
+                    edge_j.append(node + nx)
+                    directions.append(diagonal)
+                if column + 1 < nx and row > 0:
+                    edge_i.append(node)
+                    edge_j.append(node + nx - 1)
+                    directions.append(down_diagonal)
+
+        self.nx = nx
+        self.ny = ny
+        self.node_count = count
+        self.masses = m.copy()
+        self.edge_i = np.asarray(edge_i, dtype=np.int64)
+        self.edge_j = np.asarray(edge_j, dtype=np.int64)
+        self.directions = np.asarray(directions, dtype=np.float64)
+        stiffness = np.asarray(edge_stiffness, dtype=np.float64)
+        if stiffness.ndim == 0:
+            stiffness = np.full(len(edge_i), float(stiffness), dtype=np.float64)
+        if stiffness.shape != (len(edge_i),) or not np.all(np.isfinite(stiffness)):
+            raise ValueError("edge_stiffness must be a finite scalar or an array with one value per edge")
+        if np.any(stiffness < 0.0):
+            raise ValueError("edge stiffnesses must be non-negative")
+        self.edge_stiffness = stiffness.copy()
+        self.mass_damping = float(mass_damping)
+        self.stiffness_damping = float(stiffness_damping)
+        self.tolerance = float(tolerance)
+        self.max_iterations = max_iterations
+        self.positions = x.copy()
+        self.velocities = v.copy()
+        self.steps = 0
+
+        self.stiffness_diagonal_blocks = np.zeros((count, 2, 2), dtype=np.float64)
+        edge_blocks = self.edge_stiffness[:, None, None] * (
+            self.directions[:, :, None] * self.directions[:, None, :]
+        )
+        np.add.at(self.stiffness_diagonal_blocks, self.edge_i, edge_blocks)
+        np.add.at(self.stiffness_diagonal_blocks, self.edge_j, edge_blocks)
+
+        initial_energy = self.energy()
+        if not math.isfinite(initial_energy):
+            raise ValueError("initial state energy must be finite")
+
+    @property
+    def degree_of_freedom_count(self) -> int:
+        return 2 * self.node_count
+
+    def stiffness_matvec(self, vector: np.ndarray) -> np.ndarray:
+        values = np.asarray(vector, dtype=np.float64)
+        if values.shape != (self.node_count, 2):
+            raise ValueError("vector must have shape (nx*ny, 2)")
+        delta = values[self.edge_j] - values[self.edge_i]
+        strain = np.einsum("ij,ij->i", delta, self.directions)
+        edge_force = (self.edge_stiffness * strain)[:, None] * self.directions
+        result = np.zeros_like(values)
+        np.add.at(result, self.edge_i, -edge_force)
+        np.add.at(result, self.edge_j, edge_force)
+        return result
+
+    def stiffness_energy(self, positions: np.ndarray | None = None) -> float:
+        values = self.positions if positions is None else np.asarray(positions, dtype=np.float64)
+        if values.shape != (self.node_count, 2):
+            raise ValueError("positions must have shape (nx*ny, 2)")
+        delta = values[self.edge_j] - values[self.edge_i]
+        strain = np.einsum("ij,ij->i", delta, self.directions)
+        return 0.5 * float(np.dot(self.edge_stiffness, strain * strain))
+
+    def energy(self) -> float:
+        kinetic = 0.5 * float(np.sum(self.masses[:, None] * self.velocities * self.velocities))
+        return kinetic + self.stiffness_energy()
+
+    def _system_matvec(self, vector: np.ndarray, dt: float) -> np.ndarray:
+        values = vector.reshape(self.node_count, 2)
+        stiffness_vector = self.stiffness_matvec(values)
+        damping_vector = (
+            self.mass_damping * self.masses[:, None] * values
+            + self.stiffness_damping * stiffness_vector
+        )
+        result = (
+            self.masses[:, None] * values
+            + dt * damping_vector
+            + dt * dt * stiffness_vector
+        )
+        return result.reshape(-1)
+
+    def _system_diagonal(self, dt: float) -> np.ndarray:
+        stiffness_diagonal = np.diagonal(
+            self.stiffness_diagonal_blocks, axis1=1, axis2=2
+        )
+        return (
+            self.masses[:, None] * (1.0 + dt * self.mass_damping)
+            + (dt * self.stiffness_damping + dt * dt) * stiffness_diagonal
+        ).reshape(-1)
+
+    def _block_jacobi(self, dt: float):
+        identity = np.eye(2, dtype=np.float64)
+        blocks = (
+            self.masses[:, None, None] * (1.0 + dt * self.mass_damping) * identity[None, :, :]
+            + (dt * self.stiffness_damping + dt * dt) * self.stiffness_diagonal_blocks
+        )
+        a = blocks[:, 0, 0]
+        b = blocks[:, 0, 1]
+        c = blocks[:, 1, 1]
+        determinant = a * c - b * b
+        if not np.all(np.isfinite(determinant)) or np.any(determinant <= 0.0):
+            raise ArithmeticError("block-Jacobi diagonal blocks are not positive definite")
+
+        def apply(residual: np.ndarray) -> np.ndarray:
+            values = residual.reshape(self.node_count, 2)
+            result = np.empty_like(values)
+            result[:, 0] = (c * values[:, 0] - b * values[:, 1]) / determinant
+            result[:, 1] = (a * values[:, 1] - b * values[:, 0]) / determinant
+            return result.reshape(-1)
+
+        return apply
+
+    def dense_stiffness_matrix(self) -> np.ndarray:
+        size = self.degree_of_freedom_count
+        matrix = np.zeros((size, size), dtype=np.float64)
+        for edge in range(self.edge_i.size):
+            i = int(self.edge_i[edge])
+            j = int(self.edge_j[edge])
+            kdd = self.edge_stiffness[edge] * np.outer(
+                self.directions[edge], self.directions[edge]
+            )
+            i_slice = slice(2 * i, 2 * i + 2)
+            j_slice = slice(2 * j, 2 * j + 2)
+            matrix[i_slice, i_slice] += kdd
+            matrix[j_slice, j_slice] += kdd
+            matrix[i_slice, j_slice] -= kdd
+            matrix[j_slice, i_slice] -= kdd
+        return matrix
+
+    def dense_system_matrix(self, dt: float) -> np.ndarray:
+        if not math.isfinite(dt) or dt <= 0.0:
+            raise ValueError("dt must be finite and greater than zero")
+        stiffness = self.dense_stiffness_matrix()
+        mass = np.diag(np.repeat(self.masses, 2))
+        damping = self.mass_damping * mass + self.stiffness_damping * stiffness
+        return mass + dt * damping + dt * dt * stiffness
+
+    def step(
+        self,
+        dt: float,
+        external_force: np.ndarray | None = None,
+        *,
+        preconditioner: str = "block_jacobi",
+    ) -> dict[str, float | int | str]:
+        if not math.isfinite(dt) or dt <= 0.0:
+            raise ValueError("dt must be finite and greater than zero")
+        if preconditioner not in {"none", "jacobi", "block_jacobi"}:
+            raise ValueError("preconditioner must be none, jacobi, or block_jacobi")
+        force = (
+            np.zeros_like(self.positions)
+            if external_force is None
+            else np.asarray(external_force, dtype=np.float64)
+        )
+        if force.shape != (self.node_count, 2) or not np.all(np.isfinite(force)):
+            raise ValueError("external_force must be finite and have shape (nx*ny, 2)")
+
+        old_x = self.positions
+        old_v = self.velocities
+        energy_before = self.energy()
+        if not math.isfinite(energy_before):
+            raise FloatingPointError("current lattice energy is non-finite")
+        with np.errstate(over="ignore", invalid="ignore"):
+            rhs = (
+                self.masses[:, None] * old_v
+                - dt * self.stiffness_matvec(old_x)
+                + dt * force
+            ).reshape(-1)
+        if not np.all(np.isfinite(rhs)):
+            raise FloatingPointError("implicit lattice right-hand side is non-finite")
+
+        matvec = lambda vector: self._system_matvec(vector, dt)
+        if preconditioner == "none":
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        elif preconditioner == "jacobi":
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                self._system_diagonal(dt),
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        else:
+            result = conjugate_gradient(
+                matvec,
+                rhs,
+                preconditioner_solve=self._block_jacobi(dt),
+                preconditioner_name="block_jacobi",
+                tolerance=self.tolerance,
+                max_iterations=self.max_iterations,
+            )
+        if not result.converged:
+            raise SolverConvergenceError(result)
+
+        next_v = result.solution.reshape(self.node_count, 2)
+        next_x = old_x + dt * next_v
+        if not np.all(np.isfinite(next_x)) or not np.all(np.isfinite(next_v)):
+            raise FloatingPointError("candidate lattice state is non-finite")
+        with np.errstate(over="ignore", invalid="ignore"):
+            next_energy = (
+                0.5 * float(np.sum(self.masses[:, None] * next_v * next_v))
+                + self.stiffness_energy(next_x)
+            )
+            residual = matvec(result.solution) - rhs
+        if not math.isfinite(next_energy) or not np.all(np.isfinite(residual)):
+            raise FloatingPointError("candidate lattice energy or residual is non-finite")
+        rhs_norm = float(np.linalg.norm(rhs))
+        residual_norm = float(np.linalg.norm(residual))
+        relative_residual = residual_norm / rhs_norm if rhs_norm > 0.0 else residual_norm
+        if not math.isfinite(relative_residual):
+            raise FloatingPointError("normalized lattice residual is non-finite")
+        if relative_residual > self.tolerance:
+            raise SolverConvergenceError(
+                LinearSolveResult(
+                    result.solution,
+                    result.iterations,
+                    relative_residual,
+                    False,
+                    "cg",
+                    result.preconditioner,
+                )
+            )
+
+        self.positions = next_x
+        self.velocities = next_v
+        self.steps += 1
+        return {
+            "iterations": result.iterations,
+            "relative_residual": relative_residual,
+            "energy_change": next_energy - energy_before,
+            "preconditioner": result.preconditioner,
+        }
