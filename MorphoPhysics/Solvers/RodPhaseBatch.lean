@@ -4,6 +4,8 @@ noncomputable section
 
 namespace MorphoPhysics.Solvers
 
+open scoped MatrixOrder
+
 /-- A finite block-diagonal assembly of positive-semidefinite strand
 operators is positive semidefinite. -/
 theorem blockDiagonal_posSemidef_of_forall_posSemidef
@@ -43,7 +45,7 @@ theorem blockDiagonal_posDef_of_forall_posDef
     blockDiagonal_posSemidef_of_forall_posSemidef
       blocks (fun s => (hBlocks s).posSemidef)
   apply hSemidefinite.posDef_iff_isUnit.mpr
-  rw [isUnit_iff_isUnit_det, Matrix.det_blockDiagonal, IsUnit.prod_univ_iff]
+  rw [Matrix.isUnit_iff_isUnit_det, Matrix.det_blockDiagonal, IsUnit.prod_univ_iff]
   intro s
   exact (isUnit_iff_isUnit_det _).mp (hBlocks s).isUnit
 
