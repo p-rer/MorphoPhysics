@@ -1,0 +1,416 @@
+from __future__ import annotations
+
+import argparse
+import json
+import time
+from pathlib import Path
+
+import numpy as np
+
+from experiments.strand_dynamics.cosserat_dynamics import (
+    ImplicitEulerOptions,
+    RodDynamicState,
+    circular_section_properties,
+    implicit_euler_step,
+    implicit_euler_batch,
+    lumped_mass_properties,
+)
+from experiments.strand_dynamics.cosserat_rod import (
+    DiscreteCosseratRod,
+    so3_exp,
+    so3_log,
+)
+
+
+def _build_case(node_count: int, x_offset: float = 0.0) -> tuple[DiscreteCosseratRod, object, RodDynamicState]:
+    length = 0.8
+    radius = 0.004
+    density = 1200.0
+    young_modulus = 2.0e6
+    poisson_ratio = 0.35
+    shear_modulus = young_modulus / (2.0 * (1.0 + poisson_ratio))
+    shear_correction = 6.0 / 7.0
+    area, moments = circular_section_properties(radius)
+    parameter = np.linspace(0.0, 1.0, node_count)
+    positions = np.zeros((node_count, 3), dtype=np.float64)
+    positions[:, 0] = x_offset
+    positions[:, 2] = length * parameter
+    rotations = np.broadcast_to(np.eye(3), (node_count, 3, 3)).copy()
+    shear = np.diag((
+        shear_correction * shear_modulus * area,
+        shear_correction * shear_modulus * area,
+        young_modulus * area,
+    ))
+    curvature = np.diag((
+        young_modulus * moments[0],
+        young_modulus * moments[1],
+        shear_modulus * sum(moments),
+    ))
+    rod = DiscreteCosseratRod(
+        positions,
+        rotations,
+        shear_stiffness=shear,
+        curvature_stiffness=curvature,
+    )
+    mass = lumped_mass_properties(
+        rod,
+        density=density,
+        cross_section_area=area,
+        second_moments=moments,
+    )
+    linear_velocity = np.zeros_like(positions)
+    linear_velocity[:, 0] = 0.08 * np.sin(np.pi * parameter)
+    state = RodDynamicState(
+        positions.copy(),
+        rotations.copy(),
+        linear_velocity,
+        np.zeros_like(positions),
+        0.0,
+    )
+    return rod, mass, state
+
+
+def run_case(
+    node_count: int,
+    dt: float,
+    final_time: float,
+) -> tuple[dict[str, float | int], RodDynamicState]:
+    if node_count < 3:
+        raise ValueError("node_count must be at least three")
+    if not np.isfinite(dt) or dt <= 0.0 or not np.isfinite(final_time) or final_time <= 0.0:
+        raise ValueError("dt and final_time must be finite and positive")
+    steps = int(round(final_time / dt))
+    if steps < 1 or not np.isclose(steps * dt, final_time, rtol=1e-8, atol=1e-12):
+        raise ValueError("final_time must be an integer multiple of dt")
+
+    rod, mass, state = _build_case(node_count)
+    initial_state = state.copy()
+    options = ImplicitEulerOptions(
+        max_iterations=35,
+        relative_tolerance=2e-9,
+        absolute_tolerance=1e-14,
+        mass_damping=0.03,
+        stiffness_damping=0.001,
+        fixed_nodes=(0,),
+    )
+    maximum_residual = 0.0
+    maximum_absolute_residual = 0.0
+    maximum_linear_residual = 0.0
+    maximum_iterations = 0
+    line_search_trials = 0
+    damping_dissipation = 0.0
+    external_work = 0.0
+    mechanical_energy_change = 0.0
+    start = time.perf_counter()
+    for _ in range(steps):
+        result = implicit_euler_step(
+            rod,
+            state,
+            mass,
+            dt,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=options,
+        )
+        if not result.success:
+            raise RuntimeError(
+                f"dynamic Cosserat step failed for nodes={node_count}, dt={dt}: "
+                f"{result.diagnostics.status}"
+            )
+        state = result.state
+        diagnostics = result.diagnostics
+        maximum_residual = max(maximum_residual, diagnostics.final_relative_residual)
+        maximum_absolute_residual = max(maximum_absolute_residual, diagnostics.final_residual)
+        maximum_linear_residual = max(
+            maximum_linear_residual, diagnostics.maximum_linear_relative_residual
+        )
+        maximum_iterations = max(maximum_iterations, diagnostics.iterations)
+        line_search_trials += diagnostics.line_search_trials
+        damping_dissipation += diagnostics.damping_dissipation_estimate
+        external_work += diagnostics.external_work_estimate
+        mechanical_energy_change += diagnostics.mechanical_energy_change
+    elapsed = time.perf_counter() - start
+
+    return {
+        "nodes": node_count,
+        "dt": dt,
+        "rotation_coordinate_length_scale": float(np.sum(rod.rest_lengths)),
+        "steps": steps,
+        "simulated_time": steps * dt,
+        "wall_seconds": elapsed,
+        "milliseconds_per_step": 1000.0 * elapsed / steps,
+        "failure_count": 0,
+        "maximum_absolute_nonlinear_residual": maximum_absolute_residual,
+        "maximum_relative_nonlinear_residual": maximum_residual,
+        "maximum_relative_linear_residual": maximum_linear_residual,
+        "maximum_newton_iterations": maximum_iterations,
+        "line_search_trials": line_search_trials,
+        "damping_dissipation_estimate": damping_dissipation,
+        "external_work_estimate": external_work,
+        "mechanical_energy_change_sum": mechanical_energy_change,
+        "initial_elastic_energy": rod.elastic_energy(
+            initial_state.positions, initial_state.rotations
+        )["total"],
+        "final_elastic_energy": rod.elastic_energy(
+            state.positions, state.rotations
+        )["total"],
+        "tip_x": float(state.positions[-1, 0]),
+        "tip_y": float(state.positions[-1, 1]),
+        "tip_z": float(state.positions[-1, 2]),
+        "tip_speed": float(np.linalg.norm(state.linear_velocities[-1])),
+    }, state
+
+
+def run_batch_case(
+    strand_count: int,
+    node_count: int,
+    dt: float,
+    final_time: float,
+) -> dict[str, float | int | str]:
+    if strand_count < 1:
+        raise ValueError("strand_count must be positive")
+    steps = int(round(final_time / dt))
+    if steps < 1 or not np.isclose(steps * dt, final_time, rtol=1e-8, atol=1e-12):
+        raise ValueError("final_time must be an integer multiple of dt")
+
+    cases = [
+        _build_case(node_count, x_offset=0.025 * strand_index)
+        for strand_index in range(strand_count)
+    ]
+    rods = [case[0] for case in cases]
+    masses = [case[1] for case in cases]
+    states = [case[2] for case in cases]
+    options = ImplicitEulerOptions(
+        max_iterations=35,
+        relative_tolerance=2e-9,
+        absolute_tolerance=1e-14,
+        mass_damping=0.03,
+        stiffness_damping=0.001,
+        fixed_nodes=(0,),
+    )
+
+    maximum_nonlinear_residual = 0.0
+    maximum_linear_residual = 0.0
+    maximum_iterations = 0
+    total_line_search_trials = 0
+    total_damping_dissipation = 0.0
+    start = time.perf_counter()
+    for _ in range(steps):
+        results = implicit_euler_batch(
+            rods,
+            states,
+            masses,
+            dt,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=options,
+        )
+        if len(results) != strand_count:
+            raise RuntimeError("batch solver returned an inconsistent result count")
+        failures = [
+            (index, result.diagnostics.status)
+            for index, result in enumerate(results)
+            if not result.success
+        ]
+        if failures:
+            raise RuntimeError(f"independent strand batch failed: {failures}")
+        states = [result.state for result in results]
+        for result in results:
+            diagnostics = result.diagnostics
+            maximum_nonlinear_residual = max(
+                maximum_nonlinear_residual, diagnostics.final_relative_residual
+            )
+            maximum_linear_residual = max(
+                maximum_linear_residual,
+                diagnostics.maximum_linear_relative_residual,
+            )
+            maximum_iterations = max(maximum_iterations, diagnostics.iterations)
+            total_line_search_trials += diagnostics.line_search_trials
+            total_damping_dissipation += diagnostics.damping_dissipation_estimate
+    elapsed = time.perf_counter() - start
+    total_strand_steps = strand_count * steps
+    return {
+        "execution": "sequential_independent_reference",
+        "inter_strand_contact": False,
+        "strand_count": strand_count,
+        "nodes_per_strand": node_count,
+        "total_nodes": strand_count * node_count,
+        "dt": dt,
+        "final_time": final_time,
+        "steps": steps,
+        "wall_seconds": elapsed,
+        "milliseconds_per_frame": 1000.0 * elapsed / steps,
+        "milliseconds_per_strand_step": 1000.0 * elapsed / total_strand_steps,
+        "strand_steps_per_second": total_strand_steps / elapsed,
+        "failure_count": 0,
+        "maximum_relative_nonlinear_residual": maximum_nonlinear_residual,
+        "maximum_relative_linear_residual": maximum_linear_residual,
+        "maximum_newton_iterations": maximum_iterations,
+        "total_line_search_trials": total_line_search_trials,
+        "total_damping_dissipation_estimate": total_damping_dissipation,
+        "tip_positions": [
+            [float(value) for value in state.positions[-1]]
+            for state in states
+        ],
+    }
+
+
+def _resample_state(state: RodDynamicState, target_count: int) -> RodDynamicState:
+    source_count = len(state.positions)
+    source_parameter = np.linspace(0.0, 1.0, source_count)
+    target_parameter = np.linspace(0.0, 1.0, target_count)
+    positions = np.column_stack([
+        np.interp(target_parameter, source_parameter, state.positions[:, axis])
+        for axis in range(3)
+    ])
+    rotations = np.empty((target_count, 3, 3), dtype=np.float64)
+    for target_index, parameter in enumerate(target_parameter):
+        scaled = parameter * (source_count - 1)
+        left = min(int(np.floor(scaled)), source_count - 2)
+        fraction = scaled - left
+        if target_index == target_count - 1:
+            rotations[target_index] = state.rotations[-1]
+        else:
+            relative = state.rotations[left].T @ state.rotations[left + 1]
+            rotations[target_index] = (
+                state.rotations[left] @ so3_exp(fraction * so3_log(relative))
+            )
+    velocities = np.column_stack([
+        np.interp(target_parameter, source_parameter, state.linear_velocities[:, axis])
+        for axis in range(3)
+    ])
+    angular_velocities = np.column_stack([
+        np.interp(target_parameter, source_parameter, state.angular_velocities[:, axis])
+        for axis in range(3)
+    ])
+    return RodDynamicState(
+        positions, rotations, velocities, angular_velocities, state.time
+    )
+
+
+def _state_error(
+    reference: RodDynamicState,
+    candidate: RodDynamicState,
+) -> dict[str, float]:
+    sampled = (
+        reference
+        if len(reference.positions) == len(candidate.positions)
+        else _resample_state(reference, len(candidate.positions))
+    )
+    position_difference = candidate.positions - sampled.positions
+    rotation_angles = np.asarray([
+        np.linalg.norm(so3_log(sampled.rotations[i].T @ candidate.rotations[i]))
+        for i in range(len(candidate.positions))
+    ])
+    linear_velocity_difference = candidate.linear_velocities - sampled.linear_velocities
+    angular_velocity_difference = candidate.angular_velocities - sampled.angular_velocities
+    return {
+        "rms_position_error": float(np.sqrt(np.mean(np.sum(position_difference**2, axis=1)))),
+        "maximum_position_error": float(np.max(np.linalg.norm(position_difference, axis=1))),
+        "rms_orientation_error_rad": float(np.sqrt(np.mean(rotation_angles**2))),
+        "maximum_orientation_error_rad": float(np.max(rotation_angles)),
+        "rms_linear_velocity_error": float(
+            np.sqrt(np.mean(np.sum(linear_velocity_difference**2, axis=1)))
+        ),
+        "rms_angular_velocity_error": float(
+            np.sqrt(np.mean(np.sum(angular_velocity_difference**2, axis=1)))
+        ),
+    }
+
+
+def run_study(
+    node_counts: list[int],
+    dts: list[float],
+    final_time: float,
+) -> dict[str, object]:
+    nodes = sorted(set(node_counts))
+    time_steps = sorted(set(dts), reverse=True)
+    if len(nodes) < 2 or len(time_steps) < 2:
+        raise ValueError("the convergence study requires at least two node counts and two time steps")
+    runs: dict[tuple[int, float], tuple[dict[str, float | int], RodDynamicState]] = {}
+    for node_count in nodes:
+        for dt in time_steps:
+            runs[(node_count, dt)] = run_case(node_count, dt, final_time)
+
+    reference_nodes = nodes[-1]
+    reference_dt = time_steps[-1]
+    reference_state = runs[(reference_nodes, reference_dt)][1]
+
+    spatial = []
+    for node_count in nodes[:-1]:
+        metrics, state = runs[(node_count, reference_dt)]
+        spatial.append({
+            "nodes": node_count,
+            "reference_nodes": reference_nodes,
+            "dt": reference_dt,
+            **_state_error(reference_state, state),
+        })
+
+    temporal = []
+    for node_count in nodes:
+        fine_state = runs[(node_count, reference_dt)][1]
+        for dt in time_steps[:-1]:
+            coarse_state = runs[(node_count, dt)][1]
+            temporal.append({
+                "nodes": node_count,
+                "dt": dt,
+                "reference_dt": reference_dt,
+                **_state_error(fine_state, coarse_state),
+            })
+
+    combined = []
+    coarsest_dt = time_steps[0]
+    coarsest_nodes = nodes[0]
+    combined.append({
+        "nodes": coarsest_nodes,
+        "dt": coarsest_dt,
+        "reference_nodes": reference_nodes,
+        "reference_dt": reference_dt,
+        **_state_error(reference_state, runs[(coarsest_nodes, coarsest_dt)][1]),
+    })
+
+    return {
+        "model": "rooted_local_nodal_cosserat_rod",
+        "integrator": "implicit_euler",
+        "nonlinear_hessian": "gauss_newton",
+        "linear_solver": "python_block_tridiagonal_ldlt_reference",
+        "fixed_nodes": [0],
+        "rotational_residual_scaling": "torque divided by characteristic rest length; scaled residual is P^T r with P=diag(1,1,1,1/L,1/L,1/L)",
+        "coordinate_scale_default": "L = total rest length",
+        "absolute_nonlinear_residual_tolerance": 1e-14,
+        "relative_nonlinear_residual_tolerance": 2e-9,
+        "final_time": final_time,
+        "runs": [runs[(node_count, dt)][0] for node_count in nodes for dt in time_steps],
+        "independent_strand_batch_runs": [
+            run_batch_case(strand_count, reference_nodes, reference_dt, final_time)
+            for strand_count in (1, 4)
+        ],
+        "spatial_refinement_errors": spatial,
+        "time_refinement_errors": temporal,
+        "combined_refinement_error": combined[0],
+        "reference_is_finest_computed_run_not_exact_solution": True,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Run implicit-Euler local Cosserat rod timestep and resolution convergence study."
+    )
+    parser.add_argument("--nodes", type=int, nargs="+", default=[9, 17, 33])
+    parser.add_argument("--dts", type=float, nargs="+", default=[1.0 / 120.0, 1.0 / 240.0])
+    parser.add_argument("--final-time", type=float, default=1.0 / 30.0)
+    parser.add_argument("--output", type=Path, default=Path("build/cosserat-dynamics.json"))
+    args = parser.parse_args()
+    if any(node_count < 3 for node_count in args.nodes):
+        raise SystemExit("all node counts must be at least three")
+    if any(not np.isfinite(dt) or dt <= 0.0 for dt in args.dts):
+        raise SystemExit("all time steps must be finite and positive")
+    if not np.isfinite(args.final_time) or args.final_time <= 0.0:
+        raise SystemExit("final time must be finite and positive")
+
+    payload = run_study(args.nodes, args.dts, args.final_time)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps(payload, indent=2))
+
+
+if __name__ == "__main__":
+    main()

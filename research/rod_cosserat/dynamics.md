@@ -1,0 +1,95 @@
+# Dynamic local Cosserat rod: implicit-Euler reference
+
+## Scope
+
+This study adds a first dynamic reference integrator to the local nodal Cosserat model. Each node carries a world position x_i and a material orientation R_i in SO(3). The translational and rotational tangent variables are ordered as [dx_i, dtheta_i], where rotational perturbations are world-frame left increments. The formulation is a shearable Cosserat rod; it is not a Kirchhoff rod and does not impose inextensibility or zero shear.
+
+The implementation is a Python research reference. It is not yet a production C++ time integrator, a contact solver, or a validated avatar runtime.
+
+## Discrete inertia
+
+For rest edge lengths h_i, define nodal dual lengths by assigning half of each adjacent edge to each endpoint. The line mass is rho A and the nodal mass is
+
+    m_i = rho A ell_i^dual.
+
+For principal cross-section area moments I_1 and I_2, the polar moment is I_3 = I_1 + I_2. The nodal body-frame rotary inertia is
+
+    J_i^body = rho ell_i^dual diag(I_1, I_2, I_1 + I_2).
+
+The spatial tangent inertia at the start of a step is block diagonal, with translational block m_i I_3 and rotational block R_i J_i^body R_i^T. This is a one-dimensional sectional-inertia quadrature. It omits cross-section warping, gyroscopic terms, and higher-order inertia interpolation. Positive density, area, principal area moments, and all nodal masses/inertia tensors are required; no inertia floor is inserted.
+
+## Lie-group backward Euler
+
+For a time step h, solve for the total world-frame increment delta_i = [delta x_i, delta theta_i] using
+
+    x_i^{n+1} = x_i^n + delta x_i
+    R_i^{n+1} = Exp(delta theta_i) R_i^n
+    v_i^{n+1} = delta x_i / h
+    omega_i^{n+1} = delta theta_i / h.
+
+The angular velocity is spatial/world-frame. The rotational inertia is frozen at the beginning-of-step orientation in the Newton metric; this gives a first-order tangent-space approximation and omits gyroscopic and configuration-dependent inertia derivatives.
+
+With mass matrix M, external generalized force f, and Rayleigh damping C, the backward-Euler residual is
+
+    (M + h C) delta - h M u^n - h^2 f + h^2 grad E(q(delta)) = 0,
+
+where u^n stacks the old linear and angular velocities. The damping operator is frozen for the step as
+
+    C = alpha M + beta K_0,
+
+with K_0 the positive-semidefinite Gauss-Newton stiffness at the old configuration. alpha is mass-proportional damping (1/s) and beta is stiffness-proportional damping (s). This is a numerical Rayleigh model, not a calibrated viscoelastic constitutive law.
+
+The scalar objective whose gradient is the implemented residual is
+
+    Phi(delta) = 1/2 delta^T (M + h C) delta
+                 - delta^T (h M u^n + h^2 f)
+                 + h^2 E(q(delta)).
+
+## Nonlinear solve and sparsity
+
+Each edge energy depends only on its two endpoint configurations. Its strain Jacobian is assembled in world-left-trivialized coordinates. Because the unknown is the finite rotation vector delta_theta, the SO(3) left Jacobian maps coordinate variations to world tangent variations. The element Gauss-Newton blocks are transformed by this chart map before assembly.
+
+The linear system uses
+
+    H_GN = M + h C + h^2 T(delta)^T K_GN(q(delta)) T(delta),
+
+where K_GN is assembled from element-local J^T K J blocks and T is the block-diagonal SO(3) chart map. With node ordering, the result is 6x6 block tridiagonal. The mass matrix makes the damped Newton metric positive definite when all nodal masses and sectional inertias are positive and alpha,beta are non-negative. This statement concerns the Gauss-Newton system under those assumptions; it is not a proof that the exact nonlinear Hessian is positive definite.
+
+A no-pivot block LDL^T/Cholesky-Schur solver computes each Newton direction. Every solve recomputes the true banded linear residual. Armijo backtracking evaluates the actual nonlinear objective, not a quadratic prediction. Rotation increments near the SO(3) chart boundary are rejected. Non-finite states, non-positive Schur pivots, line-search failure, and iteration-limit exhaustion leave the caller's state unchanged.
+
+## Validation and limits
+
+The tests cover lumped mass conservation, positive sectional rotary inertia, a dense-reference block solve, chart-coordinate gradient differences at nonzero rotations, SPD of representative implicit Newton systems, free uniform translation, gravity loading, damping diagnostics, and transactional rollback. A Python exporter sends actual dynamic Newton matrices to the existing C++ block-tridiagonal LDL^T kernel for independent native solve comparison.
+
+The first convergence study must vary physical length, density, section, stiffness, node resolution, and time step while holding material quantities fixed. Results should include true nonlinear residuals, true linear residuals, Newton iterations, line-search trials, mechanical energy change, estimated damping dissipation, failures, and wall time. Hosted-runner times are environment-specific.
+
+This phase does not include end constraints, contact, friction, self-contact, aerodynamic forces, plasticity, or a full exact Newton Hessian. The local nodal model permits shear. Its behavior must be compared against the current DER baseline and a constrained or carefully regularized Kirchhoff limit before selecting a production strand model. The angular-momentum balance and gyroscopic response also require a separate verification stage.
+
+
+## Root attachment and convergence measurement
+
+A set of fully fixed nodal configurations can be supplied through `ImplicitEulerOptions.fixed_nodes`. These nodes are removed by principal-submatrix elimination; the remaining free nodes retain a block-tridiagonal matrix, with zero links across any fixed-node gaps. Fixed-node velocities and increments must be zero. Reactions at fixed nodes are not reconstructed in this phase. This provides a minimal strand-root attachment while keeping the constraint handling separate from the constitutive model.
+
+The convergence runner holds length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares coarse spatial solutions with the finest computed spatial solution at the same time step and coarse time-step solutions with the smallest computed time step at the same spatial resolution. Position fields are linearly resampled and rotations are interpolated geodesically on SO(3). The reference is the finest computed run, not an exact solution; observed errors therefore measure refinement consistency rather than absolute error or a proven convergence order.
+
+
+## Dimensionally consistent generalized-coordinate scaling
+
+The raw generalized residual combines translational forces (N) and rotational torques (N m). Its Euclidean norm is therefore not dimensionally homogeneous. A characteristic length L_c is used to scale the rotational coordinates:
+
+    z_i = [delta x_i, L_c delta theta_i]
+    delta_i = P z_i
+    P = diag(1, 1, 1, 1/L_c, 1/L_c, 1/L_c).
+
+The Newton equation is transformed by congruence:
+
+    H_z = P^T H_delta P
+    r_z = P^T r_delta.
+
+Thus the rotational residual components are divided by L_c and have force units, and the transformed matrix remains symmetric positive definite whenever the physical Gauss-Newton matrix is SPD and P is nonsingular. The default L_c is the total rest length; `ImplicitEulerOptions.rotation_length_scale` allows an explicit numerical override. This value is a coordinate/preconditioning scale, not a material parameter. The physical increment used to update positions and orientations is recovered as delta = P z. The energy, constitutive parameters, and physical trajectory are unchanged by the coordinate transformation. Absolute and relative nonlinear residual norms are measured in this scaled system.
+
+
+
+## Independent multi-strand reference execution
+
+\`implicit_euler_batch\` advances a sequence of independent rod systems with common time step and gravity, optionally using per-strand external loads and solver options. Each strand retains its own state, mass properties, Newton solve, and diagnostics. A numerical failure is reported for that strand and does not prevent the remaining independent strands from advancing; malformed batch inputs are rejected before execution. The reference implementation is deliberately sequential Python and contains no inter-strand contact or shared constraints. Its batch timing measures independent-object execution overhead only, not parallel throughput or a production hair solver.

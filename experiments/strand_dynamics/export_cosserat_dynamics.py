@@ -1,0 +1,161 @@
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+import numpy as np
+
+from experiments.strand_dynamics.cosserat_dynamics import (
+    ImplicitEulerOptions,
+    RodDynamicState,
+    assemble_implicit_euler_newton_system,
+    circular_section_properties,
+    lumped_mass_properties,
+)
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+
+
+def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.ndarray | int | float]:
+    if node_count < 2:
+        raise ValueError("node_count must be at least two")
+    if not np.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and positive")
+    rng = np.random.default_rng(seed)
+    parameter = np.linspace(0.0, 1.0, node_count)
+    rest_positions = np.column_stack((
+        0.04 * np.cos(0.8 * np.pi * parameter),
+        0.03 * np.sin(0.8 * np.pi * parameter),
+        0.7 * parameter,
+    ))
+    rest_rotations = np.broadcast_to(np.eye(3), (node_count, 3, 3)).copy()
+    radius = 0.008
+    density = 950.0
+    young = 8.0e5
+    poisson = 0.32
+    shear_modulus = young / (2.0 * (1.0 + poisson))
+    area, moments = circular_section_properties(radius)
+    shear = np.diag((
+        0.85 * shear_modulus * area,
+        0.85 * shear_modulus * area,
+        young * area,
+    ))
+    curvature = np.diag((
+        young * moments[0],
+        young * moments[1],
+        shear_modulus * sum(moments),
+    ))
+    rod = DiscreteCosseratRod(
+        rest_positions, rest_rotations,
+        shear_stiffness=shear, curvature_stiffness=curvature,
+    )
+    mass = lumped_mass_properties(
+        rod, density=density, cross_section_area=area,
+        second_moments=moments,
+    )
+    positions = rest_positions + rng.normal(scale=8e-4, size=rest_positions.shape)
+    rotations = np.stack([
+        so3_exp(rng.normal(scale=0.018, size=3)) @ rest_rotations[index]
+        for index in range(node_count)
+    ])
+    linear_velocity = rng.normal(scale=0.015, size=rest_positions.shape)
+    angular_velocity = rng.normal(scale=0.02, size=rest_positions.shape)
+    linear_velocity[0] = 0.0
+    angular_velocity[0] = 0.0
+    state = RodDynamicState(
+        positions, rotations, linear_velocity, angular_velocity, 0.0
+    )
+    options = ImplicitEulerOptions(
+        mass_damping=0.04,
+        stiffness_damping=0.0015,
+        relative_tolerance=1e-10,
+        fixed_nodes=(0,),
+    )
+    system = assemble_implicit_euler_newton_system(
+        rod, state, mass, dt,
+        gravity=np.array((0.0, -9.81, 0.0)),
+        options=options,
+    )
+    diagonal = np.asarray(system["diagonal"], dtype=np.float64)
+    lower = np.asarray(system["lower"], dtype=np.float64)
+    rhs = np.asarray(system["rhs"], dtype=np.float64).reshape(-1)
+    block_count = len(diagonal)
+    dense = np.zeros((6 * block_count, 6 * block_count), dtype=np.float64)
+    for index in range(block_count):
+        current = slice(6 * index, 6 * (index + 1))
+        dense[current, current] = diagonal[index]
+        if index + 1 < block_count:
+            following = slice(6 * (index + 1), 6 * (index + 2))
+            dense[following, current] = lower[index]
+            dense[current, following] = lower[index].T
+    try:
+        np.linalg.cholesky(dense)
+        reference = np.linalg.solve(dense, rhs)
+    except np.linalg.LinAlgError as error:
+        raise AssertionError("implicit Cosserat Newton matrix is not SPD") from error
+    residual = dense @ reference - rhs
+    relative_residual = float(
+        np.linalg.norm(residual) / max(np.linalg.norm(rhs), 1e-30)
+    )
+    if not np.isfinite(relative_residual) or relative_residual > 2e-11:
+        raise AssertionError("dense implicit Newton reference residual exceeded tolerance")
+    return {
+        "block_size": 6,
+        "block_count": block_count,
+        "diagonal_blocks": diagonal,
+        "lower_blocks": lower,
+        "rhs": rhs,
+        "reference_solution": reference,
+        "relative_residual": relative_residual,
+        "dt": dt,
+    }
+
+
+def write_system(path: Path, system: dict[str, np.ndarray | int | float]) -> None:
+    diagonal = np.asarray(system["diagonal_blocks"], dtype=np.float64)
+    lower = np.asarray(system["lower_blocks"], dtype=np.float64)
+    rhs = np.asarray(system["rhs"], dtype=np.float64)
+    reference = np.asarray(system["reference_solution"], dtype=np.float64)
+    block_size = int(system["block_size"])
+    block_count = int(system["block_count"])
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write("MORPHO_COSSERAT_BLOCK_SYSTEM 1\n")
+        stream.write(f"{block_size} {block_count}\n")
+        for block in diagonal:
+            stream.write(" ".join(f"{value:.17e}" for value in block.reshape(-1)) + "\n")
+        for block in lower:
+            stream.write(" ".join(f"{value:.17e}" for value in block.reshape(-1)) + "\n")
+        stream.write(" ".join(f"{value:.17e}" for value in rhs) + "\n")
+        stream.write(" ".join(f"{value:.17e}" for value in reference) + "\n")
+
+
+def export_systems(
+    node_counts: list[int], dts: list[float], seeds: list[int], output_dir: Path
+) -> list[Path]:
+    output_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for node_count in node_counts:
+        for dt in dts:
+            for seed in seeds:
+                system = build_dynamic_system(node_count, dt, seed)
+                path = output_dir / f"cosserat_dynamic_n{node_count}_dt{dt:.8g}_seed{seed}.txt"
+                write_system(path, system)
+                paths.append(path)
+    return paths
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="Export implicit Cosserat Newton systems for native C++ LDLT verification."
+    )
+    parser.add_argument("--nodes", type=int, nargs="+", default=[3, 5, 8])
+    parser.add_argument("--dts", type=float, nargs="+", default=[1.0 / 120.0, 1.0 / 60.0])
+    parser.add_argument("--seeds", type=int, nargs="+", default=[1729, 1730])
+    parser.add_argument("--output-dir", type=Path, required=True)
+    args = parser.parse_args()
+    paths = export_systems(args.nodes, args.dts, args.seeds, args.output_dir)
+    for path in paths:
+        print(path)
+
+
+if __name__ == "__main__":
+    main()

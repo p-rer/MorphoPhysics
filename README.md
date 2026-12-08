@@ -158,6 +158,27 @@ The stiffness field is fixed independently of the preconditioner. It contains tw
 
 Each individual line variant remains a global non-overlapping partition. The additive variant combines the three global actions; it is not a local-direction or overlapping Schwarz method. Its purpose is to test whether coupling several global line families improves iteration counts enough to justify their added application cost. The model is still a linearized triangular spring lattice, not a nonlinear orthotropic shell or a calibrated cloth constitutive model.
 
+## Python experiment: dynamic local Cosserat rod
+
+The local nodal Cosserat reference now has a first implicit-Euler dynamics layer. Each node carries position and a proper rotation, with world-frame translational and angular velocities. Nodal mass and sectional rotary inertia are obtained from density, cross-section area, principal area moments, and rest-edge dual lengths. The step solves a nonlinear backward-Euler objective using exact first energy derivatives, chart-transformed Gauss-Newton blocks, a no-pivot 6x6 block-tridiagonal LDLT reference solver, and Armijo backtracking.
+
+Fully fixed nodes can be eliminated from the path system; the reference runner fixes node 0 as a strand-root attachment, and the reduced matrix remains block tridiagonal (with zero links across fixed-node gaps). Fixed-node velocities must be zero and reaction forces are not reconstructed in this phase. A failed nonlinear solve, non-positive Schur pivot, non-finite candidate, or failed line search returns the original state without mutation. The generalized residual is scaled dimensionally consistently by dividing rotational torque components by the characteristic length (default: total rest length), and the Newton matrix is transformed by the matching congruence; this is a numerical coordinate scale, not a material parameter. The linear residual is recomputed from the assembled scaled bands. Rayleigh damping is frozen per step as mass-proportional damping plus a stiffness-proportional term based on the initial-configuration Gauss-Newton stiffness. Rotational inertia is also frozen at the start of the step; gyroscopic effects, general articulated-joint constraints, and contact are not included.
+
+Run the small deterministic timestep/resolution study:
+
+```bash
+python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 9 17 33 --dts 0.0083333333 0.0041666667 --final-time 0.0333333333 --output build/cosserat-dynamics.json
+```
+
+The study holds physical length, density, cross-section, elastic moduli, initial continuum velocity profile, gravity, and final simulation time fixed. It compares spatial refinement against the finest computed mesh and time refinement against the smallest computed step, reporting RMS and maximum position errors, orientation-angle errors on SO(3), velocity errors, true nonlinear and linear residuals, Newton iterations, line-search trials, damping and energy diagnostics, and wall time. The reference is the finest computed run, not an exact solution, so these are refinement-consistency measurements rather than absolute-error or convergence-order proofs. The same study also steps independent batches of one and four rooted strands. This Python reference batch is sequential and intentionally has no inter-strand contact; it establishes per-strand state/failure isolation and reports sequential throughput, not parallel speedup. The Python reference is also used to export actual implicit Newton matrices for verification by the existing C++ block-tridiagonal LDLT kernel:
+
+```bash
+python -m experiments.strand_dynamics.export_cosserat_dynamics --nodes 3 5 8 --dts 0.0083333333 0.0166666667 --seeds 1729 1730 --output-dir build/cosserat-dynamic-systems
+build/cpp/verify_cosserat_block_system --input-dir build/cosserat-dynamic-systems
+```
+
+These checks validate the linearized Newton matrix and its block solver, not a native C++ nonlinear time integrator or a production-ready rod model. The nodal model is shearable and still requires time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against the DER baseline, and contact coupling.
+
 ## Lean formalization
 
 Build the Lean 4 project with:
