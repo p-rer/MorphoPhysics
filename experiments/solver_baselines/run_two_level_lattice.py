@@ -170,8 +170,12 @@ def run_case(
         "seed": seed,
         "method": method,
         "aggregate_size": aggregate_size if method == "two_level_block_jacobi" else None,
-        "aggregate_sizes": aggregate_sizes if method == "multilevel_block_jacobi" else None,
-        "coarse_weight": coarse_weight if method == "multilevel_block_jacobi" else None,
+        "aggregate_sizes": aggregate_sizes if method in {
+            "multilevel_block_jacobi", "q1_multilevel_block_jacobi"
+        } else None,
+        "coarse_weight": coarse_weight if method in {
+            "multilevel_block_jacobi", "q1_multilevel_block_jacobi"
+        } else None,
         "setup_microseconds": setup_time,
         "repeats_completed": repeats_completed,
         "steps_per_repeat": steps,
@@ -282,17 +286,35 @@ def main() -> None:
                 coarse_weight=coarse_weight,
                 method="multilevel_block_jacobi",
             ))
+        for coarse_weight in args.coarse_weights:
+            results.append(run_case(
+                size,
+                mass_ratio=mass_ratio,
+                stiffness_ratio=stiffness_ratio,
+                anisotropy_ratio=anisotropy,
+                dt=dt,
+                seed=seed,
+                tolerance=args.tolerance,
+                steps=args.steps,
+                repeats=args.repeats,
+                warmup=args.warmup,
+                aggregate_size=args.aggregate_size,
+                aggregate_sizes=tuple(args.aggregate_sizes),
+                coarse_weight=coarse_weight,
+                method="q1_multilevel_block_jacobi",
+            ))
 
     output = json.dumps({
-        "experiment": "prepared_additive_multilevel_coarse_correction_vs_block_jacobi",
+        "experiment": "prepared_piecewise_constant_and_q1_multilevel_coarse_corrections_vs_block_jacobi",
         "configuration": vars(args),
         "results": results,
         "interpretation": (
-            "The prolongation is piecewise constant over deterministic geometric "
-            "aggregates. The exact two-level option adds Z (Z^T A Z)^-1 Z^T to fine "
-            "Block-Jacobi. The multilevel option adds the block-diagonal inverse of each "
-            "coarse Galerkin operator, prolonged back to the fine grid, at all requested "
-            "aggregate sizes. Each term is SPD or positive semidefinite in exact arithmetic. "
+            "Piecewise-constant aggregate interpolation and bilinear Q1 interpolation "
+            "are compared. The exact two-level option adds Z (Z^T A Z)^-1 Z^T to fine "
+            "Block-Jacobi. The piecewise-constant and Q1 multilevel options add the "
+            "block-diagonal inverse of each coarse Galerkin operator, prolonged back to "
+            "the fine grid, at all requested aggregate sizes. Each term is SPD or positive "
+            "semidefinite in exact arithmetic. "
             "Preconditioners are built once per fixed operator/timestep and reused across "
             "warm-up and measured steps. Setup cost is reported separately and also "
             "amortized over measured steps. The dense coarse inverse remains a small-system "
