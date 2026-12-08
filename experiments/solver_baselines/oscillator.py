@@ -131,6 +131,7 @@ class OscillatorBatch:
         v = self.velocities
         energy_before = self.energy()
         equation_residual: np.ndarray | None = None
+        normalized_residual: np.ndarray | None = None
 
         with np.errstate(over="ignore", invalid="ignore", divide="ignore"):
             if method == "explicit_euler":
@@ -147,10 +148,15 @@ class OscillatorBatch:
                     raise FloatingPointError("non-finite implicit-system denominator; the previous state was preserved")
                 next_v = (self.mass * v - dt * self.stiffness * x) / denominator
                 next_x = x + dt * next_v
-                equation_residual = (
-                    self.mass * (next_v - v)
-                    + dt * self.damping * next_v
-                    + dt * self.stiffness * next_x
+                inertial_term = self.mass * (next_v - v)
+                damping_term = dt * self.damping * next_v
+                elastic_term = dt * self.stiffness * next_x
+                equation_residual = inertial_term + damping_term + elastic_term
+                residual_scale = (
+                    np.abs(inertial_term) + np.abs(damping_term) + np.abs(elastic_term)
+                )
+                normalized_residual = np.abs(equation_residual) / np.maximum(
+                    residual_scale, np.finfo(np.float64).tiny
                 )
 
             next_energy = 0.5 * (
@@ -165,7 +171,10 @@ class OscillatorBatch:
         energy_change = next_energy - energy_before
         if not np.all(np.isfinite(energy_change)):
             raise FloatingPointError("non-finite energy change; the previous state was preserved")
-        if equation_residual is not None and not np.all(np.isfinite(equation_residual)):
+        if equation_residual is not None and (
+            not np.all(np.isfinite(equation_residual))
+            or not np.all(np.isfinite(normalized_residual))
+        ):
             raise FloatingPointError("non-finite implicit equation residual; the previous state was preserved")
 
         self.positions = next_x
@@ -173,10 +182,13 @@ class OscillatorBatch:
         self.steps += 1
 
         residual_max = None
+        normalized_residual_max = None
         if equation_residual is not None:
             residual_max = float(np.max(np.abs(equation_residual)))
+            normalized_residual_max = float(np.max(normalized_residual))
 
         return {
             "max_energy_change": float(np.max(energy_change)),
             "max_equation_residual": residual_max,
+            "max_normalized_equation_residual": normalized_residual_max,
         }
