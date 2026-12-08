@@ -278,3 +278,112 @@ class DiscreteRod:
             * (twists - self.rest_twist_angles)
             / joint_lengths
         )
+
+    def bending_energy_twist_gradient(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        twist_angles: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Return the exact bending-energy gradient w.r.t. joint twist increments.
+
+        A joint twist increment rotates every downstream material frame about
+        its local tangent. The angle derivative is accumulated with suffix
+        sums, giving linear work in the number of rod segments.
+        """
+        points = self.rest_positions if positions is None else np.asarray(
+            positions, dtype=np.float64
+        )
+        if points.shape != self.rest_positions.shape or not np.all(np.isfinite(points)):
+            raise ValueError("positions must be finite and have the rest-position shape")
+
+        edges = np.diff(points, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        if np.any(lengths <= 1e-12):
+            raise ValueError("adjacent rod vertices must not overlap")
+        tangents = edges / lengths[:, None]
+
+        twists = (
+            self.rest_twist_angles
+            if twist_angles is None
+            else np.asarray(twist_angles, dtype=np.float64)
+        )
+        if twists.shape != self.rest_twist_angles.shape or not np.all(np.isfinite(twists)):
+            raise ValueError("twist_angles must be finite with one value per interior joint")
+
+        director = (
+            self.initial_director
+            if initial_director is None
+            else np.asarray(initial_director, dtype=np.float64)
+        )
+        frames = self._material_frames(tangents, twists, director)
+        director1, director2 = frames
+
+        joint_lengths = 0.5 * (self.rest_lengths[:-1] + self.rest_lengths[1:])
+        curvature = self._curvature_components(tangents, frames)
+        curvature_delta = curvature - self.rest_curvature
+        curvature_gradient = (
+            curvature_delta * self.bending_rigidity[None, :] / joint_lengths[:, None]
+        )
+
+        frame_from = np.empty_like(curvature)
+        frame_to = np.empty_like(curvature)
+        for joint in range(len(joint_lengths)):
+            first = tangents[joint]
+            second = tangents[joint + 1]
+            denominator = 1.0 + float(np.clip(np.dot(first, second), -1.0, 1.0))
+            if denominator <= 1e-10:
+                raise ValueError("adjacent rod tangents must not be antiparallel")
+            curvature_binormal = 2.0 * np.cross(first, second) / denominator
+
+            from_derivative = np.array((
+                0.5 * float(np.dot(
+                    curvature_binormal,
+                    np.cross(first, director2[joint]),
+                )),
+                -0.5 * float(np.dot(
+                    curvature_binormal,
+                    np.cross(first, director1[joint]),
+                )),
+            ))
+            to_derivative = np.array((
+                0.5 * float(np.dot(
+                    curvature_binormal,
+                    np.cross(second, director2[joint + 1]),
+                )),
+                -0.5 * float(np.dot(
+                    curvature_binormal,
+                    np.cross(second, director1[joint + 1]),
+                )),
+            ))
+            frame_from[joint] = curvature_gradient[joint] * from_derivative
+            frame_to[joint] = curvature_gradient[joint] * to_derivative
+
+        from_scalar = np.sum(frame_from, axis=1)
+        to_scalar = np.sum(frame_to, axis=1)
+        suffix_from = np.cumsum(from_scalar[::-1])[::-1]
+        suffix_to = np.cumsum(to_scalar[::-1])[::-1]
+        gradient = suffix_to.copy()
+        if gradient.size > 1:
+            gradient[:-1] += suffix_from[1:]
+        return gradient
+
+    def elastic_twist_gradient(
+        self,
+        positions: np.ndarray | None = None,
+        *,
+        initial_director: np.ndarray | None = None,
+        twist_angles: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Return the total elastic-energy gradient w.r.t. joint twist increments."""
+        twists = (
+            self.rest_twist_angles
+            if twist_angles is None
+            else np.asarray(twist_angles, dtype=np.float64)
+        )
+        return self.bending_energy_twist_gradient(
+            positions,
+            initial_director=initial_director,
+            twist_angles=twists,
+        ) + self.twist_energy_gradient(twists)
