@@ -2,6 +2,8 @@ import Mathlib
 
 namespace MorphoPhysics.Stability
 
+noncomputable section
+
 /-- Mechanical energy of a one-dimensional damped linear oscillator. -/
 def oscillatorEnergy (mass stiffness position velocity : ℝ) : ℝ :=
   (mass * velocity ^ 2 + stiffness * position ^ 2) / 2
@@ -63,6 +65,10 @@ theorem implicitEuler_energy_nonincreasing
         + dt * damping * nextVelocity
         + dt * stiffness * nextPosition) * nextVelocity = 0 := by
     simpa using congrArg (fun value : ℝ => value * nextVelocity) hMomentum
+  have hPotentialWork :
+      stiffness * nextPosition * (nextPosition - position)
+        = stiffness * nextPosition * (dt * nextVelocity) := by
+    exact congrArg (fun displacement : ℝ => stiffness * nextPosition * displacement) hPositionDelta
   have hEnergyIdentity :
       oscillatorEnergy mass stiffness nextPosition nextVelocity
         - oscillatorEnergy mass stiffness position velocity
@@ -70,7 +76,7 @@ theorem implicitEuler_energy_nonincreasing
           - (mass * (nextVelocity - velocity) ^ 2) / 2
           - (stiffness * (nextPosition - position) ^ 2) / 2 := by
     simp [oscillatorEnergy]
-    nlinarith [hWork, hPositionDelta]
+    nlinarith [hWork, hPositionDelta, hPotentialWork]
   have hDamping :
       0 ≤ dt * damping * nextVelocity ^ 2 :=
     mul_nonneg (mul_nonneg hDt.le hDamping) (sq_nonneg nextVelocity)
