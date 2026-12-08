@@ -4,6 +4,7 @@ import argparse
 from itertools import product
 import json
 import math
+from pathlib import Path
 from statistics import median
 import time
 
@@ -268,8 +269,9 @@ def main() -> None:
         ),
     }, indent=2)
     if args.output:
-        with open(args.output, "w", encoding="utf-8") as file:
-            file.write(output + "\n")
+        output_path = Path(args.output)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(output + "\n", encoding="utf-8")
     print(output)
 
 
