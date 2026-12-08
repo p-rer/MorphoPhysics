@@ -88,7 +88,7 @@ def main() -> None:
             dt=dt,
             tolerance=args.tolerance,
         )
-        for preconditioner in ("none", "jacobi", "block_jacobi"):
+        for preconditioner in ("none", "jacobi", "block_jacobi", "line_jacobi"):
             result = run_case(size, configuration, preconditioner)
             result.update({
                 "mass_ratio": mass_ratio,
@@ -126,6 +126,7 @@ def main() -> None:
             "directional_ratios": list(key[3]),
             "dt": key[4],
             "preconditioner": key[5],
+            "preconditioner_details": sorted({str(item["preconditioner_detail"]) for item in samples}),
             "seed_count": len(samples),
             "min_max_iterations": min(iterations),
             "median_max_iterations": median(iterations),
@@ -155,9 +156,10 @@ def main() -> None:
             "interpretation": (
                 "Compare preconditioners only within identical physical configurations. "
                 "Timing is environment-dependent; iteration counts and true residuals are "
-                "the primary solver diagnostics. Each seed defines one independently "
-                "permuted mass/stiffness realization. Aggregates summarize the sampled "
-                "realizations and are not population-level statistical guarantees."
+                "the primary solver diagnostics. Line-Jacobi selects the directional spring "
+                "family with the largest stiffness multiplier. Each seed defines one "
+                "independently permuted mass/stiffness realization. Aggregates summarize "
+                "the sampled realizations and are not population-level statistical guarantees."
             ),
         },
         indent=2,

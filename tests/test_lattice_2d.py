@@ -56,6 +56,30 @@ def benchmark_args(**overrides: object) -> Namespace:
     return Namespace(**values)
 
 
+def dense_line_preconditioner(
+    lattice: TriangularSpringLattice,
+    dt: float,
+    orientation: int,
+) -> np.ndarray:
+    matrix = np.zeros((lattice.degree_of_freedom_count,) * 2, dtype=np.float64)
+    diagonal_blocks = lattice._system_diagonal_blocks(dt)
+    for node, block in enumerate(diagonal_blocks):
+        node_slice = slice(2 * node, 2 * node + 2)
+        matrix[node_slice, node_slice] = block
+    scale = dt * lattice.stiffness_damping + dt * dt
+    for edge in np.flatnonzero(lattice.edge_orientation == orientation):
+        first = int(lattice.edge_i[edge])
+        second = int(lattice.edge_j[edge])
+        block = scale * lattice.edge_stiffness[edge] * np.outer(
+            lattice.directions[edge], lattice.directions[edge]
+        )
+        first_slice = slice(2 * first, 2 * first + 2)
+        second_slice = slice(2 * second, 2 * second + 2)
+        matrix[first_slice, second_slice] -= block
+        matrix[second_slice, first_slice] -= block
+    return matrix
+
+
 class TriangularSpringLatticeTests(unittest.TestCase):
     def test_permuted_heterogeneity_preserves_ranges_without_order_correlation(self) -> None:
         args = benchmark_args()
@@ -129,8 +153,22 @@ class TriangularSpringLatticeTests(unittest.TestCase):
         eigenvalues = np.linalg.eigvalsh(lattice.dense_system_matrix(1.0 / 60.0))
         self.assertGreater(float(np.min(eigenvalues)), 0.0)
 
+    def test_line_preconditioner_matches_dense_line_system_for_each_direction(self) -> None:
+        lattice = make_lattice_for_tests(4, 4)
+        dt = 1.0 / 60.0
+        residual = np.random.default_rng(41).normal(size=lattice.degree_of_freedom_count)
+        for orientation in (0, 1, 2):
+            with self.subTest(orientation=orientation):
+                preconditioner = lattice._line_block_jacobi(dt, orientation)
+                matrix = dense_line_preconditioner(lattice, dt, orientation)
+                eigenvalues = np.linalg.eigvalsh(matrix)
+                self.assertGreater(float(eigenvalues[0]), 0.0)
+                expected = np.linalg.solve(matrix, residual)
+                actual = preconditioner(residual)
+                np.testing.assert_allclose(actual, expected, rtol=1e-11, atol=1e-12)
+
     def test_all_preconditioners_match_dense_direct_solution(self) -> None:
-        for preconditioner in ("none", "jacobi", "block_jacobi"):
+        for preconditioner in ("none", "jacobi", "block_jacobi", "line_jacobi"):
             with self.subTest(preconditioner=preconditioner):
                 lattice = make_lattice_for_tests(tolerance=1e-12)
                 dt = 1.0 / 120.0
@@ -155,10 +193,10 @@ class TriangularSpringLatticeTests(unittest.TestCase):
                     atol=1e-12,
                 )
                 self.assertLessEqual(report["relative_residual"], lattice.tolerance)
-                self.assertEqual(report["preconditioner"], preconditioner)
+                self.assertTrue(report["preconditioner"].startswith(preconditioner))
 
     def test_unforced_damped_energy_does_not_increase(self) -> None:
-        for preconditioner in ("none", "jacobi", "block_jacobi"):
+        for preconditioner in ("none", "jacobi", "block_jacobi", "line_jacobi"):
             with self.subTest(preconditioner=preconditioner):
                 lattice = make_lattice_for_tests(5, 4, tolerance=1e-10)
                 for _ in range(40):
