@@ -728,7 +728,8 @@ class TriangularSpringLattice:
         }:
             raise ValueError(
                 "preconditioner must be none, jacobi, block_jacobi, line_jacobi, "
-                "multi_line_jacobi, two_level_block_jacobi, or multilevel_block_jacobi"
+                "multi_line_jacobi, two_level_block_jacobi, multilevel_block_jacobi, "
+                "or q1_multilevel_block_jacobi"
             )
         if prepared_preconditioner is not None:
             if prepared_preconditioner.owner_id != id(self):
