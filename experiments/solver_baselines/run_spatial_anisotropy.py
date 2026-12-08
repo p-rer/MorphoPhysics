@@ -170,6 +170,7 @@ def run_case(
         "anisotropy_ratio": anisotropy_ratio,
         "transition_width": transition_width,
         "mass_ratio": mass_ratio,
+        "stiffness_ratio": stiffness_ratio,
         "dt": dt,
         "seed": seed,
         "method": method,
