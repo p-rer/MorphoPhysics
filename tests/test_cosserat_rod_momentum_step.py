@@ -67,6 +67,7 @@ class CosseratRodMomentumStepTests(unittest.TestCase):
                                      (0.0, -0.001, 0.0),
                                      (0.0, 0.0, 0.0005))),
             mass_damping=0.2,
+            stiffness_damping=0.0002,
         )
         self.assertTrue(result.success, result.diagnostics.status)
         self.assertEqual(result.diagnostics.status, "converged")
