@@ -46,13 +46,14 @@ def main() -> None:
         raise SystemExit("tolerance must be finite and positive")
 
     chain = make_chain(args)
-    max_iterations = 0
+    max_iterations: int | None = 0 if args.solver == "cg" else None
     max_residual = 0.0
     max_energy_change = -float("inf")
     start = time.perf_counter()
     for _ in range(args.steps):
         report = chain.step(args.dt, solver=args.solver)
-        max_iterations = max(max_iterations, int(report["iterations"]))
+        if report["iterations"] is not None:
+            max_iterations = max(max_iterations or 0, int(report["iterations"]))
         max_residual = max(max_residual, float(report["relative_residual"]))
         max_energy_change = max(max_energy_change, float(report["energy_change"]))
     elapsed = time.perf_counter() - start
