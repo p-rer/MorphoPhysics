@@ -75,6 +75,13 @@ def _build_cantilever(
 ):
     if node_count < 3:
         raise ValueError("node_count must be at least three")
+    scalars = (length, radius, density, young_modulus, poisson_ratio, amplitude, shear_correction)
+    if not all(np.isfinite(value) for value in scalars):
+        raise ValueError("cantilever parameters must be finite")
+    if min(length, radius, density, young_modulus, amplitude, shear_correction) <= 0.0:
+        raise ValueError("length, radius, density, Young's modulus, amplitude, and shear correction must be positive")
+    if not -1.0 < poisson_ratio < 0.5:
+        raise ValueError("Poisson ratio must lie in (-1, 0.5)")
     coordinate = np.linspace(0.0, 1.0, node_count)
     rest_positions = np.column_stack((
         np.zeros(node_count),
@@ -206,7 +213,7 @@ def run_case(
             fixed_nodes=(0,),
             inertia_mode="configuration_dependent",
             elastic_hessian_mode="exact",
-            max_iterations=max_iterations if False else max_iterations,
+            max_iterations=max_iterations,
             relative_tolerance=relative_tolerance,
             absolute_tolerance=absolute_tolerance,
         )
