@@ -42,3 +42,21 @@ A small nonlinear residual establishes that the selected discrete residual was s
 ## Non-rigid excitation extension
 
 The ablation cases superpose a transverse nodal velocity mode and a spatially varying angular-velocity mode proportional to \(\sin(\pi s)\), where \(s\in[0,1]\) is the normalized material coordinate. Their amplitudes are 0.04 m/s and 0.6 rad/s, respectively. This removes the prior limitation in which the initial velocity field represented only a rigid-body translation and rotation. The CI horizon is extended to 0.01 s (20 or 40 steps for the two time steps). This remains a short-horizon small-system experiment; it is not a substitute for long-time validation or an independent DER trajectory comparison.
+
+
+## Measured CI result (Python 3.10 and 3.12)
+
+Workflow run `48066054865` completed successfully on both supported Python versions. The two uploaded JSON reports are identical, including all 48 cases and 36 state comparisons. Each ablation has 12 cases and 360 successfully completed time steps in aggregate (20 or 40 steps per case depending on the time step); all failure counts are zero.
+
+| Ablation | Max Newton iterations | Max absolute residual | Max relative linear-momentum drift | Max relative angular-momentum drift | Relative mechanical-energy change |
+|---|---:|---:|---:|---:|---:|
+| Configuration-dependent inertia + exact Hessian | 1 | 6.30e-14 | 2.40e-15 | 2.27e-7 | -5.957e-4 to -3.237e-4 |
+| Frozen inertia + exact Hessian | 1 | 7.33e-14 | 2.82e-15 | 1.37e-6 | -5.958e-4 to -3.237e-4 |
+| Configuration-dependent inertia + Gauss--Newton Jacobian | 2 | 5.61e-14 | 2.91e-15 | 2.27e-7 | -5.957e-4 to -3.237e-4 |
+| Configuration-dependent inertia + Rayleigh damping | 1 | 7.82e-14 | 4.99e-3 | 4.99e-3 | -1.0703e-2 to -1.0373e-2 |
+
+For the frozen-inertia cases, the largest final-state differences relative to the configuration-dependent exact-Hessian case are 1.16e-9 in length-normalized position RMS, 3.36e-7 rad in orientation RMS, 1.41e-6 in relative linear-velocity RMS, and 6.36e-5 in relative angular-velocity RMS. For Gauss--Newton, which changes only the Jacobian and not the residual, the corresponding maxima are 4.54e-11, 5.36e-9 rad, 2.46e-8, and 1.58e-6. These are finite-tolerance differences, not distinct converged physical roots.
+
+Backward Euler dissipates mechanical energy even in the conservative residual. Therefore the conservative energy decrease is numerical dissipation, not evidence of a physical damping law. The Rayleigh-damped momentum drift and energy loss are reported separately and are not directly comparable to the conservative cases.
+
+This experiment now excites non-rigid transverse and rotational motion and extends the horizon to 0.01 s, but remains a short-horizon small-system ablation. It does not establish a long-time error envelope, a convergence order, or agreement with an independent DER/Kirchhoff trajectory.
