@@ -159,12 +159,50 @@ void test_fixed_node_separation_and_invalid_mass() {
   require(rejected, "non-SPD rotational inertia was accepted");
 }
 
+
+void test_step_commit_and_transactional_rollback() {
+  const auto model = make_rod();
+  const auto mass = make_mass(model.rest_positions.size());
+  dynamics::RodDynamicState rest_state;
+  rest_state.positions = model.rest_positions;
+  rest_state.rotations = model.rest_rotations;
+  rest_state.linear_velocities.resize(model.rest_positions.size());
+  rest_state.angular_velocities.resize(model.rest_positions.size());
+  std::vector<Vec6> force(model.rest_positions.size());
+  dynamics::ImplicitEulerOptions options;
+  options.fixed_nodes = {0};
+  const auto committed = dynamics::implicit_euler_step(
+      model, rest_state, mass, 0.004, force, options);
+  require(committed.success && committed.diagnostics.status == "converged",
+          "rest-state implicit step did not converge");
+  require(std::abs(committed.state.time - 0.004) < 1e-15,
+          "successful step did not advance simulation time");
+  require(committed.state.positions == rest_state.positions &&
+          committed.state.rotations == rest_state.rotations,
+          "zero-load rest step changed the configuration");
+
+  const auto perturbed = make_state(model);
+  options.max_iterations = 0;
+  const auto rolled_back = dynamics::implicit_euler_step(
+      model, perturbed, mass, 0.004, force, options);
+  require(!rolled_back.success &&
+          rolled_back.diagnostics.status == "nonlinear_iteration_limit",
+          "iteration exhaustion did not report a failed step");
+  require(rolled_back.state.time == perturbed.time &&
+          rolled_back.state.positions == perturbed.positions &&
+          rolled_back.state.rotations == perturbed.rotations &&
+          rolled_back.state.linear_velocities == perturbed.linear_velocities &&
+          rolled_back.state.angular_velocities == perturbed.angular_velocities,
+          "failed implicit step did not preserve the original state");
+}
+
 }  // namespace
 
 int main() {
   try {
     test_newton_system_and_block_solve();
     test_fixed_node_separation_and_invalid_mass();
+    test_step_commit_and_transactional_rollback();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';
     return 1;
