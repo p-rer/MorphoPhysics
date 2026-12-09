@@ -656,3 +656,50 @@ example :
   intro p q hFar
   rcases hFar with h | h <;> omega
 
+
+
+/-- Pointwise assembly of one block-Hessian contribution for every declared
+contact pair. The contact list is the graph used by the assembled Hessian. -/
+def blockContactHessianSum {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (contactHessians :
+      Fin n × Fin n → Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) :
+    Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ :=
+  fun p q => ∑ pair ∈ contacts, contactHessians pair p q
+
+/-- A finite assembly of pair-local contact Hessians is supported by the
+union contact graph. This makes explicit that the graph must contain every
+node pair on which an interaction Hessian can couple. -/
+theorem blockContactHessianSum_supported
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (contactHessians :
+      Fin n × Fin n → Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hPairs : ∀ pair, pair ∈ contacts →
+      BlockPairSupported pair.1 pair.2 (contactHessians pair)) :
+    BlockContactGraphSupported contacts
+      (blockContactHessianSum contacts contactHessians) := by
+  intro p q hpq hNotPQ hNotQP
+  simp only [blockContactHessianSum]
+  apply Finset.sum_eq_zero
+  intro pair hpair
+  exact blockPairSupported_contactGraph contacts pair.1 pair.2
+    (contactHessians pair) (Or.inl hpair) (hPairs pair hpair)
+    p q hpq hNotPQ hNotQP
+
+/-- The assembled rod-plus-contact Hessian has only the path edges and
+declared contact edges as possible off-diagonal node-block couplings. -/
+theorem blockPathContactSupported_of_assembled_pair_contacts
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    {A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (rodHessian : BlockPathBanded A)
+    (contactHessians :
+      Fin n × Fin n → Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hPairs : ∀ pair, pair ∈ contacts →
+      BlockPairSupported pair.1 pair.2 (contactHessians pair)) :
+    BlockPathContactSupported contacts
+      (A + blockContactHessianSum contacts contactHessians) := by
+  exact blockPathBanded_add_blockContactGraphSupported contacts
+    rodHessian
+    (blockContactHessianSum_supported contacts contactHessians hPairs)
