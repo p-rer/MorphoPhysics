@@ -13,6 +13,8 @@ on:
     paths-ignore:
       - "cpp/**"
       - ".github/workflows/python-tests.yml"
+      - ".github/workflows/cpp-tests.yml"
+      - "experiments/strand_dynamics/export_cosserat_dynamics.py"
 
 jobs:
   test:
