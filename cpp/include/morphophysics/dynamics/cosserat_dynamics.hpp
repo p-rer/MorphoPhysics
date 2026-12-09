@@ -1017,33 +1017,52 @@ inline std::vector<RodStepResult> implicit_euler_batch(
   if (!std::isfinite(dt) || !(dt > 0.0)) {
     throw std::invalid_argument("batch dt must be finite and positive");
   }
-  for (const auto& input : inputs) {
-    input.model.validate();
-    validate_state(input.model, input.state);
-    (void)rod::segment_strains(
-        input.model, input.state.positions, input.state.rotations);
-    input.mass.validate(input.state.positions.size());
-    input.options.validate();
-    if (input.external_force.size() != input.state.positions.size()) {
-      throw std::invalid_argument("batch external force dimensions do not match rod");
-    }
-    for (const auto& force : input.external_force) {
-      for (double value : force) {
-        if (!std::isfinite(value)) {
-          throw std::invalid_argument("batch external forces must be finite");
+  std::vector<std::string> validation_errors(inputs.size());
+#ifdef _OPENMP
+#pragma omp parallel for if(parallel) schedule(static)
+#else
+  (void)parallel;
+#endif
+  for (std::ptrdiff_t index = 0;
+       index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
+    const auto& input = inputs[static_cast<std::size_t>(index)];
+    try {
+      input.model.validate();
+      validate_state(input.model, input.state);
+      (void)rod::segment_strains(
+          input.model, input.state.positions, input.state.rotations);
+      input.mass.validate(input.state.positions.size());
+      input.options.validate();
+      if (input.external_force.size() != input.state.positions.size()) {
+        throw std::invalid_argument("external force dimensions do not match rod");
+      }
+      for (const auto& force : input.external_force) {
+        for (double value : force) {
+          if (!std::isfinite(value)) {
+            throw std::invalid_argument("external forces must be finite");
+          }
         }
       }
-    }
-    for (std::size_t node : input.options.fixed_nodes) {
-      if (node >= input.state.positions.size()) {
-        throw std::invalid_argument("batch fixed node index exceeds rod node count");
-      }
-      const Vec6 velocity = pack_velocity(input.state, node);
-      for (double value : velocity) {
-        if (std::abs(value) > 1e-12) {
-          throw std::invalid_argument("batch fixed-node velocities must be zero");
+      for (std::size_t node : input.options.fixed_nodes) {
+        if (node >= input.state.positions.size()) {
+          throw std::invalid_argument("fixed node index exceeds rod node count");
+        }
+        const Vec6 velocity = pack_velocity(input.state, node);
+        for (double value : velocity) {
+          if (std::abs(value) > 1e-12) {
+            throw std::invalid_argument("fixed-node velocities must be zero");
+          }
         }
       }
+    } catch (const std::exception& error) {
+      validation_errors[static_cast<std::size_t>(index)] = error.what();
+    }
+  }
+  for (std::size_t index = 0; index < validation_errors.size(); ++index) {
+    if (!validation_errors[index].empty()) {
+      throw std::invalid_argument(
+          "invalid batch input " + std::to_string(index) + ": " +
+          validation_errors[index]);
     }
   }
 
