@@ -175,19 +175,19 @@ def write_native_input(path: Path, system: dict[str, np.ndarray | int | float]) 
         "increment",
     )
     with path.open("w", encoding="utf-8") as stream:
-        stream.write("MORPHO_COSSERAT_NATIVE_INPUT 1\\n")
+        stream.write("MORPHO_COSSERAT_NATIVE_INPUT 1\n")
         stream.write(
             f"{node_count} {float(system['dt']):.17e} "
             f"{float(system['mass_damping']):.17e} "
             f"{float(system['stiffness_damping']):.17e} "
             f"{float(system['rotation_chart_limit']):.17e} "
-            f"{float(system['rotation_length_scale']):.17e}\\n"
+            f"{float(system['rotation_length_scale']):.17e}\n"
         )
-        stream.write(f"{len(fixed_nodes)}\\n")
-        stream.write(" ".join(str(int(value)) for value in fixed_nodes) + "\\n")
+        stream.write(f"{len(fixed_nodes)}\n")
+        stream.write(" ".join(str(int(value)) for value in fixed_nodes) + "\n")
         for name in arrays:
             values = np.asarray(system[name], dtype=np.float64).reshape(-1)
-            stream.write(" ".join(f"{value:.17e}" for value in values) + "\\n")
+            stream.write(" ".join(f"{value:.17e}" for value in values) + "\n")
 
 
 def export_systems(
