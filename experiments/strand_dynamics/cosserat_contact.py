@@ -230,8 +230,6 @@ def segment_contact_distance_gradient(
     if distance <= 1e-12:
         raise ValueError("contact normal is undefined for coincident centerlines")
     gradient = np.zeros_like(points)
-    if effective_radius - distance <= 0.0:
-        return gradient
     normal = difference / distance
     gradient[first_nodes[0]] += (1.0 - s) * normal
     gradient[first_nodes[1]] += s * normal
@@ -287,6 +285,14 @@ def segment_contact_gauss_newton_hessian(
 ) -> np.ndarray:
     """Positive-semidefinite rank-one GN approximation on a fixed feature region."""
     points = np.asarray(positions, dtype=np.float64)
+    energy = segment_contact_energy(
+        points, first_nodes, second_nodes,
+        effective_radius=effective_radius,
+        penalty_stiffness=penalty_stiffness,
+    )
+    result = np.zeros((points.size, points.size), dtype=np.float64)
+    if energy == 0.0:
+        return result
     distance_gradient = segment_contact_distance_gradient(
         points, first_nodes, second_nodes,
         effective_radius=effective_radius,
