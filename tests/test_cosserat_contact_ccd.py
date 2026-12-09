@@ -52,6 +52,8 @@ class ConservativeAdvancementSegmentContactTests(unittest.TestCase):
         self.assertEqual(result.status, "no_hit")
         self.assertEqual(result.iterations, 0)
         self.assertEqual(result.speed_bound, 0.0)
+        self.assertEqual(result.evaluation_time, 1.0)
+        self.assertAlmostEqual(result.distance_at_evaluation, np.sqrt(0.08**2 + 0.08**2))
 
     def test_initial_overlap_is_reported_without_advancement(self):
         positions = np.array([
@@ -69,7 +71,8 @@ class ConservativeAdvancementSegmentContactTests(unittest.TestCase):
         self.assertEqual(result.status, "initial_contact")
         self.assertEqual(result.time_lower, 0.0)
         self.assertEqual(result.time_upper, 0.0)
-        self.assertAlmostEqual(result.distance_at_lower, 0.08)
+        self.assertAlmostEqual(result.distance_at_evaluation, 0.08)
+        self.assertEqual(result.evaluation_time, 0.0)
 
     def test_iteration_exhaustion_is_unresolved_not_a_false_no_hit(self):
         previous = np.array([
@@ -91,6 +94,7 @@ class ConservativeAdvancementSegmentContactTests(unittest.TestCase):
         self.assertEqual(result.status, "unresolved")
         self.assertLess(result.time_lower, result.time_upper)
         self.assertGreater(result.iterations, 0)
+        self.assertEqual(result.evaluation_time, result.time_lower)
 
     def test_duplicate_and_invalid_segment_indices_are_rejected(self):
         positions = np.array([

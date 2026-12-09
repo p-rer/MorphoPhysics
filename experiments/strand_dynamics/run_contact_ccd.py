@@ -94,6 +94,8 @@ def _measure(scenario: dict[str, object], repeats: int) -> dict[str, object]:
         "time_lower": result.time_lower,
         "time_upper": result.time_upper,
         "bracket_width": result.time_upper - result.time_lower,
+        "distance_at_evaluation": result.distance_at_evaluation,
+        "evaluation_time": result.evaluation_time,
         "iterations": result.iterations,
         "relative_speed_bound": result.speed_bound,
         "median_runtime_s": median(samples),

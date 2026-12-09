@@ -16,7 +16,8 @@ class SegmentCcdResult:
     status: str
     time_lower: float
     time_upper: float
-    distance_at_lower: float | None
+    distance_at_evaluation: float | None
+    evaluation_time: float | None
     iterations: int
     speed_bound: float
 
@@ -171,18 +172,28 @@ def conservative_advancement_segment_contact(
         distance = distance_at(0.0)
     except (ValueError, FloatingPointError):
         return SegmentCcdResult(
-            "unresolved", 0.0, 1.0, None, 0, speed_bound
+            "unresolved", 0.0, 1.0, None, None, 0, speed_bound
         )
 
     gap = distance - effective_radius
     if gap <= 0.0:
         return SegmentCcdResult(
-            "initial_contact", 0.0, 0.0, distance, 0, speed_bound
+            "initial_contact", 0.0, 0.0, distance, 0.0, 0, speed_bound
         )
-    if speed_bound == 0.0:
+
+    def no_hit_result(iteration_count: int) -> SegmentCcdResult:
+        try:
+            final_distance = distance_at(1.0)
+        except (ValueError, FloatingPointError):
+            return SegmentCcdResult(
+                "unresolved", time, 1.0, distance, time, iteration_count, speed_bound
+            )
         return SegmentCcdResult(
-            "no_hit", 1.0, 1.0, distance, 0, speed_bound
+            "no_hit", 1.0, 1.0, final_distance, 1.0, iteration_count, speed_bound
         )
+
+    if speed_bound == 0.0:
+        return no_hit_result(0)
 
     time = 0.0
     last_safe_time = 0.0
@@ -192,19 +203,13 @@ def conservative_advancement_segment_contact(
     while True:
         remaining = 1.0 - time
         if remaining <= 0.0:
-            return SegmentCcdResult(
-                "no_hit", 1.0, 1.0, distance, iterations, speed_bound
-            )
+            return no_hit_result(iterations)
 
         time_bound = gap / speed_bound
         if not np.isfinite(time_bound):
-            return SegmentCcdResult(
-                "no_hit", 1.0, 1.0, distance, iterations, speed_bound
-            )
+            return no_hit_result(iterations)
         if time_bound > remaining:
-            return SegmentCcdResult(
-                "no_hit", 1.0, 1.0, distance, iterations, speed_bound
-            )
+            return no_hit_result(iterations)
         if time_bound <= time_tolerance:
             upper = min(1.0, time + max(time_bound, 0.0))
             return SegmentCcdResult(
@@ -212,6 +217,7 @@ def conservative_advancement_segment_contact(
                 time,
                 upper,
                 distance,
+                time,
                 iterations,
                 speed_bound,
             )
@@ -222,6 +228,7 @@ def conservative_advancement_segment_contact(
                 time,
                 upper,
                 distance,
+                time,
                 iterations,
                 speed_bound,
             )
@@ -230,7 +237,7 @@ def conservative_advancement_segment_contact(
         if step <= 0.0 or not np.isfinite(step):
             return SegmentCcdResult(
                 "unresolved", time, min(1.0, time + remaining), distance,
-                iterations, speed_bound
+                time, iterations, speed_bound
             )
 
         last_safe_time = time
@@ -243,7 +250,8 @@ def conservative_advancement_segment_contact(
                 "unresolved",
                 last_safe_time,
                 1.0,
-                None,
+                distance,
+                last_safe_time,
                 iterations,
                 speed_bound,
             )
@@ -260,6 +268,7 @@ def conservative_advancement_segment_contact(
                 last_safe_time,
                 time,
                 distance,
+                time,
                 iterations,
                 speed_bound,
             )

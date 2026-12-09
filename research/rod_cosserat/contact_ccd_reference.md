@@ -47,7 +47,7 @@ This interval contains any first threshold crossing under the stated linear endp
 - `no_hit`: the speed bound proves that the threshold cannot be reached during the interval.
 - `unresolved`: the iteration budget or a degenerate/non-finite intermediate query prevented a sufficiently narrow interval.
 
-The returned interval is not an exact root and can be conservative for a near miss. It is a CCD query result, not a non-penetration guarantee or contact response.
+The returned interval is not an exact root and can be conservative for a near miss. The result separately records the time at which its reported distance was evaluated; for an ordinary bracket this is the lower bound, except when numerical overlap is sampled inside the bracket. It is a CCD query result, not a non-penetration guarantee or contact response.
 
 ## Verification and experiment
 
