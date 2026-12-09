@@ -147,6 +147,58 @@ def _excluded_pair_set(
     return result
 
 
+def _collision_filter_values(
+    collision_groups: Iterable[int] | None,
+    collision_masks: Iterable[int] | None,
+    count: int,
+) -> tuple[tuple[int, ...], tuple[int, ...]] | None:
+    if collision_groups is None and collision_masks is None:
+        return None
+    if collision_groups is None or collision_masks is None:
+        raise ValueError("collision_groups and collision_masks must be supplied together")
+
+    def convert(values: Iterable[int], name: str) -> tuple[int, ...]:
+        try:
+            items = tuple(values)
+        except TypeError as error:
+            raise ValueError(f"{name} must contain one integer bitmask per AABB") from error
+        if len(items) != count:
+            raise ValueError(f"{name} must contain one integer bitmask per AABB")
+        result = []
+        for value in items:
+            if (
+                not isinstance(value, Integral)
+                or isinstance(value, (bool, np.bool_))
+                or value < 0
+            ):
+                raise ValueError(f"{name} must contain non-negative integer bitmasks")
+            result.append(int(value))
+        return tuple(result)
+
+    return (
+        convert(collision_groups, "collision_groups"),
+        convert(collision_masks, "collision_masks"),
+    )
+
+
+def _pair_permitted(
+    first: int,
+    second: int,
+    excluded: set[tuple[int, int]],
+    collision_filters: tuple[tuple[int, ...], tuple[int, ...]] | None,
+) -> bool:
+    pair = (min(first, second), max(first, second))
+    if pair in excluded:
+        return False
+    if collision_filters is None:
+        return True
+    groups, masks = collision_filters
+    return bool(
+        (groups[first] & masks[second])
+        and (groups[second] & masks[first])
+    )
+
+
 def _overlap(
     lower: np.ndarray,
     upper: np.ndarray,
@@ -164,14 +216,25 @@ def brute_force_aabb_candidates(
     bounds_max: np.ndarray,
     *,
     excluded_pairs: Iterable[tuple[int, int]] | None = None,
+    collision_groups: Iterable[int] | None = None,
+    collision_masks: Iterable[int] | None = None,
 ) -> tuple[tuple[int, int], ...]:
-    """Return all overlapping closed AABB pairs; intended as a reference oracle."""
+    """Return all overlapping closed AABB pairs; intended as a reference oracle.
+
+    Optional collision group/mask bitfields apply a bilateral category filter.
+    Explicit excluded_pairs remain a separate topology-specific filter.
+    """
     lower, upper = _validated_bounds(bounds_min, bounds_max)
     excluded = _excluded_pair_set(excluded_pairs, len(lower))
+    collision_filters = _collision_filter_values(
+        collision_groups, collision_masks, len(lower)
+    )
     candidates = []
     for first in range(len(lower)):
         for second in range(first + 1, len(lower)):
-            if (first, second) not in excluded and _overlap(lower, upper, first, second):
+            if _pair_permitted(first, second, excluded, collision_filters) and _overlap(
+                lower, upper, first, second
+            ):
                 candidates.append((first, second))
     return tuple(candidates)
 
@@ -181,6 +244,8 @@ def sweep_and_prune_aabb_candidates(
     bounds_max: np.ndarray,
     *,
     excluded_pairs: Iterable[tuple[int, int]] | None = None,
+    collision_groups: Iterable[int] | None = None,
+    collision_masks: Iterable[int] | None = None,
 ) -> tuple[tuple[int, int], ...]:
     """Return all overlapping AABB pairs using a deterministic x-axis sweep.
 
@@ -189,9 +254,14 @@ def sweep_and_prune_aabb_candidates(
     tested with the same closed-AABB predicate as the exhaustive reference.
     The method is output-sensitive in the number of overlapping x projections
     and can degrade to quadratic work when those projections are dense.
+    Optional collision group/mask bitfields apply the same bilateral category
+    filter as the reference oracle.
     """
     lower, upper = _validated_bounds(bounds_min, bounds_max)
     excluded = _excluded_pair_set(excluded_pairs, len(lower))
+    collision_filters = _collision_filter_values(
+        collision_groups, collision_masks, len(lower)
+    )
     order = sorted(range(len(lower)), key=lambda index: (lower[index, 0], index))
     active: list[int] = []
     candidates: set[tuple[int, int]] = set()
@@ -201,7 +271,9 @@ def sweep_and_prune_aabb_candidates(
         active = [index for index in active if upper[index, 0] >= current_min_x]
         for previous in active:
             pair = (min(previous, current), max(previous, current))
-            if pair not in excluded and _overlap(lower, upper, *pair):
+            if _pair_permitted(previous, current, excluded, collision_filters) and _overlap(
+                lower, upper, *pair
+            ):
                 candidates.add(pair)
         active.append(current)
 
@@ -214,6 +286,8 @@ def spatial_hash_aabb_candidates(
     cell_size: float,
     *,
     excluded_pairs: Iterable[tuple[int, int]] | None = None,
+    collision_groups: Iterable[int] | None = None,
+    collision_masks: Iterable[int] | None = None,
     max_cells_per_primitive: int = 4096,
 ) -> tuple[tuple[int, int], ...]:
     """Return all overlapping AABB pairs using a conservative uniform spatial hash.
@@ -223,7 +297,8 @@ def spatial_hash_aabb_candidates(
     conversion is not representable as a finite float) are tested against all
     other bounds instead of being inserted into an unbounded number of cells.
     The fallback preserves candidate completeness at the cost of local quadratic
-    work for oversized primitives.
+    work for oversized primitives. Optional collision group/mask bitfields are
+    applied before accepted pairs are returned.
     """
     lower, upper = _validated_bounds(bounds_min, bounds_max)
     if not np.isfinite(cell_size) or cell_size <= 0.0:
@@ -237,6 +312,9 @@ def spatial_hash_aabb_candidates(
 
     count = len(lower)
     excluded = _excluded_pair_set(excluded_pairs, count)
+    collision_filters = _collision_filter_values(
+        collision_groups, collision_masks, count
+    )
     if count < 2:
         return ()
 
@@ -269,18 +347,22 @@ def spatial_hash_aabb_candidates(
     pairs: set[tuple[int, int]] = set()
     for occupants in buckets.values():
         if len(occupants) > 1:
-            pairs.update(combinations(occupants, 2))
+            for first, second in combinations(occupants, 2):
+                if (
+                    _pair_permitted(first, second, excluded, collision_filters)
+                    and _overlap(lower, upper, first, second)
+                ):
+                    pairs.add((min(first, second), max(first, second)))
 
     if oversized:
         for first in oversized:
             for second in range(count):
                 if first != second:
                     pair = (min(first, second), max(first, second))
-                    if pair not in excluded and _overlap(lower, upper, *pair):
+                    if (
+                        _pair_permitted(first, second, excluded, collision_filters)
+                        and _overlap(lower, upper, *pair)
+                    ):
                         pairs.add(pair)
 
-    return tuple(
-        pair
-        for pair in sorted(pairs)
-        if pair not in excluded and _overlap(lower, upper, *pair)
-    )
+    return tuple(sorted(pairs))

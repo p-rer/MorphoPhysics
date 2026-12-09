@@ -26,9 +26,11 @@ A primitive whose spatial-hash cell coverage exceeds `max_cells_per_primitive` i
 
 Topological exclusions are explicit through `excluded_pairs`. No adjacency rule is imposed implicitly because the appropriate self-collision exclusion depends on the object topology and contact model.
 
+Optional collision group and mask bitfields provide a separate bilateral category filter. A pair (i, j) is permitted only when both `groups[i] & masks[j]` and `groups[j] & masks[i]` are nonzero. Both arrays must contain one non-negative integer per AABB and must be supplied together. This metadata controls pair eligibility only; it is not a physical material parameter or a substitute for topology-specific exclusions.
+
 ## Verification and experiment
 
-`tests/test_contact_broadphase.py` checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, geometric capsule-contact recall on fixed-feature segment pairs, sweep-and-prune equivalence, explicit exclusions, invalid inputs, and the oversized-primitive fallback.
+`tests/test_contact_broadphase.py` checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, geometric capsule-contact recall on fixed-feature segment pairs, sweep-and-prune equivalence, explicit topology exclusions, bilateral collision group/mask filtering, invalid inputs, and the oversized-primitive fallback.
 
 Run the deterministic comparison with:
 
@@ -44,7 +46,7 @@ The benchmark compares sweep-and-prune with the exhaustive oracle and sweeps sev
 
 - The current primitive is a segment with an isotropic radius, not a director-dependent Cosserat cross-section.
 - The swept bound is conservative under linear endpoint interpolation but is not a CCD solver and does not return time of impact.
-- There is no broad-phase collision filtering by object/material layer yet; only explicit pair exclusions are supported.
+- Group/mask bitfields filter pairs by collision category, but object-level policies and topology-specific adjacency generation remain caller responsibilities.
 - There is no persistent contact state, contact manifold, friction, or non-penetration constraint layer.
 - Spatial-hash cell size is a numerical acceleration parameter. Its effect on candidate count and runtime must be measured across length/radius distributions rather than treated as a material parameter.
 - Sweep-and-prune can degrade to quadratic work when x-axis projections are dense; axis selection or a BVH remains a follow-up.
