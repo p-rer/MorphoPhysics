@@ -84,13 +84,19 @@ block energy, and `blockContactGraphSupported_add` proves closure under
 addition.
 
 The graph is a **Hessian coupling graph**, not a raw broad-phase collision-pair
-list. A point-node interaction supported on nodes \(a,b\) adds the edge
-\((a,b)\). A segment-segment interaction can depend on up to four endpoint
+list. A point-node interaction supported on nodes \\(a,b\\) adds the edge
+\\((a,b)\\). A segment-segment interaction can depend on up to four endpoint
 nodes; its Hessian may couple every pair of nodes in that support. Such an
 interaction must therefore be represented by the clique on its node support
-(or by a more precise sparsity graph proved from its actual dependence). Merely
-recording one segment-pair identifier as one graph edge would understate the
-possible Hessian fill.
+(or by a more precise sparsity graph proved from its actual dependence). The
+Lean predicate `BlockInteractionHessianSupported` expresses the premise that
+an interaction Hessian vanishes outside a finite node support, and
+`BlockSupportClique` states that the contact graph contains every off-diagonal
+pair in that support. The theorem
+`blockInteractionHessianSupported_contactGraph` derives the resulting graph
+support. For a four-endpoint segment-segment interaction, the conservative
+clique has six undirected node pairs. Merely recording one segment-pair
+identifier as one graph edge would understate the possible Hessian fill.
 
 The theorem `blockPathBanded_add_blockContactGraphSupported` gives the
 combined support bound: the rod contribution may couple adjacent path nodes,
@@ -142,6 +148,9 @@ conditioning, convergence, or runtime superiority.
 ## Validation boundary
 
 The Lean statements concern exact real-valued derivatives and structural zeros.
+The block formalization includes explicit one-node, two-node, three-node, and
+four-node path instances, together with first-edge and last-edge boundary
+identities.
 The block formalization includes explicit one-node, two-node, three-node, and
 four-node path instances, together with first-edge and last-edge boundary
 identities. The Python finite-difference oracle is a numerical diagnostic. The C++ tests
