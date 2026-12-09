@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace morphophysics::dynamics {
@@ -233,14 +234,14 @@ inline std::vector<Block6> chart_maps(const std::vector<Vec6>& increment) {
   std::vector<Block6> result(increment.size(), identity6());
   for (std::size_t node = 0; node < increment.size(); ++node) {
     const Vec3 rotation_increment{increment[node][3], increment[node][4], increment[node][5]};
+    const double angle = geometry::norm(rotation_increment);
+    if (!std::isfinite(angle)) throw std::overflow_error("rotation increment norm overflowed");
     const Mat3 jacobian = geometry::left_jacobian_so3(rotation_increment);
     for (std::size_t row = 0; row < 3; ++row) {
       for (std::size_t col = 0; col < 3; ++col) {
         result[node][6 * (3 + row) + 3 + col] = jacobian[3 * row + col];
       }
     }
-    const double angle = geometry::norm(rotation_increment);
-    if (!std::isfinite(angle)) throw std::overflow_error("rotation increment norm overflowed");
   }
   return result;
 }
