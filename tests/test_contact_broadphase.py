@@ -1,0 +1,148 @@
+import unittest
+
+import numpy as np
+
+from experiments.strand_dynamics.contact_broadphase import (
+    brute_force_aabb_candidates,
+    segment_aabbs,
+    spatial_hash_aabb_candidates,
+)
+
+
+class SegmentAabbTests(unittest.TestCase):
+    def test_static_bounds_include_segment_endpoints_and_radius(self):
+        positions = np.array([
+            [-1.0, 2.0, 0.0],
+            [3.0, -2.0, 1.0],
+            [0.0, 0.0, 0.0],
+        ])
+        lower, upper = segment_aabbs(positions, ((0, 1),), 0.25, skin=0.05)
+        np.testing.assert_allclose(lower, [[-1.30, -2.30, -0.30]])
+        np.testing.assert_allclose(upper, [[3.30, 2.30, 1.30]])
+
+    def test_swept_bounds_enclose_both_endpoint_configurations(self):
+        previous = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]])
+        current = np.array([[0.0, 2.0, 0.0], [1.0, 2.0, 0.0]])
+        lower, upper = segment_aabbs(
+            current, ((0, 1),), 0.1, previous_positions=previous
+        )
+        np.testing.assert_allclose(lower, [[-0.1, -0.1, -0.1]])
+        np.testing.assert_allclose(upper, [[1.1, 2.1, 0.1]])
+
+    def test_swept_bound_retains_candidate_for_a_midstep_crossing(self):
+        previous = np.array([
+            [-1.0, -2.0, 0.0], [1.0, -2.0, 0.0],
+            [-0.1, 0.0, 0.0], [0.1, 0.0, 0.0],
+        ])
+        current = np.array([
+            [-1.0, 2.0, 0.0], [1.0, 2.0, 0.0],
+            [-0.1, 0.0, 0.0], [0.1, 0.0, 0.0],
+        ])
+        static_min, static_max = segment_aabbs(current, ((0, 1), (2, 3)), 0.0)
+        swept_min, swept_max = segment_aabbs(
+            current, ((0, 1), (2, 3)), 0.0, previous_positions=previous
+        )
+        self.assertEqual(brute_force_aabb_candidates(static_min, static_max), ())
+        self.assertEqual(
+            spatial_hash_aabb_candidates(swept_min, swept_max, 0.25), ((0, 1),)
+        )
+
+    def test_per_segment_radii_are_applied_independently(self):
+        positions = np.array([
+            [0.0, 0.0, 0.0], [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0], [1.0, 1.0, 0.0],
+        ])
+        lower, upper = segment_aabbs(positions, ((0, 1), (2, 3)), [0.1, 0.4])
+        np.testing.assert_allclose(lower[:, 1], [-0.1, 0.6])
+        np.testing.assert_allclose(upper[:, 1], [0.1, 1.4])
+
+    def test_invalid_segment_inputs_are_rejected(self):
+        positions = np.zeros((3, 3))
+        with self.assertRaises(ValueError):
+            segment_aabbs(positions, ((0, 3),), 0.1)
+        with self.assertRaises(ValueError):
+            segment_aabbs(positions, ((0, 0),), 0.1)
+        with self.assertRaises(ValueError):
+            segment_aabbs(positions, ((0, 1),), -0.1)
+        with self.assertRaises(ValueError):
+            segment_aabbs(positions, ((0, 1),), [0.1, 0.2])
+        with self.assertRaises(ValueError):
+            segment_aabbs(positions, ((0, 1),), 0.1, previous_positions=np.zeros((2, 3)))
+
+
+class SpatialHashBroadphaseTests(unittest.TestCase):
+    def test_spatial_hash_matches_brute_force_on_deterministic_random_bounds(self):
+        rng = np.random.default_rng(1729)
+        for count in (0, 1, 2, 17, 64):
+            lower = rng.uniform(-4.0, 4.0, size=(count, 3))
+            widths = rng.uniform(0.0, 1.5, size=(count, 3))
+            upper = lower + widths
+            expected = brute_force_aabb_candidates(lower, upper)
+            for cell_size in (0.1, 0.5, 1.0, 3.0):
+                actual = spatial_hash_aabb_candidates(lower, upper, cell_size)
+                self.assertEqual(actual, expected)
+
+    def test_closed_aabbs_touching_at_cell_boundary_are_candidates(self):
+        lower = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.2]])
+        upper = np.array([[1.0, 1.0, 1.0], [2.0, 0.8, 0.8]])
+        self.assertEqual(
+            spatial_hash_aabb_candidates(lower, upper, 1.0), ((0, 1),)
+        )
+
+    def test_oversized_primitive_fallback_preserves_completeness(self):
+        lower = np.array([
+            [-100.0, -100.0, -100.0],
+            [50.0, 50.0, 50.0],
+            [100.0, 100.0, 100.0],
+            [0.0, 0.0, 0.0],
+        ])
+        upper = np.array([
+            [100.0, 100.0, 100.0],
+            [51.0, 51.0, 51.0],
+            [101.0, 101.0, 101.0],
+            [0.5, 0.5, 0.5],
+        ])
+        expected = brute_force_aabb_candidates(lower, upper)
+        actual = spatial_hash_aabb_candidates(
+            lower, upper, 0.01, max_cells_per_primitive=8
+        )
+        self.assertEqual(actual, expected)
+
+    def test_large_coordinate_to_cell_ratio_falls_back_without_overflow(self):
+        lower = np.array([[1e308, 0.0, 0.0], [1e308, 0.0, 0.0]])
+        upper = np.array([[1e308, 1.0, 1.0], [1e308, 2.0, 2.0]])
+        expected = brute_force_aabb_candidates(lower, upper)
+        self.assertEqual(
+            spatial_hash_aabb_candidates(lower, upper, 1e-308), expected
+        )
+
+    def test_excluded_pairs_are_order_independent(self):
+        lower = np.zeros((3, 3))
+        upper = np.ones((3, 3))
+        expected = ((0, 2),)
+        self.assertEqual(
+            brute_force_aabb_candidates(lower, upper, excluded_pairs=((1, 0), (1, 2))),
+            expected,
+        )
+        self.assertEqual(
+            spatial_hash_aabb_candidates(
+                lower, upper, 0.25, excluded_pairs=((1, 0), (1, 2))
+            ),
+            expected,
+        )
+
+    def test_invalid_hash_and_exclusion_inputs_are_rejected(self):
+        lower = np.zeros((2, 3))
+        upper = np.ones((2, 3))
+        with self.assertRaises(ValueError):
+            spatial_hash_aabb_candidates(lower, upper, 0.0)
+        with self.assertRaises(ValueError):
+            spatial_hash_aabb_candidates(lower, upper, 1.0, max_cells_per_primitive=0)
+        with self.assertRaises(ValueError):
+            spatial_hash_aabb_candidates(lower, upper, 1.0, excluded_pairs=((0, 2),))
+        with self.assertRaises(ValueError):
+            brute_force_aabb_candidates(lower, lower - 1.0)
+
+
+if __name__ == "__main__":
+    unittest.main()
