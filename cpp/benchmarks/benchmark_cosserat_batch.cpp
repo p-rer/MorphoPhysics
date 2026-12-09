@@ -17,12 +17,9 @@
 #endif
 
 namespace {
-using morphophysics::geometry::Mat3;
 using morphophysics::geometry::Vec3;
 using morphophysics::rod::DiscreteCosseratRod;
 using morphophysics::dynamics::RodBatchInput;
-using morphophysics::dynamics::RodDynamicState;
-using morphophysics::dynamics::ImplicitEulerOptions;
 
 DiscreteCosseratRod make_rod(std::size_t node_count) {
   DiscreteCosseratRod model;
@@ -112,6 +109,11 @@ void validate_batch(const std::vector<RodBatchInput>& inputs,
     maximum_relative_residual = std::max(
         maximum_relative_residual,
         results[strand].diagnostics.final_relative_residual);
+    if (!std::isfinite(results[strand].diagnostics.final_relative_residual) ||
+        results[strand].diagnostics.final_relative_residual > 1e-8 ||
+        results[strand].diagnostics.maximum_linear_relative_residual > 5e-9) {
+      throw std::runtime_error("dynamic batch residual exceeded benchmark tolerance");
+    }
     const auto& initial = inputs[strand].state;
     const auto& updated = results[strand].state;
     for (std::size_t node = 0; node < initial.positions.size(); ++node) {
@@ -189,13 +191,32 @@ int main(int argc, char** argv) {
           std::chrono::duration<double, std::milli>(stop - start).count());
       validate_batch(inputs, parallel, maximum_relative_residual, maximum_state_error);
       for (std::size_t strand = 0; strand < strand_count; ++strand) {
+        if (serial[strand].success != parallel[strand].success ||
+            serial[strand].diagnostics.status != parallel[strand].diagnostics.status) {
+          throw std::runtime_error("serial and parallel dynamic batch statuses differ");
+        }
         for (std::size_t node = 0; node < node_count; ++node) {
           for (std::size_t axis = 0; axis < 3; ++axis) {
-            const double error = std::abs(
+            const double position_error = std::abs(
                 serial[strand].state.positions[node][axis] -
                 parallel[strand].state.positions[node][axis]);
-            if (error > 2e-10) {
+            const double linear_error = std::abs(
+                serial[strand].state.linear_velocities[node][axis] -
+                parallel[strand].state.linear_velocities[node][axis]);
+            const double angular_error = std::abs(
+                serial[strand].state.angular_velocities[node][axis] -
+                parallel[strand].state.angular_velocities[node][axis]);
+            if (position_error > 2e-10 || linear_error > 2e-8 ||
+                angular_error > 2e-8) {
               throw std::runtime_error("serial and parallel dynamic batch states differ");
+            }
+          }
+          for (std::size_t entry = 0; entry < 9; ++entry) {
+            const double rotation_error = std::abs(
+                serial[strand].state.rotations[node][entry] -
+                parallel[strand].state.rotations[node][entry]);
+            if (rotation_error > 2e-10) {
+              throw std::runtime_error("serial and parallel batch rotations differ");
             }
           }
         }
