@@ -17,7 +17,7 @@ permissions:
 # Serialize reports for each scheduled workflow so simultaneous completions
 # cannot normally create competing issues for the same workflow.
 concurrency:
-  group: nightly-ci-failure-${{ github.event.workflow.id }}
+  group: nightly-ci-failure-${{ github.event.workflow_run.workflow_id }}
   cancel-in-progress: false
 
 jobs:
@@ -32,8 +32,9 @@ jobs:
         with:
           script: |
             const run = context.payload.workflow_run;
-            const workflow = context.payload.workflow;
-            const marker = `<!-- nightly-ci-failure-workflow:${workflow.id} -->`;
+            const workflowId = run.workflow_id;
+            const workflowName = run.name;
+            const marker = `<!-- nightly-ci-failure-workflow:${workflowId} -->`;
             const runMarker = `<!-- nightly-ci-failure-run:${run.id} -->`;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -48,7 +49,7 @@ jobs:
 
             const details = [
               `### Failed scheduled run`,
-              `- Workflow: [${workflow.name}](${workflow.html_url})`,
+              `- Workflow: ${workflowName}`,
               `- Run: [#${run.run_number} (attempt ${run.run_attempt})](${run.html_url})`,
               `- Commit: [${run.head_sha.slice(0, 12)}](${run.repository.html_url}/commit/${run.head_sha})`,
               `- Branch: \`${run.head_branch}\``,
@@ -80,7 +81,7 @@ jobs:
               const created = await github.rest.issues.create({
                 owner,
                 repo,
-                title: `[Nightly CI] ${workflow.name} failed`,
+                title: `[Nightly CI] ${workflowName} failed`,
                 body
               });
               core.info(`Created nightly failure issue #${created.data.number}.`);
