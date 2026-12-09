@@ -4,7 +4,7 @@
 
 This study adds a first dynamic reference integrator to the local nodal Cosserat model. Each node carries a world position x_i and a material orientation R_i in SO(3). The translational and rotational tangent variables are ordered as [dx_i, dtheta_i], where rotational perturbations are world-frame left increments. The formulation is a shearable Cosserat rod; it is not a Kirchhoff rod and does not impose inextensibility or zero shear.
 
-The implementation is a Python research reference. It is not yet a production C++ time integrator, a contact solver, or a validated avatar runtime.
+The Python implementation is the research reference, and the contact-free implicit-Euler integrator has a native C++17 port merged by PR #70. The native implementation is parity-tested against deterministic Python systems and short trajectories; it is not a contact solver or a validated avatar runtime.
 
 ## Discrete inertia
 
@@ -61,9 +61,9 @@ A no-pivot block LDL^T/Cholesky-Schur solver computes each Newton direction. Eve
 
 The tests cover lumped mass conservation, positive sectional rotary inertia, a dense-reference block solve, chart-coordinate gradient differences at nonzero rotations, SPD of representative implicit Newton systems, free uniform translation, gravity loading, damping diagnostics, and transactional rollback. A Python exporter sends actual dynamic Newton matrices to the existing C++ block-tridiagonal LDL^T kernel for independent native solve comparison.
 
-The first convergence study must vary physical length, density, section, stiffness, node resolution, and time step while holding material quantities fixed. Results should include true nonlinear residuals, true linear residuals, Newton iterations, line-search trials, mechanical energy change, estimated damping dissipation, failures, and wall time. Hosted-runner times are environment-specific.
+The spatial/time refinement and independent DER/Kirchhoff comparisons are documented in the later validation studies and in docs/research/cosserat_spatial_momentum_kirchhoff_transient.md. Those studies use finest-computed references where no exact solution is available; they do not establish a formal convergence order. Results retain true nonlinear/linear residuals, Newton iterations, line-search trials, mechanical energy change, damping estimates, failures, and wall time. Hosted-runner times are environment-specific.
 
-This phase does not include end constraints, contact, friction, self-contact, aerodynamic forces, plasticity, or a full exact Newton Hessian. The local nodal model permits shear. Its behavior must be compared against the current DER baseline and a constrained or carefully regularized Kirchhoff limit before selecting a production strand model. The angular-momentum balance and gyroscopic response also require a separate verification stage.
+The contact-free step supports fixed-node constraints, but does not reconstruct constraint reactions. It does not include contact, friction, self-contact, aerodynamic forces, or plasticity. The local nodal model permits shear. Its behavior must be compared against the DER baseline and a constrained or carefully regularized Kirchhoff limit before selecting a production strand model. Configuration-dependent inertia, gyroscopic response, and exact-Hessian alternatives have separate Python reference studies; they are not terms in the frozen-inertia/Gauss-Newton production-port model described here.
 
 
 ## Root attachment and convergence measurement
