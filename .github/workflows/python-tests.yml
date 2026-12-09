@@ -6,6 +6,7 @@ on:
     paths-ignore:
       - "cpp/**"
       - ".github/workflows/python-tests.yml"
+      - ".github/workflows/cpp-tests.yml"
   pull_request:
     branches: [main]
     paths-ignore:
