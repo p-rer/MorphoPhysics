@@ -546,6 +546,8 @@ end
 end MorphoPhysics.Rods
 
 
+namespace MorphoPhysics.Rods
+
 /-- Off-diagonal block-Hessian support induced by a finite contact graph.
 Diagonal node blocks are always permitted; an off-diagonal block may be
 nonzero only when its node pair is present in either orientation. -/
@@ -703,3 +705,6 @@ theorem blockPathContactSupported_of_assembled_pair_contacts
   exact blockPathBanded_add_blockContactGraphSupported contacts
     rodHessian
     (blockContactHessianSum_supported contacts contactHessians hPairs)
+
+
+end MorphoPhysics.Rods
