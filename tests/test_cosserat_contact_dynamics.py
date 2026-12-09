@@ -6,8 +6,10 @@ from experiments.strand_dynamics.cosserat_contact_dynamics import (
     SegmentContact,
     assemble_contact_augmented_newton_system,
     solve_contact_augmented_spd,
+    implicit_euler_step_with_contacts,
 )
 from experiments.strand_dynamics.cosserat_dynamics import (
+    ImplicitEulerOptions,
     RodDynamicState,
     circular_section_properties,
     lumped_mass_properties,
@@ -85,8 +87,30 @@ class CosseratContactCouplingTests(unittest.TestCase):
                 ) / (2.0 * step)
         np.testing.assert_allclose(gradient, numerical, rtol=2e-6, atol=2e-8)
 
+    def test_contact_coupled_implicit_step_converges_and_reduces_penetration(self):
+        result = implicit_euler_step_with_contacts(
+            self.rod, self.state, self.mass, 0.001, (self.contact,),
+            options=ImplicitEulerOptions(max_iterations=40, relative_tolerance=1e-9),
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+        self.assertEqual(result.diagnostics.status, "converged")
+        self.assertLess(result.diagnostics.contact_energy_after,
+                        result.diagnostics.contact_energy_before)
+        self.assertLess(result.diagnostics.final_relative_residual, 1e-8)
+        self.assertAlmostEqual(result.state.time, 0.001, places=15)
+        self.assertTrue(np.all(np.isfinite(result.state.positions)))
+
+    def test_contact_coupled_iteration_limit_rolls_back_state(self):
+        result = implicit_euler_step_with_contacts(
+            self.rod, self.state, self.mass, 0.01, (self.contact,),
+            options=ImplicitEulerOptions(max_iterations=0),
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.diagnostics.status, "nonlinear_iteration_limit")
+        np.testing.assert_array_equal(result.state.positions, self.state.positions)
+        np.testing.assert_array_equal(result.state.rotations, self.state.rotations)
+
     def test_fixed_nodes_remove_contact_dofs_from_reduced_system(self):
-        from experiments.strand_dynamics.cosserat_dynamics import ImplicitEulerOptions
         options = ImplicitEulerOptions(fixed_nodes=(0,))
         system = assemble_contact_augmented_newton_system(
             self.rod, self.state, self.mass, 0.01, (self.contact,), options=options
