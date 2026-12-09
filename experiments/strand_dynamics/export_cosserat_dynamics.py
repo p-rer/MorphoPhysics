@@ -187,6 +187,10 @@ def write_native_input(path: Path, system: dict[str, np.ndarray | int | float]) 
         stream.write("MORPHO_COSSERAT_NATIVE_INPUT 1\n")
         stream.write(
             f"{node_count} {float(system['dt']):.17e} "
+            f"{int(system['max_iterations'])} {int(system['max_line_search_iterations'])} "
+            f"{float(system['relative_tolerance']):.17e} "
+            f"{float(system['absolute_tolerance']):.17e} "
+            f"{float(system['armijo']):.17e} {float(system['backtracking']):.17e} "
             f"{float(system['mass_damping']):.17e} "
             f"{float(system['stiffness_damping']):.17e} "
             f"{float(system['rotation_chart_limit']):.17e} "
