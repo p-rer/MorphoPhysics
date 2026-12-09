@@ -18,6 +18,13 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 add_test(NAME so3 COMMAND test_so3)
 
+add_executable(test_cosserat_analytic tests/test_cosserat_analytic.cpp)
+target_link_libraries(test_cosserat_analytic PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(test_cosserat_analytic PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME cosserat_analytic COMMAND test_cosserat_analytic)
+
 add_executable(test_tridiagonal_ldlt tests/test_tridiagonal_ldlt.cpp)
 target_link_libraries(test_tridiagonal_ldlt PRIVATE morphophysics)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
