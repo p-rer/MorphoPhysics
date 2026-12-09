@@ -168,10 +168,6 @@ def finite_difference_segment_contact_hessian(
         raise ValueError("positions must be a finite (node_count, 3) array")
     if not np.isfinite(step) or step <= 0.0:
         raise ValueError("finite-difference step must be finite and positive")
-    _require_unique_closest_feature(
-        points[first_nodes[0]], points[first_nodes[1]],
-        points[second_nodes[0]], points[second_nodes[1]],
-    )
     dofs = points.size
     result = np.zeros((dofs, dofs), dtype=np.float64)
 
@@ -184,6 +180,10 @@ def finite_difference_segment_contact_hessian(
 
     flat = points.reshape(-1).copy()
     base = energy(flat)
+    _require_unique_closest_feature(
+        points[first_nodes[0]], points[first_nodes[1]],
+        points[second_nodes[0]], points[second_nodes[1]],
+    )
     for i in range(dofs):
         ei = np.zeros(dofs)
         ei[i] = step
