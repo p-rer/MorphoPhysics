@@ -80,18 +80,32 @@ NativeInput read_native_input(const std::filesystem::path& path) {
     throw std::runtime_error("invalid native-input header: " + path.string());
   }
   std::size_t count = 0;
+  std::size_t max_iterations = 0;
+  std::size_t max_line_search_iterations = 0;
+  double relative_tolerance = 0.0;
+  double absolute_tolerance = 0.0;
+  double armijo = 0.0;
+  double backtracking = 0.0;
   double mass_damping = 0.0;
   double stiffness_damping = 0.0;
   double rotation_chart_limit = 0.0;
   double rotation_length_scale = -1.0;
   NativeInput input;
-  if (!(stream >> count >> input.dt >> mass_damping >> stiffness_damping >>
-        rotation_chart_limit >> rotation_length_scale) || count < 2) {
+  if (!(stream >> count >> input.dt >> max_iterations >> max_line_search_iterations >>
+        relative_tolerance >> absolute_tolerance >> armijo >> backtracking >>
+        mass_damping >> stiffness_damping >> rotation_chart_limit >>
+        rotation_length_scale) || count < 2) {
     throw std::runtime_error("invalid native-input metadata: " + path.string());
   }
   std::size_t fixed_count = 0;
   if (!(stream >> fixed_count)) throw std::runtime_error("missing fixed-node count");
   input.options.fixed_nodes = read_values<std::size_t>(stream, fixed_count, "fixed nodes");
+  input.options.max_iterations = max_iterations;
+  input.options.max_line_search_iterations = max_line_search_iterations;
+  input.options.relative_tolerance = relative_tolerance;
+  input.options.absolute_tolerance = absolute_tolerance;
+  input.options.armijo = armijo;
+  input.options.backtracking = backtracking;
   input.options.mass_damping = mass_damping;
   input.options.stiffness_damping = stiffness_damping;
   input.options.rotation_chart_limit = rotation_chart_limit;
