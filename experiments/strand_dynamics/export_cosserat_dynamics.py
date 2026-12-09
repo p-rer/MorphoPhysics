@@ -70,10 +70,15 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
         relative_tolerance=1e-10,
         fixed_nodes=(0,),
     )
+    gravity = np.array((0.0, -9.81, 0.0))
+    external_force = np.zeros((node_count, 6), dtype=np.float64)
+    external_force[:, :3] = mass.masses[:, None] * gravity
+    increment = np.zeros((node_count, 6), dtype=np.float64)
     system = assemble_implicit_euler_newton_system(
         rod, state, mass, dt,
-        gravity=np.array((0.0, -9.81, 0.0)),
+        external_force=external_force,
         options=options,
+        increment=increment,
     )
     diagonal = np.asarray(system["diagonal"], dtype=np.float64)
     lower = np.asarray(system["lower"], dtype=np.float64)
@@ -107,6 +112,27 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
         "reference_solution": reference,
         "relative_residual": relative_residual,
         "dt": dt,
+        "node_count": node_count,
+        "mass_damping": options.mass_damping,
+        "stiffness_damping": options.stiffness_damping,
+        "rotation_chart_limit": options.rotation_chart_limit,
+        "rotation_length_scale": -1.0,
+        "fixed_nodes": np.asarray(options.fixed_nodes, dtype=np.int64),
+        "rest_positions": rod.rest_positions,
+        "rest_rotations": rod.rest_rotations,
+        "rest_lengths": rod.rest_lengths,
+        "rest_shear": rod.rest_shear,
+        "rest_relative_rotations": rod.rest_relative_rotations,
+        "shear_stiffness": rod.shear_stiffness,
+        "curvature_stiffness": rod.curvature_stiffness,
+        "masses": mass.masses,
+        "body_rotational_inertia": mass.body_rotational_inertia,
+        "positions": state.positions,
+        "rotations": state.rotations,
+        "linear_velocities": state.linear_velocities,
+        "angular_velocities": state.angular_velocities,
+        "external_force": external_force,
+        "increment": increment,
     }
 
 
@@ -128,6 +154,42 @@ def write_system(path: Path, system: dict[str, np.ndarray | int | float]) -> Non
         stream.write(" ".join(f"{value:.17e}" for value in reference) + "\n")
 
 
+def write_native_input(path: Path, system: dict[str, np.ndarray | int | float]) -> None:
+    node_count = int(system["node_count"])
+    fixed_nodes = np.asarray(system["fixed_nodes"], dtype=np.int64)
+    arrays = (
+        "rest_positions",
+        "rest_rotations",
+        "rest_lengths",
+        "rest_shear",
+        "rest_relative_rotations",
+        "shear_stiffness",
+        "curvature_stiffness",
+        "masses",
+        "body_rotational_inertia",
+        "positions",
+        "rotations",
+        "linear_velocities",
+        "angular_velocities",
+        "external_force",
+        "increment",
+    )
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write("MORPHO_COSSERAT_NATIVE_INPUT 1\\n")
+        stream.write(
+            f"{node_count} {float(system['dt']):.17e} "
+            f"{float(system['mass_damping']):.17e} "
+            f"{float(system['stiffness_damping']):.17e} "
+            f"{float(system['rotation_chart_limit']):.17e} "
+            f"{float(system['rotation_length_scale']):.17e}\\n"
+        )
+        stream.write(f"{len(fixed_nodes)}\\n")
+        stream.write(" ".join(str(int(value)) for value in fixed_nodes) + "\\n")
+        for name in arrays:
+            values = np.asarray(system[name], dtype=np.float64).reshape(-1)
+            stream.write(" ".join(f"{value:.17e}" for value in values) + "\\n")
+
+
 def export_systems(
     node_counts: list[int], dts: list[float], seeds: list[int], output_dir: Path
 ) -> list[Path]:
@@ -139,6 +201,7 @@ def export_systems(
                 system = build_dynamic_system(node_count, dt, seed)
                 path = output_dir / f"cosserat_dynamic_n{node_count}_dt{dt:.8g}_seed{seed}.txt"
                 write_system(path, system)
+                write_native_input(path.with_suffix(".native"), system)
                 paths.append(path)
     return paths
 
