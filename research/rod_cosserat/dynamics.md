@@ -93,3 +93,56 @@ Thus the rotational residual components are divided by L_c and have force units,
 ## Independent multi-strand reference execution
 
 \`implicit_euler_batch\` advances a sequence of independent rod systems with common time step and gravity, optionally using per-strand external loads and solver options. Each strand retains its own state, mass properties, Newton solve, and diagnostics. A numerical failure is reported for that strand and does not prevent the remaining independent strands from advancing; malformed batch inputs are rejected before execution. The reference implementation is deliberately sequential Python and contains no inter-strand contact or shared constraints. Its batch timing measures independent-object execution overhead only, not parallel throughput or a production hair solver.
+
+
+## Native C++17 implicit dynamics port
+
+The current native implementation is in `cpp/include/morphophysics/geometry/so3.hpp`, `cpp/include/morphophysics/rod/cosserat_analytic.hpp`, and `cpp/include/morphophysics/dynamics/cosserat_dynamics.hpp`. It provides SO(3) exponential/logarithm and Jacobians, discrete shear/stretch and curvature/twist strains, analytic strain Jacobians, elastic energy gradients, positive-semidefinite Gauss-Newton element blocks, 6x6 block-tridiagonal backward-Euler assembly, and the nonlinear implicit step.
+
+The step uses the same discrete model as the current Python reference. Sectional rotary inertia is transformed to world coordinates at the beginning-of-step orientation and held fixed during that step. Rayleigh mass/stiffness damping, fixed-node elimination, SO(3) left-increment chart maps, and the total-rest-length default coordinate scale are retained. No separate gyroscopic force is added because it is absent from the reference backward-Euler residual. The implementation does not include contact, cross-section warping, higher-order inertia interpolation, or an exact nonlinear Hessian.
+
+The step recomputes the true linear residual after the block LDLT solve, applies Armijo backtracking to the actual objective, rejects candidates outside the rotation chart, and commits state only after nonlinear convergence and finite diagnostic evaluation. Failed nonlinear solves and line-search exhaustion return the original state. Independent strands can be advanced serially or through optional OpenMP parallelism; batch inputs are validated before dispatch and numerical failures are isolated per strand.
+
+### Native verification
+
+The C++ CI contains six CTest targets. The Cosserat-specific tests cover centered finite-difference checks of strain Jacobians, energy gradients, and the inverse-left-Jacobian directional derivative; Gauss-Newton symmetry and positive semidefiniteness; mass/inertia validation; fixed-node path gaps; recomputed block-system true residuals; no-op commit; iteration-limit rollback; chart-boundary line-search rollback; non-finite input rejection; gravity/free-translation response; and serial/parallel batch parity.
+
+A dedicated C++ verifier reconstructs the Python-exported model/state and compares the native Newton diagonal blocks, lower blocks, and scaled right-hand side against the Python reference. The current deterministic matrix suite covers 12 systems: 3, 5, and 8 nodes; two time steps; and two seeds. The relative Frobenius errors for each compared array must not exceed (3\times10^{-8}).
+
+The trajectory verifier additionally compares three consecutive native implicit steps against Python for each of these cases:
+
+- 3 nodes, dt = 1/120 s, seed 1729;
+- 5 nodes, dt = 1/120 s, seed 1730;
+- 8 nodes, dt = 1/60 s, seed 1729.
+
+Position and rotation component errors are bounded by (2\times10^{-9}+2\times10^{-7}|x_{ref}|_{max}); linear/angular velocity errors by (2\times10^{-7}+2\times10^{-5}|v_{ref}|_{max}). Time, nonlinear residual, iteration/line-search counts, and energy/damping diagnostics are also compared with explicit tolerances. These are short parity fixtures, not a spatial/time refinement study or an exact-solution error estimate.
+
+### Independent-strand throughput measurement
+
+The C++ batch benchmark records batch wall time and per-strand assembly, factorization, linear-solve, line-search, and total-step timings. Assembly time includes step-term preparation and nonlinear matrix assembly; linear-solve time includes the block solve and recomputed true-residual evaluation. Per-strand phase values are averaged across strands and summarized by the median across seven samples. Batch wall time includes batch prevalidation and parallel dispatch. Each mode receives one warm-up call, and serial/parallel measurement order alternates.
+
+Batch prevalidation is itself parallelized when parallel execution is requested. Each strand's model, state, mass, force, and fixed-node conditions are checked independently in a validation phase; all validation results are collected before any strand is advanced. Therefore, a malformed input rejects the batch before integration begins, while avoiding a serial prevalidation bottleneck.
+
+The current CI benchmark covers three configurations:
+
+| Strands × nodes | Generalized DOFs | Peak RSS | Serial median | Parallel median | Speed ratio |
+|---|---:|---:|---:|---:|---:|
+| 8 × 8 | 384 | 4,564 KiB | 1.196129 ms | 0.789865 ms | 1.5143× |
+| 32 × 16 | 3,072 | 5,224 KiB | 7.567878 ms | 3.856420 ms | 1.9624× |
+| 64 × 32 | 12,288 | 6,928 KiB | 31.496606 ms | 16.431492 ms | 1.9168× |
+
+The recorded build environment was GCC 15.2.0 on an x86_64 GitHub Actions runner with an AMD EPYC 9V45 CPU, four available logical CPUs, and two OpenMP threads. All three configurations completed with a mean and maximum of three Newton iterations per strand-step and zero strand failures. Maximum nonlinear relative residuals were 3.25e-10, 6.36e-10, and 6.32e-10; maximum recomputed linear relative residuals were 2.15e-15, 4.69e-15, and 2.13e-14, respectively.
+
+Per-strand phase medians (assembly / factorization / linear solve / line search / total, in ms) were:
+
+| Strands × nodes | Serial phase means | Parallel phase means |
+|---|---|---|
+| 8 × 8 | 0.11416 / 0.01214 / 0.00417 / 0.00888 / 0.14715 | 0.15532 / 0.01318 / 0.00487 / 0.01100 / 0.19445 |
+| 32 × 16 | 0.18493 / 0.01973 / 0.00586 / 0.01297 / 0.23382 | 0.18708 / 0.02031 / 0.00591 / 0.01330 / 0.23586 |
+| 64 × 32 | 0.38004 / 0.04085 / 0.01325 / 0.02623 / 0.48198 | 0.38584 / 0.04145 / 0.01327 / 0.02631 / 0.48840 |
+
+The phase figures are per-strand elapsed times, not exclusive CPU times; parallel values include scheduling and contention. The batch wall-time speed ratios are the relevant aggregate throughput measure. The 8×8 case has the greatest relative overhead, while the two larger configurations achieve approximately 1.92–1.96× with two OpenMP threads. Peak RSS is process-level maximum resident memory for each benchmark invocation, not a per-strand allocation estimate.
+
+These measurements are specific to the listed runner, compiler, thread count, strand counts, and discretizations. They demonstrate scaling in these independent-strand cases only; they do not establish a general performance guarantee or include inter-strand contact and shared constraints.
+
+The full Python unit-test workflow is skipped for C++-only changes, deterministic reference-exporter changes, and this research report. The C++ workflow still runs the Python exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.

@@ -2,7 +2,7 @@ name: C++ solver tests and rod phase benchmark
 
 on:
   push:
-    branches: [main, "cpp/**", "research/**"]
+    branches: [main, "cpp/**"]
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_rod_phase_systems.py"
@@ -10,6 +10,7 @@ on:
       - "experiments/strand_dynamics/cosserat_dynamics.py"
       - "experiments/strand_dynamics/export_cosserat_dynamics.py"
       - ".github/workflows/cpp-tests.yml"
+      - ".github/workflows/python-tests.yml"
   pull_request:
     branches: [main]
     paths:
@@ -19,6 +20,7 @@ on:
       - "experiments/strand_dynamics/cosserat_dynamics.py"
       - "experiments/strand_dynamics/export_cosserat_dynamics.py"
       - ".github/workflows/cpp-tests.yml"
+      - ".github/workflows/python-tests.yml"
   workflow_dispatch:
 
 jobs:
@@ -56,6 +58,10 @@ jobs:
           --dts 0.0083333333 0.0166666667
           --seeds 1729 1730
           --output-dir build/cosserat-dynamic-systems
+      - name: Verify native C++ assembly against Python oracle
+        run: >-
+          build/cpp/verify_cosserat_native_assembly
+          --input-dir build/cosserat-dynamic-systems
       - name: Verify native LDLT on implicit Cosserat Newton systems
         run: >-
           build/cpp/verify_cosserat_block_system
@@ -63,7 +69,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cosserat-dynamic-newton-systems
-          path: build/cosserat-dynamic-systems/*.txt
+          path: build/cosserat-dynamic-systems/*
           if-no-files-found: error
       - run: >-
           python -m experiments.strand_dynamics.export_rod_phase_systems
@@ -85,6 +91,36 @@ jobs:
           --replicas 256
           --samples 7
           --output build/rod-phase-batch-benchmark.csv
+      - name: Record benchmark hardware metadata
+        run: lscpu > build/cosserat-batch-hardware.txt
+      - name: Benchmark independent Cosserat strand stepping (8 x 8)
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_cosserat_batch
+          --strands 8 --nodes 8 --samples 7
+          --output build/cosserat-batch-8x8.csv
+      - name: Benchmark independent Cosserat strand stepping (32 x 16)
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_cosserat_batch
+          --strands 32 --nodes 16 --samples 7
+          --output build/cosserat-batch-32x16.csv
+      - name: Benchmark independent Cosserat strand stepping (64 x 32)
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_cosserat_batch
+          --strands 64 --nodes 32 --samples 7
+          --output build/cosserat-batch-64x32.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-batch-benchmarks
+          path: |
+            build/cosserat-batch-*.csv
+            build/cosserat-batch-hardware.txt
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: rod-phase-cpp-benchmark
