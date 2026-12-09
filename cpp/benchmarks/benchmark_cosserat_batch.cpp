@@ -229,6 +229,9 @@ int main(int argc, char** argv) {
 #endif
     const double serial_median = median(serial_times);
     const double parallel_median = median(parallel_times);
+    if (!(parallel_median > 0.0)) {
+      throw std::runtime_error("parallel benchmark time is not positive");
+    }
     std::ofstream file_output;
     std::ostream* output = &std::cout;
     if (!output_path.empty()) {
