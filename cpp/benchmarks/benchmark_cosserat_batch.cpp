@@ -194,7 +194,12 @@ int main(int argc, char** argv) {
     for (std::size_t sample = 0; sample < samples; ++sample) {
       std::vector<morphophysics::dynamics::RodStepResult> serial;
       std::vector<morphophysics::dynamics::RodStepResult> parallel;
-      const auto measure = [&](bool parallel_mode, std::vector<double>& timings) {
+      const auto measure = [&](bool parallel_mode, std::vector<double>& timings,
+                                std::vector<double>& assembly_timings,
+                                std::vector<double>& factorization_timings,
+                                std::vector<double>& linear_solve_timings,
+                                std::vector<double>& line_search_timings,
+                                std::vector<double>& step_timings) {
         const auto start = std::chrono::steady_clock::now();
         auto results = morphophysics::dynamics::implicit_euler_batch(
             inputs, dt, parallel_mode);
@@ -284,16 +289,28 @@ int main(int argc, char** argv) {
       if (!file_output) throw std::runtime_error("cannot open benchmark output");
       output = &file_output;
     }
-    *output << "strands,nodes,dofs,threads,serial_median_ms,parallel_median_ms,"
-               "speedup,max_relative_residual,max_linear_relative_residual,"
+    *output << "compiler_version,hardware_threads,omp_threads,strands,nodes,dofs,"
+               "serial_batch_median_ms,parallel_batch_median_ms,speedup,"
+               "serial_mean_assembly_ms,parallel_mean_assembly_ms,"
+               "serial_mean_factorization_ms,parallel_mean_factorization_ms,"
+               "serial_mean_linear_solve_ms,parallel_mean_linear_solve_ms,"
+               "serial_mean_line_search_ms,parallel_mean_line_search_ms,"
+               "serial_mean_step_total_ms,parallel_mean_step_total_ms,"
+               "max_nonlinear_relative_residual,max_linear_relative_residual,"
                "max_position_change\\n";
-    *output << strand_count << ',' << node_count << ','
-            << strand_count * node_count * 6 << ',' << thread_count << ','
+    *output << '"' << __VERSION__ << '"' << ',' << hardware_threads << ','
+            << thread_count << ',' << strand_count << ',' << node_count << ','
+            << strand_count * node_count * 6 << ','
             << std::setprecision(10) << serial_median << ','
             << parallel_median << ',' << serial_median / parallel_median << ','
+            << median(serial_assembly) << ',' << median(parallel_assembly) << ','
+            << median(serial_factorization) << ',' << median(parallel_factorization) << ','
+            << median(serial_linear_solve) << ',' << median(parallel_linear_solve) << ','
+            << median(serial_line_search) << ',' << median(parallel_line_search) << ','
+            << median(serial_step_total) << ',' << median(parallel_step_total) << ','
             << maximum_relative_residual << ','
             << maximum_linear_relative_residual << ','
-            << maximum_state_error << '\n';
+            << maximum_state_error << '\\n';
   } catch (const std::exception& error) {
     std::cerr << "ERROR: " << error.what() << '\n';
     return 1;
