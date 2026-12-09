@@ -1,0 +1,172 @@
+#include "morphophysics/dynamics/cosserat_dynamics.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iostream>
+#include <stdexcept>
+#include <vector>
+
+namespace {
+using namespace morphophysics;
+using rod::DiscreteCosseratRod;
+using geometry::Mat3;
+using geometry::Vec3;
+using dynamics::Block6;
+
+void require(bool condition, const char* message) {
+  if (!condition) throw std::runtime_error(message);
+}
+
+Mat3 diagonal3(double a, double b, double c) {
+  return {a,0,0, 0,b,0, 0,0,c};
+}
+
+DiscreteCosseratRod make_rod() {
+  DiscreteCosseratRod model;
+  model.rest_positions = {{0,0,0}, {0.7,0.1,0.0}, {1.25,0.35,0.15}, {1.8,0.42,0.25}};
+  model.rest_rotations = {
+      geometry::exp_so3({0.05,-0.02,0.01}), geometry::exp_so3({0.12,0.04,-0.03}),
+      geometry::exp_so3({0.18,-0.01,0.07}), geometry::exp_so3({0.21,0.03,0.1})};
+  const std::size_t edges = model.rest_positions.size() - 1;
+  model.rest_lengths.resize(edges);
+  model.rest_shear.resize(edges);
+  model.rest_relative_rotations.resize(edges);
+  for (std::size_t edge = 0; edge < edges; ++edge) {
+    const Vec3 delta = rod::subtract(model.rest_positions[edge + 1], model.rest_positions[edge]);
+    model.rest_lengths[edge] = geometry::norm(delta);
+    model.rest_shear[edge] = rod::multiply(geometry::transpose(model.rest_rotations[edge]), delta);
+    for (double& value : model.rest_shear[edge]) value /= model.rest_lengths[edge];
+    model.rest_relative_rotations[edge] = geometry::multiply(
+        geometry::transpose(model.rest_rotations[edge]), model.rest_rotations[edge + 1]);
+  }
+  model.shear_stiffness = diagonal3(12.0, 9.0, 15.0);
+  model.curvature_stiffness = diagonal3(0.8, 1.1, 0.6);
+  model.validate();
+  return model;
+}
+
+dynamics::RodMassProperties make_mass(std::size_t count) {
+  dynamics::RodMassProperties mass;
+  mass.masses.assign(count, 0.2);
+  mass.body_rotational_inertia.assign(count, diagonal3(0.003, 0.004, 0.005));
+  mass.validate(count);
+  return mass;
+}
+
+dynamics::RodDynamicState make_state(const DiscreteCosseratRod& model) {
+  dynamics::RodDynamicState state;
+  state.positions = model.rest_positions;
+  state.rotations = model.rest_rotations;
+  state.linear_velocities.resize(model.rest_positions.size());
+  state.angular_velocities.resize(model.rest_positions.size());
+  for (std::size_t node = 0; node < state.positions.size(); ++node) {
+    state.positions[node][1] += 0.012 * static_cast<double>(node * node);
+    state.positions[node][2] -= 0.004 * static_cast<double>(node);
+    state.rotations[node] = geometry::multiply(
+        geometry::exp_so3({0.006 * node, -0.009 * node, 0.004 * node}),
+        state.rotations[node]);
+    state.linear_velocities[node] = {0.01 * node, -0.02 * node, 0.005 * node};
+    state.angular_velocities[node] = {0.03 * node, -0.01 * node, 0.02 * node};
+  }
+  state.linear_velocities[0] = {0,0,0};
+  state.angular_velocities[0] = {0,0,0};
+  return state;
+}
+
+void test_newton_system_and_block_solve() {
+  const auto model = make_rod();
+  const auto state = make_state(model);
+  const auto mass = make_mass(state.positions.size());
+  dynamics::ImplicitEulerOptions options;
+  options.mass_damping = 0.015;
+  options.stiffness_damping = 0.0008;
+  options.fixed_nodes = {0};
+  std::vector<Vec6> force(state.positions.size());
+  for (std::size_t node = 0; node < force.size(); ++node) {
+    force[node] = {0.0, -0.3, 0.02, 0.001, -0.002, 0.0005};
+  }
+  std::vector<Vec6> increment(state.positions.size());
+  increment[1] = {0.001,-0.002,0.0005,0.0002,-0.0001,0.0003};
+  increment[2] = {-0.001,0.001,0.0003,-0.0001,0.0002,-0.0002};
+  increment[3] = {0.0005,-0.0004,0.0002,0.0001,0.0001,-0.0001};
+  const auto system = dynamics::assemble_implicit_euler_newton_system(
+      model, state, mass, 0.004, force, options, increment);
+  require(system.diagonal.size() == 3 && system.lower.size() == 2,
+          "fixed-node reduction produced incorrect path dimensions");
+  require(system.rhs.size() == 18 && system.residual.size() == 18,
+          "Newton residual dimensions are incorrect");
+  for (const auto& block : system.diagonal) {
+    for (std::size_t row = 0; row < 6; ++row) {
+      for (std::size_t col = 0; col < 6; ++col) {
+        require(std::abs(block[6 * row + col] - block[6 * col + row]) < 2e-10,
+                "Newton diagonal block is not symmetric");
+      }
+    }
+  }
+  const auto factor = solvers::factor_block_tridiagonal_ldlt<6>(
+      system.diagonal, system.lower);
+  const auto solution = factor.solve(system.rhs);
+  std::vector<Vec6> shaped(3);
+  for (std::size_t node = 0; node < 3; ++node) {
+    for (std::size_t dof = 0; dof < 6; ++dof) shaped[node][dof] = solution[6 * node + dof];
+  }
+  const auto applied = dynamics::block_tridiagonal_matvec(
+      system.diagonal, system.lower, shaped);
+  long double residual_squared = 0.0L;
+  long double rhs_squared = 0.0L;
+  for (std::size_t node = 0; node < 3; ++node) {
+    for (std::size_t dof = 0; dof < 6; ++dof) {
+      const double residual = applied[node][dof] - system.rhs[6 * node + dof];
+      residual_squared += static_cast<long double>(residual) * residual;
+      rhs_squared += static_cast<long double>(system.rhs[6 * node + dof]) *
+                     system.rhs[6 * node + dof];
+    }
+  }
+  const double relative_residual = std::sqrt(static_cast<double>(
+      residual_squared / std::max(rhs_squared, 1e-60L)));
+  require(std::isfinite(relative_residual) && relative_residual < 2e-9,
+          "native Newton block solve failed its recomputed true residual");
+}
+
+void test_fixed_node_separation_and_invalid_mass() {
+  const auto model = make_rod();
+  auto state = make_state(model);
+  const auto mass = make_mass(state.positions.size());
+  dynamics::ImplicitEulerOptions options;
+  options.fixed_nodes = {1};
+  std::vector<Vec6> force(state.positions.size());
+  std::vector<Vec6> increment(state.positions.size());
+  const auto system = dynamics::assemble_implicit_euler_newton_system(
+      model, state, mass, 0.005, force, options, increment);
+  require(system.free_nodes == std::vector<std::size_t>({0,2,3}),
+          "fixed-node path reduction returned incorrect free-node ordering");
+  require(system.lower.size() == 2, "fixed-node path reduction lost a reduced link");
+  double gap_norm = 0.0;
+  for (double value : system.lower[0]) gap_norm += value * value;
+  require(gap_norm == 0.0, "reduced path must have a zero link across a fixed node");
+  auto invalid_mass = mass;
+  invalid_mass.body_rotational_inertia[2] = diagonal3(0.003, -0.004, 0.005);
+  bool rejected = false;
+  try {
+    (void)dynamics::assemble_implicit_euler_newton_system(
+        model, state, invalid_mass, 0.005, force, options, increment);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "non-SPD rotational inertia was accepted");
+}
+
+}  // namespace
+
+int main() {
+  try {
+    test_newton_system_and_block_solve();
+    test_fixed_node_separation_and_invalid_mass();
+  } catch (const std::exception& error) {
+    std::cerr << "FAIL: " << error.what() << '\n';
+    return 1;
+  }
+  std::cout << "Implicit Cosserat Newton assembly tests passed.\n";
+  return 0;
+}
