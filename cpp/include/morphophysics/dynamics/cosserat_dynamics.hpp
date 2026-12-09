@@ -792,10 +792,15 @@ inline RodStepResult implicit_euler_step(
 
   for (std::size_t iteration = 0; iteration <= options.max_iterations; ++iteration) {
     NewtonSystem system;
+    const auto assembly_start = std::chrono::steady_clock::now();
     try {
       system = assemble_newton_system(
           model, state, increment, dt, terms, options, free_nodes);
+      assembly_time += std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - assembly_start).count();
     } catch (const std::exception& error) {
+      assembly_time += std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - assembly_start).count();
       status = std::string("assembly_failed: ") + error.what();
       break;
     }
@@ -817,30 +822,49 @@ inline RodStepResult implicit_euler_step(
     }
 
     std::vector<double> scaled_solution;
+    double linear_relative_residual = std::numeric_limits<double>::quiet_NaN();
+    const auto factorization_start = std::chrono::steady_clock::now();
+    bool factorization_completed = false;
     try {
       const auto factor = solvers::factor_block_tridiagonal_ldlt<6>(
           system.diagonal, system.lower);
-      scaled_solution = factor.solve(system.rhs);
+      factorization_time += std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - factorization_start).count();
+      factorization_completed = true;
+      const auto solve_start = std::chrono::steady_clock::now();
+      try {
+        scaled_solution = factor.solve(system.rhs);
+        const auto shaped_solution = unpack_vector(scaled_solution);
+        const auto applied = block_tridiagonal_matvec(
+            system.diagonal, system.lower, shaped_solution);
+        std::vector<double> true_residual(scaled_solution.size());
+        std::vector<double> rhs_blocks(scaled_solution.size());
+        for (std::size_t node = 0; node < applied.size(); ++node) {
+          for (std::size_t dof = 0; dof < 6; ++dof) {
+            const std::size_t index = 6 * node + dof;
+            true_residual[index] = applied[node][dof] - system.rhs[index];
+            rhs_blocks[index] = system.rhs[index];
+          }
+        }
+        const double denominator = std::max(
+            vector_norm(rhs_blocks), std::numeric_limits<double>::min());
+        linear_relative_residual = vector_norm(true_residual) / denominator;
+      } catch (...) {
+        linear_solve_time += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - solve_start).count();
+        throw;
+      }
+      linear_solve_time += std::chrono::duration<double>(
+          std::chrono::steady_clock::now() - solve_start).count();
     } catch (const std::exception& error) {
+      if (!factorization_completed) {
+        factorization_time += std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - factorization_start).count();
+      }
       status = std::string("linear_solve_failed: ") + error.what();
       iterations = iteration;
       break;
     }
-    const auto shaped_solution = unpack_vector(scaled_solution);
-    const auto applied = block_tridiagonal_matvec(
-        system.diagonal, system.lower, shaped_solution);
-    std::vector<double> true_residual(scaled_solution.size());
-    std::vector<double> rhs_blocks(scaled_solution.size());
-    for (std::size_t node = 0; node < applied.size(); ++node) {
-      for (std::size_t dof = 0; dof < 6; ++dof) {
-        const std::size_t index = 6 * node + dof;
-        true_residual[index] = applied[node][dof] - system.rhs[index];
-        rhs_blocks[index] = system.rhs[index];
-      }
-    }
-    const double denominator = std::max(
-        vector_norm(rhs_blocks), std::numeric_limits<double>::min());
-    const double linear_relative_residual = vector_norm(true_residual) / denominator;
     if (!std::isfinite(linear_relative_residual)) {
       status = "linear_true_residual_non_finite";
       iterations = iteration;
@@ -873,6 +897,7 @@ inline RodStepResult implicit_euler_step(
 
     bool accepted = false;
     double step_length = 1.0;
+    const auto line_search_start = std::chrono::steady_clock::now();
     for (std::size_t trial = 0; trial < options.max_line_search_iterations; ++trial) {
       ++line_search_trials;
       std::vector<Vec6> candidate(increment.size());
@@ -897,6 +922,8 @@ inline RodStepResult implicit_euler_step(
       }
       step_length *= options.backtracking;
     }
+    line_search_time += std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - line_search_start).count();
     if (!accepted) {
       status = "line_search_failed";
       iterations = iteration;
@@ -910,7 +937,10 @@ inline RodStepResult implicit_euler_step(
     result.state = state;
     result.diagnostics = failed_diagnostics(
         status, iterations, initial_residual, final_residual, final_relative,
-        maximum_linear_relative_residual, line_search_trials, energy_before, kinetic_before);
+        maximum_linear_relative_residual, line_search_trials, energy_before, kinetic_before,
+        assembly_time, factorization_time, linear_solve_time, line_search_time,
+        std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - step_start).count());
     return result;
   }
 
@@ -955,7 +985,10 @@ inline RodStepResult implicit_euler_step(
         "converged", iterations, initial_residual, final_residual, final_relative,
         maximum_linear_relative_residual, line_search_trials, energy_before,
         energy_after, kinetic_before, kinetic_after, std::max(0.0, damping_dissipation),
-        external_work, mechanical_change};
+        external_work, mechanical_change, assembly_time, factorization_time,
+        linear_solve_time, line_search_time,
+        std::chrono::duration<double>(
+            std::chrono::steady_clock::now() - step_start).count()};
     return result;
   } catch (const std::exception& error) {
     RodStepResult result;
