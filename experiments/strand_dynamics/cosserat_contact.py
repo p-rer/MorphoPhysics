@@ -81,6 +81,25 @@ def closest_points_on_segments(
     return first_point, second_point, s, t
 
 
+def _require_unique_closest_feature(
+    first_start: np.ndarray,
+    first_end: np.ndarray,
+    second_start: np.ndarray,
+    second_end: np.ndarray,
+) -> None:
+    first_direction = np.asarray(first_end) - np.asarray(first_start)
+    second_direction = np.asarray(second_end) - np.asarray(second_start)
+    first_squared = float(np.dot(first_direction, first_direction))
+    second_squared = float(np.dot(second_direction, second_direction))
+    cross = float(np.dot(first_direction, second_direction))
+    denominator = first_squared * second_squared - cross * cross
+    product = first_squared * second_squared
+    if not np.isfinite(denominator) or not np.isfinite(product):
+        raise FloatingPointError("closest-feature uniqueness test became non-finite")
+    if denominator <= 1e-14 * product:
+        raise ValueError("closest-point derivatives are undefined for parallel or near-parallel segments")
+
+
 def segment_contact_energy(
     positions: np.ndarray,
     first_nodes: tuple[int, int],
@@ -112,6 +131,8 @@ def segment_contact_energy(
         points[second_nodes[0]], points[second_nodes[1]],
     )
     distance = float(np.linalg.norm(first - second))
+    if not np.isfinite(distance):
+        raise FloatingPointError("segment contact distance became non-finite")
     penetration = max(effective_radius - distance, 0.0)
     energy = 0.5 * penalty_stiffness * penetration * penetration
     if not np.isfinite(energy):
@@ -147,6 +168,10 @@ def finite_difference_segment_contact_hessian(
         raise ValueError("positions must be a finite (node_count, 3) array")
     if not np.isfinite(step) or step <= 0.0:
         raise ValueError("finite-difference step must be finite and positive")
+    _require_unique_closest_feature(
+        points[first_nodes[0]], points[first_nodes[1]],
+        points[second_nodes[0]], points[second_nodes[1]],
+    )
     dofs = points.size
     result = np.zeros((dofs, dofs), dtype=np.float64)
 
@@ -192,6 +217,10 @@ def segment_contact_gradient(
         effective_radius=effective_radius,
         penalty_stiffness=penalty_stiffness,
     )
+    _require_unique_closest_feature(
+        points[first_nodes[0]], points[first_nodes[1]],
+        points[second_nodes[0]], points[second_nodes[1]],
+    )
     gradient = np.zeros_like(points)
     first, second, s, t = closest_points_on_segments(
         points[first_nodes[0]], points[first_nodes[1]],
@@ -229,6 +258,10 @@ def segment_contact_gauss_newton_hessian(
         points, first_nodes, second_nodes,
         effective_radius=effective_radius,
         penalty_stiffness=penalty_stiffness,
+    )
+    _require_unique_closest_feature(
+        points[first_nodes[0]], points[first_nodes[1]],
+        points[second_nodes[0]], points[second_nodes[1]],
     )
     result = np.zeros((points.size, points.size), dtype=np.float64)
     first, second, s, t = closest_points_on_segments(
