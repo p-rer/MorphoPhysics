@@ -93,3 +93,34 @@ Thus the rotational residual components are divided by L_c and have force units,
 ## Independent multi-strand reference execution
 
 \`implicit_euler_batch\` advances a sequence of independent rod systems with common time step and gravity, optionally using per-strand external loads and solver options. Each strand retains its own state, mass properties, Newton solve, and diagnostics. A numerical failure is reported for that strand and does not prevent the remaining independent strands from advancing; malformed batch inputs are rejected before execution. The reference implementation is deliberately sequential Python and contains no inter-strand contact or shared constraints. Its batch timing measures independent-object execution overhead only, not parallel throughput or a production hair solver.
+
+
+## Native C++17 implicit dynamics port
+
+The current native implementation is in `cpp/include/morphophysics/geometry/so3.hpp`, `cpp/include/morphophysics/rod/cosserat_analytic.hpp`, and `cpp/include/morphophysics/dynamics/cosserat_dynamics.hpp`. It provides SO(3) exponential/logarithm and Jacobians, discrete shear/stretch and curvature/twist strains, analytic strain Jacobians, elastic energy gradients, positive-semidefinite Gauss-Newton element blocks, 6x6 block-tridiagonal backward-Euler assembly, and the nonlinear implicit step.
+
+The step uses the same discrete model as the current Python reference. Sectional rotary inertia is transformed to world coordinates at the beginning-of-step orientation and held fixed during that step. Rayleigh mass/stiffness damping, fixed-node elimination, SO(3) left-increment chart maps, and the total-rest-length default coordinate scale are retained. No separate gyroscopic force is added because it is absent from the reference backward-Euler residual. The implementation does not include contact, cross-section warping, higher-order inertia interpolation, or an exact nonlinear Hessian.
+
+The step recomputes the true linear residual after the block LDLT solve, applies Armijo backtracking to the actual objective, rejects candidates outside the rotation chart, and commits state only after nonlinear convergence and finite diagnostic evaluation. Failed nonlinear solves and line-search exhaustion return the original state. Independent strands can be advanced serially or through optional OpenMP parallelism; batch inputs are validated before dispatch and numerical failures are isolated per strand.
+
+### Native verification
+
+The C++ CI contains six CTest targets. The Cosserat-specific tests cover centered finite-difference checks of strain Jacobians, energy gradients, and the inverse-left-Jacobian directional derivative; Gauss-Newton symmetry and positive semidefiniteness; mass/inertia validation; fixed-node path gaps; recomputed block-system true residuals; no-op commit; iteration-limit rollback; chart-boundary line-search rollback; non-finite input rejection; gravity/free-translation response; and serial/parallel batch parity.
+
+A dedicated C++ verifier reconstructs the Python-exported model/state and compares the native Newton diagonal blocks, lower blocks, and scaled right-hand side against the Python reference. The current deterministic matrix suite covers 12 systems: 3, 5, and 8 nodes; two time steps; and two seeds. The relative Frobenius errors for each compared array must not exceed (3\times10^{-8}).
+
+The trajectory verifier additionally compares three consecutive native implicit steps against Python for each of these cases:
+
+- 3 nodes, (Delta t=1/120) s, seed 1729;
+- 5 nodes, (Delta t=1/120) s, seed 1730;
+- 8 nodes, (Delta t=1/60) s, seed 1729.
+
+Position and rotation component errors are bounded by (2\times10^{-9}+2\times10^{-7}|x_{ref}|_{max}); linear/angular velocity errors by (2\times10^{-7}+2\times10^{-5}|v_{ref}|_{max}). Time, nonlinear residual, iteration/line-search counts, and energy/damping diagnostics are also compared with explicit tolerances. These are short parity fixtures, not a spatial/time refinement study or an exact-solution error estimate.
+
+### Independent-strand throughput measurement
+
+The C++ batch benchmark uses 32 independent strands, 16 nodes per strand, 3,072 generalized degrees of freedom, two OpenMP threads, one warm-up call per execution mode, and seven measured samples with serial/parallel order alternated. On the GitHub Actions runner used for this revision, median batch time was 6.533905 ms serially and 3.322164 ms in parallel, a measured speed ratio of 1.9668. The maximum nonlinear relative residual was (6.36\times10^{-10}), and the maximum recomputed linear relative residual was (4.69\times10^{-15}).
+
+These timings are specific to that runner, compiler, thread count, strand count, and discretization. They are evidence that the current independent-strand implementation parallelizes in this tested case, not a general performance guarantee. The benchmark excludes inter-strand contact and shared constraints.
+
+The full Python unit-test workflow is skipped for C++-only changes and the deterministic Python reference-exporter path. The C++ workflow still runs those exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.
