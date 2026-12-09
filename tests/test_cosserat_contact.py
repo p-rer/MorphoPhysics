@@ -55,6 +55,7 @@ class CosseratSegmentContactTests(unittest.TestCase):
             effective_radius=0.04, penalty_stiffness=100.0, step=2e-5,
         )
         np.testing.assert_allclose(hessian, hessian.T, rtol=0.0, atol=0.0)
+        self.assertLess(float(np.min(np.linalg.eigvalsh(hessian))), -1e-3)
         support = {0, 1, 2, 3}
         for row in range(len(self.positions)):
             for col in range(len(self.positions)):
@@ -102,6 +103,15 @@ class CosseratSegmentContactTests(unittest.TestCase):
         outside = slice(12, 15)
         np.testing.assert_array_equal(hessian[outside, :], 0.0)
         np.testing.assert_array_equal(hessian[:, outside], 0.0)
+
+    def test_coincident_centerlines_have_no_defined_contact_normal(self):
+        coincident = self.positions.copy()
+        coincident[2:4, 2] = 0.0
+        with self.assertRaises(ValueError):
+            segment_contact_gradient(
+                coincident, (0, 1), (2, 3),
+                effective_radius=0.04, penalty_stiffness=100.0,
+            )
 
     def test_contact_energy_rejects_invalid_or_degenerate_inputs(self):
         with self.assertRaises(ValueError):
