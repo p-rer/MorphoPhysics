@@ -78,13 +78,22 @@ class CosseratContactCouplingTests(unittest.TestCase):
     def test_inactive_contact_is_omitted_from_low_rank_operator(self):
         positions = self.state.positions.copy()
         positions[2:4, 2] += 0.2
+        outside_rod = DiscreteCosseratRod(
+            positions, self.state.rotations,
+            shear_stiffness=self.rod.shear_stiffness,
+            curvature_stiffness=self.rod.curvature_stiffness,
+        )
+        outside_mass = lumped_mass_properties(
+            outside_rod, density=1000.0,
+            cross_section_area=circular_section_properties(0.01)[0],
+            second_moments=circular_section_properties(0.01)[1],
+        )
         outside_state = RodDynamicState(
             positions, self.state.rotations,
-            self.state.linear_velocities, self.state.angular_velocities,
-            self.state.time,
+            np.zeros((5, 3)), np.zeros((5, 3)), 0.0,
         )
         system = assemble_contact_augmented_newton_system(
-            self.rod, outside_state, self.mass, 0.01, (self.contact,)
+            outside_rod, outside_state, outside_mass, 0.01, (self.contact,)
         )
         self.assertEqual(float(system["contact_energy"]), 0.0)
         self.assertEqual(system["contact_factors"], ())
