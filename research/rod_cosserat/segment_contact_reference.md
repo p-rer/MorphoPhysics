@@ -23,7 +23,7 @@ E_c=\frac{k_c}{2}\max(r_{\mathrm{eff}}-d,0)^2.
 
 This potential is continuous and continuously differentiable at activation, but its classical Hessian is not continuous there. The closest-feature map is also only piecewise smooth when the minimizer moves between interior, endpoint, or parallel-feature cases. The finite-difference Hessian oracle must therefore be evaluated away from both activation and closest-feature transitions.
 
-The reference rejects zero-length segments, non-finite input, invalid indices, non-positive radius/stiffness, and segment pairs sharing endpoint nodes. Shared-endpoint pairs are expected to be filtered by the candidate-generation layer rather than treated as physical self-contact.
+The reference rejects zero-length segments, non-finite input, invalid indices, non-positive radius/stiffness, and segment pairs sharing endpoint nodes. Shared-endpoint pairs are expected to be filtered by the candidate-generation layer rather than treated as physical self-contact. The energy remains defined for parallel segments, but the current derivative and Hessian oracles reject parallel or near-parallel pairs because the closest-point minimizer is non-unique or ill-conditioned there.
 
 ## Hessian support
 
