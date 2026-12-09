@@ -83,10 +83,10 @@ class CosseratContactCouplingTests(unittest.TestCase):
             shear_stiffness=self.rod.shear_stiffness,
             curvature_stiffness=self.rod.curvature_stiffness,
         )
+        area, moments = circular_section_properties(0.01)
         outside_mass = lumped_mass_properties(
             outside_rod, density=1000.0,
-            cross_section_area=circular_section_properties(0.01)[0],
-            second_moments=circular_section_properties(0.01)[1],
+            cross_section_area=area, second_moments=moments,
         )
         outside_state = RodDynamicState(
             positions, self.state.rotations,
