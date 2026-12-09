@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -617,6 +618,11 @@ struct StepDiagnostics {
   double damping_dissipation_estimate = 0.0;
   double external_work_estimate = 0.0;
   double mechanical_energy_change = 0.0;
+  double assembly_time_seconds = 0.0;
+  double factorization_time_seconds = 0.0;
+  double linear_solve_time_seconds = 0.0;
+  double line_search_time_seconds = 0.0;
+  double total_time_seconds = 0.0;
 };
 
 struct RodStepResult {
@@ -721,20 +727,25 @@ inline StepDiagnostics failed_diagnostics(
     const std::string& status, std::size_t iterations,
     double initial_residual, double final_residual, double final_relative_residual,
     double maximum_linear_relative_residual, std::size_t line_search_trials,
-    double elastic_energy, double kinetic) {
+    double elastic_energy, double kinetic, double assembly_time = 0.0,
+    double factorization_time = 0.0, double linear_solve_time = 0.0,
+    double line_search_time = 0.0, double total_time = 0.0) {
   const double infinity = std::numeric_limits<double>::infinity();
   return {status, iterations,
           std::isnan(initial_residual) ? infinity : initial_residual,
           std::isnan(final_residual) ? infinity : final_residual,
           std::isnan(final_relative_residual) ? infinity : final_relative_residual,
           maximum_linear_relative_residual, line_search_trials,
-          elastic_energy, elastic_energy, kinetic, kinetic, 0.0, 0.0, 0.0};
+          elastic_energy, elastic_energy, kinetic, kinetic, 0.0, 0.0, 0.0,
+          assembly_time, factorization_time, linear_solve_time,
+          line_search_time, total_time};
 }
 
 inline RodStepResult implicit_euler_step(
     const DiscreteCosseratRod& model, const RodDynamicState& state,
     const RodMassProperties& mass, double dt, const std::vector<Vec6>& external_force,
     const ImplicitEulerOptions& options = {}) {
+  const auto step_start = std::chrono::steady_clock::now();
   model.validate();
   validate_state(model, state);
   mass.validate(state.positions.size());
@@ -760,9 +771,16 @@ inline RodStepResult implicit_euler_step(
     }
   }
 
+  double assembly_time = 0.0;
+  double factorization_time = 0.0;
+  double linear_solve_time = 0.0;
+  double line_search_time = 0.0;
   const double energy_before = rod::elastic_energy(model, state.positions, state.rotations);
   const double kinetic_before = kinetic_energy(state, mass);
+  const auto preparation_start = std::chrono::steady_clock::now();
   const StepTerms terms = prepare_step_terms(model, state, mass, dt, external_force, options);
+  assembly_time += std::chrono::duration<double>(
+      std::chrono::steady_clock::now() - preparation_start).count();
   std::vector<Vec6> increment(state.positions.size());
   double initial_residual = std::numeric_limits<double>::quiet_NaN();
   double final_residual = std::numeric_limits<double>::quiet_NaN();
