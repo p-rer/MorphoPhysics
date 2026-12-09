@@ -707,4 +707,75 @@ theorem blockPathContactSupported_of_assembled_pair_contacts
     (blockContactHessianSum_supported contacts contactHessians hPairs)
 
 
+
+/-- A general interaction Hessian is supported on a finite set of node
+blocks when every row or column outside that set vanishes. This supports
+interactions involving more than two nodes, such as segment-segment contact. -/
+def BlockInteractionHessianSupported {n d : ℕ}
+    (support : Finset (Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q, p.1 ∉ support ∨ q.1 ∉ support → A p q = 0
+
+/-- The graph clique condition required to represent every possible
+off-diagonal coupling within one finite interaction support. -/
+def BlockSupportClique {n : ℕ}
+    (contacts support : Finset (Fin n)) : Prop :=
+  ∀ i j, i ≠ j → i ∈ support → j ∈ support →
+    (i, j) ∈ contacts ∨ (j, i) ∈ contacts
+
+/-- If an interaction Hessian is supported on a finite set of node blocks,
+then its off-diagonal couplings are contained in any contact graph that
+contains the clique on that support. For a segment-segment interaction,
+support may contain the endpoints of both segments. -/
+theorem blockInteractionHessianSupported_contactGraph
+    {n d : ℕ}
+    (contacts support : Finset (Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hSupport : BlockInteractionHessianSupported support A)
+    (hClique : BlockSupportClique contacts support) :
+    BlockContactGraphSupported contacts A := by
+  intro p q hpq hNotPQ hNotQP
+  have hRemote : p.1 ∉ support ∨ q.1 ∉ support := by
+    by_cases hp : p.1 ∈ support
+    · by_cases hq : q.1 ∈ support
+      · rcases hClique p.1 q.1 hpq hp hq with h | h
+        · exact (hNotPQ h).elim
+        · exact (hNotQP h).elim
+      · exact Or.inr hq
+    · exact Or.inl hp
+  exact hSupport p q hRemote
+
+/-- With two nodes there are no off-stencil node pairs, so every block
+matrix satisfies the path-banded predicate. -/
+example (A : Matrix (Fin 2 × Fin 6) (Fin 2 × Fin 6) ℝ) :
+    BlockPathBanded A := by
+  intro p q hFar
+  rcases hFar with h | h <;> omega
+
+/-- Explicit two-edge path instance (three nodes). -/
+example
+    (potentials : Fin 2 → (Fin 6 → ℝ) → (Fin 6 → ℝ) → ℝ)
+    (x : BlockState 3 6) :
+    BlockPathBanded (blockPathEdgeHessianSum potentials x) :=
+  blockPathEdgeHessianSum_pathBanded potentials x
+
+/-- Explicit multi-edge path instance (four nodes). -/
+example
+    (potentials : Fin 3 → (Fin 6 → ℝ) → (Fin 6 → ℝ) → ℝ)
+    (x : BlockState 4 6) :
+    BlockPathBanded (blockPathEdgeHessianSum potentials x) :=
+  blockPathEdgeHessianSum_pathBanded potentials x
+
+/-- First-edge source boundary for a three-node path. -/
+example : pathEdgeSource (0 : Fin 2) = (0 : Fin 3) := by rfl
+
+/-- Last-edge target boundary for a three-node path. -/
+example : pathEdgeTarget (1 : Fin 2) = (2 : Fin 3) := by rfl
+
+/-- First-edge source boundary for a four-node path. -/
+example : pathEdgeSource (0 : Fin 3) = (0 : Fin 4) := by rfl
+
+/-- Last-edge target boundary for a four-node path. -/
+example : pathEdgeTarget (2 : Fin 3) = (3 : Fin 4) := by rfl
+
 end MorphoPhysics.Rods
