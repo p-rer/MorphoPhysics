@@ -82,6 +82,7 @@ RodBatchInput make_strand(const DiscreteCosseratRod& model, double phase) {
   input.options.mass_damping = 0.02;
   input.options.stiffness_damping = 0.0005;
   input.options.relative_tolerance = 1e-8;
+  input.options.absolute_tolerance = 0.0;
   input.options.fixed_nodes = {0};
   return input;
 }
