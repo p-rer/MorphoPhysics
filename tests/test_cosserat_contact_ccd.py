@@ -55,6 +55,24 @@ class ConservativeAdvancementSegmentContactTests(unittest.TestCase):
         self.assertEqual(result.evaluation_time, 1.0)
         self.assertAlmostEqual(result.distance_at_evaluation, np.sqrt(0.08**2 + 0.08**2))
 
+    def test_proven_no_hit_reports_distance_at_end_of_step(self):
+        previous = np.array([
+            [-1.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [-0.5, 1.0, 0.0],
+            [0.5, 1.0, 0.0],
+        ])
+        current = previous.copy()
+        current[2:, 1] = 2.0
+        result = conservative_advancement_segment_contact(
+            previous, current, ((0, 1), (2, 3)), 0.1
+        )
+        self.assertEqual(result.status, "no_hit")
+        self.assertEqual(result.time_lower, 1.0)
+        self.assertEqual(result.time_upper, 1.0)
+        self.assertEqual(result.evaluation_time, 1.0)
+        self.assertAlmostEqual(result.distance_at_evaluation, 2.0)
+
     def test_initial_overlap_is_reported_without_advancement(self):
         positions = np.array([
             [-1.0, 0.0, 0.0],

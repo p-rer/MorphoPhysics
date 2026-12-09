@@ -176,6 +176,7 @@ def conservative_advancement_segment_contact(
         )
 
     gap = distance - effective_radius
+    time = 0.0
     if gap <= 0.0:
         return SegmentCcdResult(
             "initial_contact", 0.0, 0.0, distance, 0.0, 0, speed_bound
@@ -195,7 +196,6 @@ def conservative_advancement_segment_contact(
     if speed_bound == 0.0:
         return no_hit_result(0)
 
-    time = 0.0
     last_safe_time = 0.0
     iterations = 0
     safety_factor = 0.9
