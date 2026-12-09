@@ -17,12 +17,6 @@ void require(bool condition, const char* message) {
   if (!condition) throw std::runtime_error(message);
 }
 
-double max_error(const Vec3& a, const Vec3& b) {
-  double error = 0.0;
-  for (std::size_t i = 0; i < 3; ++i) error = std::max(error, std::abs(a[i] - b[i]));
-  return error;
-}
-
 Mat3 diagonal(double a, double b, double c) {
   return {a,0,0, 0,b,0, 0,0,c};
 }
