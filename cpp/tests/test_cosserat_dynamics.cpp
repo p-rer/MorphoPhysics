@@ -10,9 +10,9 @@
 namespace {
 using namespace morphophysics;
 using rod::DiscreteCosseratRod;
+using rod::Vec6;
 using geometry::Mat3;
 using geometry::Vec3;
-using dynamics::Block6;
 
 void require(bool condition, const char* message) {
   if (!condition) throw std::runtime_error(message);
