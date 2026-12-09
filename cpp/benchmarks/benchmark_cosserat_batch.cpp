@@ -13,6 +13,10 @@
 #include <thread>
 #include <vector>
 
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
+
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -86,6 +90,16 @@ RodBatchInput make_strand(const DiscreteCosseratRod& model, double phase) {
   input.options.absolute_tolerance = 0.0;
   input.options.fixed_nodes = {0};
   return input;
+}
+
+std::size_t peak_rss_kb() {
+#ifdef __linux__
+  struct rusage usage {};
+  if (getrusage(RUSAGE_SELF, &usage) == 0) {
+    return static_cast<std::size_t>(usage.ru_maxrss);
+  }
+#endif
+  return 0;
 }
 
 double median(std::vector<double> values) {
@@ -191,6 +205,10 @@ int main(int argc, char** argv) {
     double maximum_relative_residual = 0.0;
     double maximum_linear_relative_residual = 0.0;
     double maximum_state_error = 0.0;
+    std::size_t failure_count = 0;
+    std::size_t total_newton_iterations = 0;
+    std::size_t maximum_newton_iterations = 0;
+    std::size_t measured_strand_steps = 0;
     for (std::size_t sample = 0; sample < samples; ++sample) {
       std::vector<morphophysics::dynamics::RodStepResult> serial;
       std::vector<morphophysics::dynamics::RodStepResult> parallel;
@@ -208,6 +226,13 @@ int main(int argc, char** argv) {
             std::chrono::duration<double, std::milli>(stop - start).count());
         validate_batch(inputs, results, maximum_relative_residual,
                        maximum_linear_relative_residual, maximum_state_error);
+        for (const auto& result : results) {
+          failure_count += result.success ? 0U : 1U;
+          total_newton_iterations += result.diagnostics.iterations;
+          maximum_newton_iterations = std::max(
+              maximum_newton_iterations, result.diagnostics.iterations);
+          ++measured_strand_steps;
+        }
         double assembly = 0.0;
         double factorization = 0.0;
         double linear_solve = 0.0;
@@ -290,17 +315,18 @@ int main(int argc, char** argv) {
       output = &file_output;
     }
     *output << "compiler_version,hardware_threads,omp_threads,strands,nodes,dofs,"
-               "serial_batch_median_ms,parallel_batch_median_ms,speedup,"
+               "peak_rss_kb,serial_batch_median_ms,parallel_batch_median_ms,speedup,"
                "serial_mean_assembly_ms,parallel_mean_assembly_ms,"
                "serial_mean_factorization_ms,parallel_mean_factorization_ms,"
                "serial_mean_linear_solve_ms,parallel_mean_linear_solve_ms,"
                "serial_mean_line_search_ms,parallel_mean_line_search_ms,"
                "serial_mean_step_total_ms,parallel_mean_step_total_ms,"
+               "mean_newton_iterations,max_newton_iterations,failure_count,"
                "max_nonlinear_relative_residual,max_linear_relative_residual,"
-               "max_position_change\n";
+               "max_position_change\\n";
     *output << '"' << __VERSION__ << '"' << ',' << hardware_threads << ','
             << thread_count << ',' << strand_count << ',' << node_count << ','
-            << strand_count * node_count * 6 << ','
+            << strand_count * node_count * 6 << ',' << peak_rss_kb() << ','
             << std::setprecision(10) << serial_median << ','
             << parallel_median << ',' << serial_median / parallel_median << ','
             << median(serial_assembly) << ',' << median(parallel_assembly) << ','
@@ -308,9 +334,13 @@ int main(int argc, char** argv) {
             << median(serial_linear_solve) << ',' << median(parallel_linear_solve) << ','
             << median(serial_line_search) << ',' << median(parallel_line_search) << ','
             << median(serial_step_total) << ',' << median(parallel_step_total) << ','
+            << (measured_strand_steps == 0 ? 0.0 :
+                static_cast<double>(total_newton_iterations) /
+                    static_cast<double>(measured_strand_steps)) << ','
+            << maximum_newton_iterations << ',' << failure_count << ','
             << maximum_relative_residual << ','
             << maximum_linear_relative_residual << ','
-            << maximum_state_error << '\n';
+            << maximum_state_error << '\\n';
   } catch (const std::exception& error) {
     std::cerr << "ERROR: " << error.what() << '\n';
     return 1;
