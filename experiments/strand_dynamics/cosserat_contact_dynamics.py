@@ -195,3 +195,211 @@ def solve_contact_augmented_spd(
             f"tolerance {true_residual_tolerance:.6e}"
         )
     return solution, relative_residual
+
+
+from dataclasses import dataclass as _dataclass
+
+from experiments.strand_dynamics.cosserat_dynamics import (
+    _kinetic_energy,
+    _validate_state,
+)
+
+
+@_dataclass(frozen=True)
+class ContactStepDiagnostics:
+    status: str
+    iterations: int
+    initial_residual: float
+    final_residual: float
+    final_relative_residual: float
+    maximum_linear_relative_residual: float
+    line_search_trials: int
+    contact_energy_before: float
+    contact_energy_after: float
+    mechanical_energy_change: float
+
+
+@dataclass(frozen=True)
+class ContactRodStepResult:
+    success: bool
+    state: RodDynamicState
+    diagnostics: ContactStepDiagnostics
+
+
+def implicit_euler_step_with_contacts(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+    dt: float,
+    contacts: tuple[SegmentContact, ...],
+    *,
+    external_force: np.ndarray | None = None,
+    gravity: np.ndarray | None = None,
+    options: ImplicitEulerOptions | None = None,
+) -> ContactRodStepResult:
+    """Transactional contact-coupled backward-Euler reference step.
+
+    The nonlinear residual includes the frictionless segment penalty gradient;
+    the dense Newton matrix adds its PSD Gauss-Newton tangent to the rod path
+    Hessian. This deliberately small-system reference is not a production
+    sparse solver and does not cover friction or contact feature transitions.
+    """
+    solver_options = ImplicitEulerOptions() if options is None else options
+    solver_options.validate()
+    if not np.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and positive")
+    current = _validate_state(rod, state)
+    masses = mass_properties.validated(len(current.positions))
+    contact_items = tuple(contacts)
+    count = len(current.positions)
+    force = np.zeros((count, 6), dtype=np.float64)
+    if external_force is not None:
+        supplied = np.asarray(external_force, dtype=np.float64)
+        if supplied.shape != force.shape or not np.all(np.isfinite(supplied)):
+            raise ValueError("external_force must be finite with shape (node_count, 6)")
+        force += supplied
+    if gravity is not None:
+        acceleration = np.asarray(gravity, dtype=np.float64)
+        if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
+            raise ValueError("gravity must be a finite 3D vector")
+        force[:, :3] += masses.masses[:, None] * acceleration
+
+    before_elastic = float(rod.elastic_energy(current.positions, current.rotations)["total"])
+    before_kinetic = _kinetic_energy(current, masses)
+    before_contact = sum(
+        segment_contact_energy(
+            current.positions, item.first_nodes, item.second_nodes,
+            effective_radius=item.effective_radius,
+            penalty_stiffness=item.penalty_stiffness,
+        )
+        for item in contact_items
+    )
+    increment = np.zeros((count, 6), dtype=np.float64)
+    initial_residual = np.inf
+    final_residual = np.inf
+    final_relative = np.inf
+    maximum_linear_residual = 0.0
+    line_search_trials = 0
+    iterations = 0
+    status = "nonlinear_iteration_limit"
+
+    for iteration in range(solver_options.max_iterations + 1):
+        try:
+            system = assemble_contact_augmented_newton_system(
+                rod, current, masses, dt, contact_items,
+                external_force=force, options=solver_options, increment=increment,
+            )
+        except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            status = f"assembly_failed: {error}"
+            iterations = iteration
+            break
+        residual = np.asarray(system["residual"], dtype=np.float64).reshape(-1)
+        residual_norm = float(np.linalg.norm(residual))
+        scale = float(system["scale"])
+        tolerance = solver_options.absolute_tolerance + solver_options.relative_tolerance * scale
+        if iteration == 0:
+            initial_residual = residual_norm
+        final_residual = residual_norm
+        final_relative = float(system["relative_residual"])
+        if residual_norm <= tolerance:
+            status = "converged"
+            iterations = iteration
+            break
+        if iteration == solver_options.max_iterations:
+            status = "nonlinear_iteration_limit"
+            iterations = iteration
+            break
+        try:
+            scaled_direction, linear_residual = solve_contact_augmented_spd(system)
+        except (ValueError, FloatingPointError, ArithmeticError, np.linalg.LinAlgError) as error:
+            status = f"linear_solve_failed: {error}"
+            iterations = iteration
+            break
+        maximum_linear_residual = max(maximum_linear_residual, linear_residual)
+        scaled_direction = scaled_direction.reshape(-1, 6)
+        coordinate_scale = np.asarray(system["coordinate_scale"], dtype=np.float64)
+        direction = np.zeros_like(increment)
+        direction[np.asarray(system["free_nodes"], dtype=np.int64)] = (
+            scaled_direction * coordinate_scale[None, :]
+        )
+        directional_derivative = float(np.dot(residual, scaled_direction.reshape(-1)))
+        if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
+            status = "non_descent_newton_direction"
+            iterations = iteration
+            break
+
+        accepted = False
+        step_length = 1.0
+        for _ in range(solver_options.max_line_search_iterations):
+            line_search_trials += 1
+            candidate = increment + step_length * direction
+            try:
+                candidate_system = assemble_contact_augmented_newton_system(
+                    rod, current, masses, dt, contact_items,
+                    external_force=force, options=solver_options, increment=candidate,
+                )
+                candidate_objective = float(candidate_system["objective"])
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                candidate_objective = np.inf
+            armijo_bound = float(system["objective"]) + (
+                solver_options.armijo * step_length * directional_derivative
+            )
+            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
+                increment = candidate
+                accepted = True
+                break
+            step_length *= solver_options.backtracking
+        if not accepted:
+            status = "line_search_failed"
+            iterations = iteration
+            break
+
+    if status != "converged":
+        diagnostics = ContactStepDiagnostics(
+            status, iterations, initial_residual, final_residual, final_relative,
+            maximum_linear_residual, line_search_trials,
+            before_contact, before_contact, 0.0,
+        )
+        return ContactRodStepResult(False, current, diagnostics)
+
+    try:
+        positions, rotations = _configuration_from_increment(
+            rod, current, increment, solver_options.rotation_chart_limit
+        )
+        velocity = increment / dt
+        if not np.all(np.isfinite(velocity)):
+            raise FloatingPointError("updated generalized velocity became non-finite")
+        updated = RodDynamicState(
+            positions, rotations, velocity[:, :3].copy(), velocity[:, 3:].copy(),
+            current.time + dt,
+        )
+        after_elastic = float(rod.elastic_energy(positions, rotations)["total"])
+        after_kinetic = _kinetic_energy(updated, masses)
+        after_contact = sum(
+            segment_contact_energy(
+                positions, item.first_nodes, item.second_nodes,
+                effective_radius=item.effective_radius,
+                penalty_stiffness=item.penalty_stiffness,
+            )
+            for item in contact_items
+        )
+        mechanical_change = (
+            after_elastic + after_kinetic + after_contact
+            - before_elastic - before_kinetic - before_contact
+        )
+        if not np.all(np.isfinite((after_elastic, after_kinetic, after_contact, mechanical_change))):
+            raise FloatingPointError("committed contact-step diagnostics became non-finite")
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        diagnostics = ContactStepDiagnostics(
+            f"commit_failed: {error}", iterations, initial_residual, final_residual,
+            final_relative, maximum_linear_residual, line_search_trials,
+            before_contact, before_contact, 0.0,
+        )
+        return ContactRodStepResult(False, current, diagnostics)
+
+    diagnostics = ContactStepDiagnostics(
+        "converged", iterations, initial_residual, final_residual, final_relative,
+        maximum_linear_residual, line_search_trials, before_contact, after_contact,
+        mechanical_change,
+    )
+    return ContactRodStepResult(True, updated, diagnostics)
