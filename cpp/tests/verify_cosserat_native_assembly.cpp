@@ -1,0 +1,247 @@
+#include "morphophysics/dynamics/cosserat_dynamics.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+using morphophysics::geometry::Mat3;
+using morphophysics::geometry::Vec3;
+using morphophysics::rod::DiscreteCosseratRod;
+using morphophysics::rod::Vec6;
+using morphophysics::dynamics::Block6;
+
+struct ExportedSystem {
+  std::vector<Block6> diagonal;
+  std::vector<Block6> lower;
+  std::vector<double> rhs;
+};
+
+template <typename T>
+std::vector<T> read_values(std::istream& stream, std::size_t count, const char* label) {
+  std::vector<T> values(count);
+  for (T& value : values) {
+    if (!(stream >> value)) throw std::runtime_error(std::string("truncated ") + label);
+  }
+  return values;
+}
+
+std::vector<Vec3> read_vec3s(std::istream& stream, std::size_t count, const char* label) {
+  const auto values = read_values<double>(stream, 3 * count, label);
+  std::vector<Vec3> result(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t j = 0; j < 3; ++j) result[i][j] = values[3 * i + j];
+  }
+  return result;
+}
+
+std::vector<Mat3> read_mat3s(std::istream& stream, std::size_t count, const char* label) {
+  const auto values = read_values<double>(stream, 9 * count, label);
+  std::vector<Mat3> result(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t j = 0; j < 9; ++j) result[i][j] = values[9 * i + j];
+  }
+  return result;
+}
+
+std::vector<Vec6> read_vec6s(std::istream& stream, std::size_t count, const char* label) {
+  const auto values = read_values<double>(stream, 6 * count, label);
+  std::vector<Vec6> result(count);
+  for (std::size_t i = 0; i < count; ++i) {
+    for (std::size_t j = 0; j < 6; ++j) result[i][j] = values[6 * i + j];
+  }
+  return result;
+}
+
+struct NativeInput {
+  DiscreteCosseratRod model;
+  morphophysics::dynamics::RodDynamicState state;
+  morphophysics::dynamics::RodMassProperties mass;
+  morphophysics::dynamics::ImplicitEulerOptions options;
+  std::vector<Vec6> force;
+  std::vector<Vec6> increment;
+  double dt = 0.0;
+};
+
+NativeInput read_native_input(const std::filesystem::path& path) {
+  std::ifstream stream(path);
+  if (!stream) throw std::runtime_error("failed to open " + path.string());
+  std::string magic;
+  int version = 0;
+  if (!(stream >> magic >> version) ||
+      magic != "MORPHO_COSSERAT_NATIVE_INPUT" || version != 1) {
+    throw std::runtime_error("invalid native-input header: " + path.string());
+  }
+  std::size_t count = 0;
+  double mass_damping = 0.0;
+  double stiffness_damping = 0.0;
+  double rotation_chart_limit = 0.0;
+  double rotation_length_scale = -1.0;
+  NativeInput input;
+  if (!(stream >> count >> input.dt >> mass_damping >> stiffness_damping >>
+        rotation_chart_limit >> rotation_length_scale) || count < 2) {
+    throw std::runtime_error("invalid native-input metadata: " + path.string());
+  }
+  std::size_t fixed_count = 0;
+  if (!(stream >> fixed_count)) throw std::runtime_error("missing fixed-node count");
+  input.options.fixed_nodes = read_values<std::size_t>(stream, fixed_count, "fixed nodes");
+  input.options.mass_damping = mass_damping;
+  input.options.stiffness_damping = stiffness_damping;
+  input.options.rotation_chart_limit = rotation_chart_limit;
+  if (rotation_length_scale > 0.0) input.options.rotation_length_scale = rotation_length_scale;
+
+  input.model.rest_positions = read_vec3s(stream, count, "rest positions");
+  input.model.rest_rotations = read_mat3s(stream, count, "rest rotations");
+  input.model.rest_lengths = read_values<double>(stream, count - 1, "rest lengths");
+  input.model.rest_shear = read_vec3s(stream, count - 1, "rest shear");
+  input.model.rest_relative_rotations = read_mat3s(stream, count - 1, "rest relative rotations");
+  const auto shear = read_values<double>(stream, 9, "shear stiffness");
+  const auto curvature = read_values<double>(stream, 9, "curvature stiffness");
+  for (std::size_t i = 0; i < 9; ++i) {
+    input.model.shear_stiffness[i] = shear[i];
+    input.model.curvature_stiffness[i] = curvature[i];
+  }
+  input.mass.masses = read_values<double>(stream, count, "nodal masses");
+  input.mass.body_rotational_inertia = read_mat3s(stream, count, "body rotational inertia");
+  input.state.positions = read_vec3s(stream, count, "positions");
+  input.state.rotations = read_mat3s(stream, count, "rotations");
+  input.state.linear_velocities = read_vec3s(stream, count, "linear velocities");
+  input.state.angular_velocities = read_vec3s(stream, count, "angular velocities");
+  input.force = read_vec6s(stream, count, "external forces");
+  input.increment = read_vec6s(stream, count, "increments");
+  std::string trailing;
+  if (stream >> trailing) throw std::runtime_error("unexpected trailing native-input data");
+  input.model.validate();
+  input.mass.validate(count);
+  input.options.validate();
+  return input;
+}
+
+ExportedSystem read_exported_system(const std::filesystem::path& path) {
+  std::ifstream stream(path);
+  if (!stream) throw std::runtime_error("failed to open " + path.string());
+  std::string magic;
+  int version = 0;
+  std::size_t block_size = 0;
+  std::size_t block_count = 0;
+  if (!(stream >> magic >> version) ||
+      magic != "MORPHO_COSSERAT_BLOCK_SYSTEM" || version != 1 ||
+      !(stream >> block_size >> block_count) || block_size != 6 || block_count == 0) {
+    throw std::runtime_error("invalid expected block-system file: " + path.string());
+  }
+  ExportedSystem result;
+  result.diagonal.resize(block_count);
+  result.lower.resize(block_count - 1);
+  result.rhs.resize(6 * block_count);
+  for (auto& block : result.diagonal) {
+    for (double& value : block) {
+      if (!(stream >> value)) throw std::runtime_error("truncated expected diagonal");
+    }
+  }
+  for (auto& block : result.lower) {
+    for (double& value : block) {
+      if (!(stream >> value)) throw std::runtime_error("truncated expected lower band");
+    }
+  }
+  for (double& value : result.rhs) {
+    if (!(stream >> value)) throw std::runtime_error("truncated expected rhs");
+  }
+  const auto reference = read_values<double>(stream, 6 * block_count, "dense reference solution");
+  (void)reference;
+  std::string trailing;
+  if (stream >> trailing) throw std::runtime_error("unexpected trailing expected-system data");
+  return result;
+}
+
+double relative_error(const std::vector<double>& actual,
+                      const std::vector<double>& expected) {
+  if (actual.size() != expected.size()) {
+    throw std::runtime_error("native and Python oracle arrays have different dimensions");
+  }
+  long double error_squared = 0.0L;
+  long double expected_squared = 0.0L;
+  for (std::size_t i = 0; i < actual.size(); ++i) {
+    const long double difference = static_cast<long double>(actual[i]) - expected[i];
+    error_squared += difference * difference;
+    expected_squared += static_cast<long double>(expected[i]) * expected[i];
+  }
+  return std::sqrt(static_cast<double>(
+      error_squared / std::max(expected_squared, 1e-60L)));
+}
+
+std::vector<double> flatten_blocks(const std::vector<Block6>& blocks) {
+  std::vector<double> result;
+  result.reserve(blocks.size() * 36);
+  for (const auto& block : blocks) result.insert(result.end(), block.begin(), block.end());
+  return result;
+}
+
+void verify_native_input(const std::filesystem::path& native_path) {
+  NativeInput input = read_native_input(native_path);
+  std::filesystem::path expected_path = native_path;
+  expected_path.replace_extension(".txt");
+  const ExportedSystem expected = read_exported_system(expected_path);
+  const auto actual = morphophysics::dynamics::assemble_implicit_euler_newton_system(
+      input.model, input.state, input.mass, input.dt, input.force,
+      input.options, input.increment);
+  if (actual.diagonal.size() != expected.diagonal.size() ||
+      actual.lower.size() != expected.lower.size()) {
+    throw std::runtime_error("native and Python oracle block counts differ for " +
+                             native_path.string());
+  }
+  const double diagonal_error =
+      relative_error(flatten_blocks(actual.diagonal), flatten_blocks(expected.diagonal));
+  const double lower_error =
+      relative_error(flatten_blocks(actual.lower), flatten_blocks(expected.lower));
+  const double rhs_error = relative_error(actual.rhs, expected.rhs);
+  constexpr double tolerance = 3e-8;
+  if (!std::isfinite(diagonal_error) || !std::isfinite(lower_error) ||
+      !std::isfinite(rhs_error) || diagonal_error > tolerance ||
+      lower_error > tolerance || rhs_error > tolerance) {
+    throw std::runtime_error(
+        "native Cosserat assembly disagrees with Python oracle for " +
+        native_path.filename().string() + " (diag=" + std::to_string(diagonal_error) +
+        ", lower=" + std::to_string(lower_error) +
+        ", rhs=" + std::to_string(rhs_error) + ")");
+  }
+  std::cout << native_path.filename().string()
+            << " blocks=" << actual.diagonal.size()
+            << " diag_rel_error=" << diagonal_error
+            << " lower_rel_error=" << lower_error
+            << " rhs_rel_error=" << rhs_error << '\n';
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  try {
+    if (argc != 3 || std::string(argv[1]) != "--input-dir") {
+      throw std::invalid_argument(
+          "usage: verify_cosserat_native_assembly --input-dir DIRECTORY");
+    }
+    const std::filesystem::path directory(argv[2]);
+    if (!std::filesystem::is_directory(directory)) {
+      throw std::invalid_argument("input directory does not exist");
+    }
+    std::size_t verified = 0;
+    for (const auto& entry : std::filesystem::directory_iterator(directory)) {
+      if (entry.is_regular_file() && entry.path().extension() == ".native") {
+        verify_native_input(entry.path());
+        ++verified;
+      }
+    }
+    if (verified == 0) throw std::runtime_error("no native Cosserat input files found");
+    std::cout << "Verified " << verified << " native Cosserat assemblies against Python.\n";
+  } catch (const std::exception& error) {
+    std::cerr << "FAIL: " << error.what() << '\n';
+    return 1;
+  }
+  return 0;
+}
