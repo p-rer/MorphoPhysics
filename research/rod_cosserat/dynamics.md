@@ -121,24 +121,28 @@ Position and rotation component errors are bounded by (2\times10^{-9}+2\times10^
 
 The C++ batch benchmark records batch wall time and per-strand assembly, factorization, linear-solve, line-search, and total-step timings. Assembly time includes step-term preparation and nonlinear matrix assembly; linear-solve time includes the block solve and recomputed true-residual evaluation. Per-strand phase values are averaged across strands and summarized by the median across seven samples. Batch wall time includes batch prevalidation and parallel dispatch. Each mode receives one warm-up call, and serial/parallel measurement order alternates.
 
+Batch prevalidation is itself parallelized when parallel execution is requested. Each strand's model, state, mass, force, and fixed-node conditions are checked independently in a validation phase; all validation results are collected before any strand is advanced. Therefore, a malformed input rejects the batch before integration begins, while avoiding a serial prevalidation bottleneck.
+
 The current CI benchmark covers three configurations:
 
-| Strands × nodes | Generalized DOFs | Serial median | Parallel median | Speed ratio |
-|---|---:|---:|---:|---:|
-| 8 × 8 | 384 | 0.652754 ms | 0.455577 ms | 1.4328× |
-| 32 × 16 | 3,072 | 4.434745 ms | 2.253908 ms | 1.9676× |
-| 64 × 32 | 12,288 | 18.770695 ms | 9.266959 ms | 2.0256× |
+| Strands × nodes | Generalized DOFs | Peak RSS | Serial median | Parallel median | Speed ratio |
+|---|---:|---:|---:|---:|---:|
+| 8 × 8 | 384 | 4,564 KiB | 1.196129 ms | 0.789865 ms | 1.5143× |
+| 32 × 16 | 3,072 | 5,224 KiB | 7.567878 ms | 3.856420 ms | 1.9624× |
+| 64 × 32 | 12,288 | 6,928 KiB | 31.496606 ms | 16.431492 ms | 1.9168× |
 
-The recorded build environment was GCC 15.2.0 on an x86_64 GitHub Actions runner with an AMD EPYC 9V45 CPU, four available logical CPUs, and two OpenMP threads. The maximum nonlinear relative residuals for the three configurations were 3.25e-10, 6.36e-10, and 6.32e-10; maximum recomputed linear relative residuals were 2.15e-15, 4.69e-15, and 2.13e-14, respectively.
+The recorded build environment was GCC 15.2.0 on an x86_64 GitHub Actions runner with an AMD EPYC 9V45 CPU, four available logical CPUs, and two OpenMP threads. All three configurations completed with a mean and maximum of three Newton iterations per strand-step and zero strand failures. Maximum nonlinear relative residuals were 3.25e-10, 6.36e-10, and 6.32e-10; maximum recomputed linear relative residuals were 2.15e-15, 4.69e-15, and 2.13e-14, respectively.
 
 Per-strand phase medians (assembly / factorization / linear solve / line search / total, in ms) were:
 
 | Strands × nodes | Serial phase means | Parallel phase means |
 |---|---|---|
-| 8 × 8 | 0.06148 / 0.00650 / 0.00236 / 0.00519 / 0.08037 | 0.08982 / 0.00724 / 0.00284 / 0.00649 / 0.11133 |
-| 32 × 16 | 0.10809 / 0.01075 / 0.00401 / 0.00806 / 0.13704 | 0.10792 / 0.01074 / 0.00402 / 0.00816 / 0.13694 |
-| 64 × 32 | 0.22270 / 0.02263 / 0.00927 / 0.01616 / 0.28526 | 0.22140 / 0.02231 / 0.00906 / 0.01586 / 0.28058 |
+| 8 × 8 | 0.11416 / 0.01214 / 0.00417 / 0.00888 / 0.14715 | 0.15532 / 0.01318 / 0.00487 / 0.01100 / 0.19445 |
+| 32 × 16 | 0.18493 / 0.01973 / 0.00586 / 0.01297 / 0.23382 | 0.18708 / 0.02031 / 0.00591 / 0.01330 / 0.23586 |
+| 64 × 32 | 0.38004 / 0.04085 / 0.01325 / 0.02623 / 0.48198 | 0.38584 / 0.04145 / 0.01327 / 0.02631 / 0.48840 |
 
-The smallest configuration shows measurable parallel overhead in the per-strand phase averages, while batch wall time still improves. Larger tested configurations show approximately 1.97–2.03× wall-time speed ratios with two OpenMP threads. These measurements are specific to the listed runner, compiler, thread count, strand counts, and discretizations. They demonstrate scaling in these independent-strand cases only; they do not establish a general performance guarantee or include inter-strand contact and shared constraints.
+The phase figures are per-strand elapsed times, not exclusive CPU times; parallel values include scheduling and contention. The batch wall-time speed ratios are the relevant aggregate throughput measure. The 8×8 case has the greatest relative overhead, while the two larger configurations achieve approximately 1.92–1.96× with two OpenMP threads. Peak RSS is process-level maximum resident memory for each benchmark invocation, not a per-strand allocation estimate.
+
+These measurements are specific to the listed runner, compiler, thread count, strand counts, and discretizations. They demonstrate scaling in these independent-strand cases only; they do not establish a general performance guarantee or include inter-strand contact and shared constraints.
 
 The full Python unit-test workflow is skipped for C++-only changes, deterministic reference-exporter changes, and this research report. The C++ workflow still runs the Python exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.
