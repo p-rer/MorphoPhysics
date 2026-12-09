@@ -31,6 +31,8 @@ def closest_points_on_segments(
     c = float(np.dot(v, v))
     d = float(np.dot(u, w))
     e = float(np.dot(v, w))
+    if not np.all(np.isfinite((a, b, c, d, e))):
+        raise FloatingPointError("segment closest-point coefficients became non-finite")
     if a <= 1e-24 or c <= 1e-24:
         raise ValueError("contact segments must have nonzero finite length")
 
@@ -70,7 +72,11 @@ def closest_points_on_segments(
 
     s = float(np.clip(s_numerator / s_denominator, 0.0, 1.0))
     t = float(np.clip(t_numerator / t_denominator, 0.0, 1.0))
-    return p0 + s * u, q0 + t * v, s, t
+    first_point = p0 + s * u
+    second_point = q0 + t * v
+    if not np.all(np.isfinite(first_point)) or not np.all(np.isfinite(second_point)):
+        raise FloatingPointError("segment closest points became non-finite")
+    return first_point, second_point, s, t
 
 
 def segment_contact_energy(
