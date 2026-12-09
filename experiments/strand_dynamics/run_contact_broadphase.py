@@ -12,6 +12,7 @@ from experiments.strand_dynamics.contact_broadphase import (
     brute_force_aabb_candidates,
     segment_aabbs,
     spatial_hash_aabb_candidates,
+    sweep_and_prune_aabb_candidates,
 )
 
 
@@ -62,6 +63,12 @@ def run_case(
     brute_time, oracle = _measure(
         lambda: brute_force_aabb_candidates(lower, upper), repeats
     )
+    sweep_time, sweep_candidates = _measure(
+        lambda: sweep_and_prune_aabb_candidates(lower, upper), repeats
+    )
+    if sweep_candidates != oracle:
+        raise RuntimeError("sweep-and-prune candidates differ from the brute-force AABB oracle")
+
     cell_size_results = []
     possible_pairs = segment_count * (segment_count - 1) // 2
     for cell_size in cell_sizes:
@@ -88,6 +95,10 @@ def run_case(
         "possible_pairs": possible_pairs,
         "aabb_candidates": len(oracle),
         "brute_force_median_s": brute_time,
+        "sweep_and_prune_median_s": sweep_time,
+        "sweep_and_prune_speed_ratio_brute_over_sweep": (
+            brute_time / sweep_time if sweep_time > 0.0 else 0.0
+        ),
         "cell_size_sweep": cell_size_results,
     }
 
