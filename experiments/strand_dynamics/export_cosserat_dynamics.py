@@ -8,6 +8,7 @@ import numpy as np
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
+    RodMassProperties,
     assemble_implicit_euler_newton_system,
     implicit_euler_step,
     circular_section_properties,
@@ -199,8 +200,6 @@ def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) ->
         shear_stiffness=np.asarray(system["shear_stiffness"]),
         curvature_stiffness=np.asarray(system["curvature_stiffness"]),
     )
-    from experiments.strand_dynamics.cosserat_dynamics import RodMassProperties
-
     mass = RodMassProperties(
         np.asarray(system["masses"]),
         np.asarray(system["body_rotational_inertia"]),
@@ -234,8 +233,8 @@ def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) ->
         state = result.state
         results.append(result)
     with path.open("w", encoding="utf-8") as stream:
-        stream.write("MORPHO_COSSERAT_TRAJECTORY 1\\n")
-        stream.write(f"{step_count}\\n")
+        stream.write("MORPHO_COSSERAT_TRAJECTORY 1\n")
+        stream.write(f"{step_count}\n")
         for result in results:
             current = result.state
             diagnostics = result.diagnostics
@@ -244,8 +243,8 @@ def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) ->
                 current.angular_velocities,
             ):
                 values = np.asarray(array, dtype=np.float64).reshape(-1)
-                stream.write(" ".join(f"{value:.17e}" for value in values) + "\\n")
-            stream.write(f"{current.time:.17e}\\n")
+                stream.write(" ".join(f"{value:.17e}" for value in values) + "\n")
+            stream.write(f"{current.time:.17e}\n")
             stream.write(
                 f"{diagnostics.iterations} {diagnostics.initial_residual:.17e} "
                 f"{diagnostics.final_residual:.17e} "
@@ -258,7 +257,7 @@ def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) ->
                 f"{diagnostics.kinetic_energy_after:.17e} "
                 f"{diagnostics.damping_dissipation_estimate:.17e} "
                 f"{diagnostics.external_work_estimate:.17e} "
-                f"{diagnostics.mechanical_energy_change:.17e}\\n"
+                f"{diagnostics.mechanical_energy_change:.17e}\n"
             )
 
 
