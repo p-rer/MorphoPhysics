@@ -98,6 +98,7 @@ double median(std::vector<double> values) {
 void validate_batch(const std::vector<RodBatchInput>& inputs,
                     const std::vector<morphophysics::dynamics::RodStepResult>& results,
                     double& maximum_relative_residual,
+                    double& maximum_linear_relative_residual,
                     double& maximum_state_error) {
   if (results.size() != inputs.size()) {
     throw std::runtime_error("dynamic batch returned an incorrect result count");
@@ -110,6 +111,9 @@ void validate_batch(const std::vector<RodBatchInput>& inputs,
     maximum_relative_residual = std::max(
         maximum_relative_residual,
         results[strand].diagnostics.final_relative_residual);
+    maximum_linear_relative_residual = std::max(
+        maximum_linear_relative_residual,
+        results[strand].diagnostics.maximum_linear_relative_residual);
     if (!std::isfinite(results[strand].diagnostics.final_relative_residual) ||
         results[strand].diagnostics.final_relative_residual > 1e-8 ||
         results[strand].diagnostics.maximum_linear_relative_residual > 5e-9) {
@@ -167,30 +171,41 @@ int main(int argc, char** argv) {
     const auto parallel_warmup =
         morphophysics::dynamics::implicit_euler_batch(inputs, dt, true);
     double warmup_residual = 0.0;
+    double warmup_linear_residual = 0.0;
     double warmup_state_error = 0.0;
-    validate_batch(inputs, serial_warmup, warmup_residual, warmup_state_error);
-    validate_batch(inputs, parallel_warmup, warmup_residual, warmup_state_error);
+    validate_batch(inputs, serial_warmup, warmup_residual,
+                   warmup_linear_residual, warmup_state_error);
+    validate_batch(inputs, parallel_warmup, warmup_residual,
+                   warmup_linear_residual, warmup_state_error);
 
     std::vector<double> serial_times;
     std::vector<double> parallel_times;
     serial_times.reserve(samples);
     parallel_times.reserve(samples);
     double maximum_relative_residual = 0.0;
+    double maximum_linear_relative_residual = 0.0;
     double maximum_state_error = 0.0;
     for (std::size_t sample = 0; sample < samples; ++sample) {
-      auto start = std::chrono::steady_clock::now();
-      const auto serial = morphophysics::dynamics::implicit_euler_batch(inputs, dt, false);
-      auto stop = std::chrono::steady_clock::now();
-      serial_times.push_back(
-          std::chrono::duration<double, std::milli>(stop - start).count());
-      validate_batch(inputs, serial, maximum_relative_residual, maximum_state_error);
-
-      start = std::chrono::steady_clock::now();
-      const auto parallel = morphophysics::dynamics::implicit_euler_batch(inputs, dt, true);
-      stop = std::chrono::steady_clock::now();
-      parallel_times.push_back(
-          std::chrono::duration<double, std::milli>(stop - start).count());
-      validate_batch(inputs, parallel, maximum_relative_residual, maximum_state_error);
+      std::vector<morphophysics::dynamics::RodStepResult> serial;
+      std::vector<morphophysics::dynamics::RodStepResult> parallel;
+      const auto measure = [&](bool parallel_mode, std::vector<double>& timings) {
+        const auto start = std::chrono::steady_clock::now();
+        auto results = morphophysics::dynamics::implicit_euler_batch(
+            inputs, dt, parallel_mode);
+        const auto stop = std::chrono::steady_clock::now();
+        timings.push_back(
+            std::chrono::duration<double, std::milli>(stop - start).count());
+        validate_batch(inputs, results, maximum_relative_residual,
+                       maximum_linear_relative_residual, maximum_state_error);
+        return results;
+      };
+      if (sample % 2 == 0) {
+        serial = measure(false, serial_times);
+        parallel = measure(true, parallel_times);
+      } else {
+        parallel = measure(true, parallel_times);
+        serial = measure(false, serial_times);
+      }
       for (std::size_t strand = 0; strand < strand_count; ++strand) {
         if (serial[strand].success != parallel[strand].success ||
             serial[strand].diagnostics.status != parallel[strand].diagnostics.status) {
