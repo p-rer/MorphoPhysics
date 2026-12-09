@@ -47,9 +47,12 @@ class CosseratContactCouplingTests(unittest.TestCase):
         self.contact = SegmentContact((0, 1), (2, 3), 0.04, 100.0)
 
     def test_contact_augmented_system_contains_nonlocal_couplings_and_is_spd(self):
+        second_contact = SegmentContact((0, 1), (3, 4), 0.25, 25.0)
+        contacts = (self.contact, second_contact)
         system = assemble_contact_augmented_newton_system(
-            self.rod, self.state, self.mass, 0.01, (self.contact,)
+            self.rod, self.state, self.mass, 0.01, contacts
         )
+        self.assertEqual(len(system["contact_factors"]), 2)
         matrix = np.asarray(system["matrix"])
         np.testing.assert_allclose(matrix, matrix.T, rtol=0.0, atol=1e-12)
         self.assertGreater(float(np.linalg.norm(matrix[0:3, 12:15])), 0.0)
