@@ -13,6 +13,9 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     RodMassProperties,
+    _configuration_from_increment,
+    _kinetic_energy,
+    _validate_state,
     assemble_implicit_euler_newton_system,
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod
@@ -195,12 +198,6 @@ def solve_contact_augmented_spd(
             f"tolerance {true_residual_tolerance:.6e}"
         )
     return solution, relative_residual
-
-
-from experiments.strand_dynamics.cosserat_dynamics import (
-    _kinetic_energy,
-    _validate_state,
-)
 
 
 @dataclass(frozen=True)
