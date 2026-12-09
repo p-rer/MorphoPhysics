@@ -176,6 +176,38 @@ def brute_force_aabb_candidates(
     return tuple(candidates)
 
 
+def sweep_and_prune_aabb_candidates(
+    bounds_min: np.ndarray,
+    bounds_max: np.ndarray,
+    *,
+    excluded_pairs: Iterable[tuple[int, int]] | None = None,
+) -> tuple[tuple[int, int], ...]:
+    """Return all overlapping AABB pairs using a deterministic x-axis sweep.
+
+    The active set retains previously visited bounds whose maximum x coordinate
+    still reaches the current bound's minimum x coordinate. Remaining axes are
+    tested with the same closed-AABB predicate as the exhaustive reference.
+    The method is output-sensitive in the number of overlapping x projections
+    and can degrade to quadratic work when those projections are dense.
+    """
+    lower, upper = _validated_bounds(bounds_min, bounds_max)
+    excluded = _excluded_pair_set(excluded_pairs, len(lower))
+    order = sorted(range(len(lower)), key=lambda index: (lower[index, 0], index))
+    active: list[int] = []
+    candidates: set[tuple[int, int]] = set()
+
+    for current in order:
+        current_min_x = lower[current, 0]
+        active = [index for index in active if upper[index, 0] >= current_min_x]
+        for previous in active:
+            pair = (min(previous, current), max(previous, current))
+            if pair not in excluded and _overlap(lower, upper, *pair):
+                candidates.add(pair)
+        active.append(current)
+
+    return tuple(sorted(candidates))
+
+
 def spatial_hash_aabb_candidates(
     bounds_min: np.ndarray,
     bounds_max: np.ndarray,

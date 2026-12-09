@@ -20,15 +20,15 @@ The AABBs are treated as closed sets. Bounds that touch on a cell plane are ther
 
 ## Candidate generation
 
-`brute_force_aabb_candidates` is the exhaustive reference implementation. `spatial_hash_aabb_candidates` maps each AABB to every integer grid cell intersected by its closed bounds, generates unordered pairs from shared cells, removes duplicate pairs, and applies an exact AABB-overlap filter.
+`brute_force_aabb_candidates` is the exhaustive reference implementation. `spatial_hash_aabb_candidates` maps each AABB to every integer grid cell intersected by its closed bounds, generates unordered pairs from shared cells, removes duplicate pairs, and applies an exact AABB-overlap filter. `sweep_and_prune_aabb_candidates` provides a deterministic one-axis sweep baseline: it sorts bounds by minimum x, expires active intervals whose maximum x is strictly before the current minimum, and filters remaining pairs on all three axes.
 
-A primitive whose cell coverage exceeds `max_cells_per_primitive` is not expanded into a potentially unbounded number of grid entries. Instead, it is compared directly against all other bounds. This fallback retains completeness but may approach quadratic work when many primitives are oversized. The integer cell key is a full three-component tuple; no lossy hash-coordinate packing is used.
+A primitive whose spatial-hash cell coverage exceeds `max_cells_per_primitive` is not expanded into a potentially unbounded number of grid entries. Instead, it is compared directly against all other bounds. This fallback retains completeness but may approach quadratic work when many primitives are oversized. The integer cell key is a full three-component tuple; no lossy hash-coordinate packing is used.
 
 Topological exclusions are explicit through `excluded_pairs`. No adjacency rule is imposed implicitly because the appropriate self-collision exclusion depends on the object topology and contact model.
 
 ## Verification and experiment
 
-`tests/test_contact_broadphase.py` checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, geometric capsule-contact recall on fixed-feature segment pairs, explicit exclusions, invalid inputs, and the oversized-primitive fallback.
+`tests/test_contact_broadphase.py` checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, geometric capsule-contact recall on fixed-feature segment pairs, sweep-and-prune equivalence, explicit exclusions, invalid inputs, and the oversized-primitive fallback.
 
 Run the deterministic comparison with:
 
@@ -38,7 +38,7 @@ python -m experiments.strand_dynamics.run_contact_broadphase \
   --output build/contact-broadphase.json
 ```
 
-The benchmark sweeps several cell sizes and reports the candidate count, fraction of all possible pairs, and median broad-phase runtime for each value. Since the final pair set is the exact closed-AABB overlap set, changing cell size must not change the result. The spatial-hash candidate set must match the exhaustive oracle exactly before timing results are emitted. These measurements characterize only the broad phase and the selected synthetic distribution; they do not measure actual contact recall for arbitrary geometry or end-to-end simulation performance.
+The benchmark compares sweep-and-prune with the exhaustive oracle and sweeps several spatial-hash cell sizes. It reports the candidate count, fraction of all possible pairs, and median broad-phase runtime for each method. The candidate set must match the exhaustive oracle exactly before timing results are emitted, and changing the spatial-hash cell size must not change the candidate set. These measurements characterize only the broad phase and the selected synthetic distribution; they do not measure actual contact recall for arbitrary geometry or end-to-end simulation performance.
 
 ## Limitations and next work
 
@@ -47,4 +47,5 @@ The benchmark sweeps several cell sizes and reports the candidate count, fractio
 - There is no broad-phase collision filtering by object/material layer yet; only explicit pair exclusions are supported.
 - There is no persistent contact state, contact manifold, friction, or non-penetration constraint layer.
 - Spatial-hash cell size is a numerical acceleration parameter. Its effect on candidate count and runtime must be measured across length/radius distributions rather than treated as a material parameter.
-- Dense clusters and oversized bounds can still produce quadratic candidate work. A BVH or sweep-and-prune comparison remains an open follow-up.
+- Sweep-and-prune can degrade to quadratic work when x-axis projections are dense; axis selection or a BVH remains a follow-up.
+- Dense clusters and oversized bounds can still produce quadratic candidate work in the spatial hash.

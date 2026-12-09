@@ -7,6 +7,7 @@ from experiments.strand_dynamics.contact_broadphase import (
     brute_force_aabb_candidates,
     segment_aabbs,
     spatial_hash_aabb_candidates,
+    sweep_and_prune_aabb_candidates,
 )
 
 
@@ -82,6 +83,30 @@ class SpatialHashBroadphaseTests(unittest.TestCase):
             for cell_size in (0.1, 0.5, 1.0, 3.0):
                 actual = spatial_hash_aabb_candidates(lower, upper, cell_size)
                 self.assertEqual(actual, expected)
+
+    def test_sweep_and_prune_matches_brute_force_on_deterministic_random_bounds(self):
+        rng = np.random.default_rng(8675309)
+        for count in (0, 1, 2, 17, 64, 127):
+            lower = rng.uniform(-5.0, 5.0, size=(count, 3))
+            upper = lower + rng.uniform(0.0, 2.0, size=(count, 3))
+            expected = brute_force_aabb_candidates(lower, upper)
+            self.assertEqual(sweep_and_prune_aabb_candidates(lower, upper), expected)
+
+    def test_sweep_and_prune_preserves_touching_pairs_and_exclusions(self):
+        lower = np.array([
+            [0.0, 0.0, 0.0], [1.0, 0.2, 0.2], [1.0, 0.4, 0.4],
+        ])
+        upper = np.array([
+            [1.0, 1.0, 1.0], [2.0, 0.8, 0.8], [2.0, 0.6, 0.6],
+        ])
+        self.assertEqual(
+            sweep_and_prune_aabb_candidates(lower, upper),
+            ((0, 1), (0, 2), (1, 2)),
+        )
+        self.assertEqual(
+            sweep_and_prune_aabb_candidates(lower, upper, excluded_pairs=((2, 0),)),
+            ((0, 1), (1, 2)),
+        )
 
     def test_closed_aabbs_touching_at_cell_boundary_are_candidates(self):
         lower = np.array([[0.0, 0.0, 0.0], [1.0, 0.2, 0.2]])
