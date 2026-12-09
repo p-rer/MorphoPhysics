@@ -150,9 +150,6 @@ conditioning, convergence, or runtime superiority.
 The Lean statements concern exact real-valued derivatives and structural zeros.
 The block formalization includes explicit one-node, two-node, three-node, and
 four-node path instances, together with first-edge and last-edge boundary
-identities.
-The block formalization includes explicit one-node, two-node, three-node, and
-four-node path instances, together with first-edge and last-edge boundary
 identities. The Python finite-difference oracle is a numerical diagnostic. The C++ tests
 check implementation-level assembly and linear residuals for the current
 contact-free model. These are complementary but distinct levels of evidence;
