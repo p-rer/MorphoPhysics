@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -547,4 +548,354 @@ inline NewtonSystem assemble_implicit_euler_newton_system(
   const StepTerms terms = prepare_step_terms(model, state, mass, dt, external_force, options);
   return assemble_newton_system(model, state, increment, dt, terms, options, free_nodes);
 }
+
+
+struct StepDiagnostics {
+  std::string status;
+  std::size_t iterations = 0;
+  double initial_residual = 0.0;
+  double final_residual = 0.0;
+  double final_relative_residual = 0.0;
+  double maximum_linear_relative_residual = 0.0;
+  std::size_t line_search_trials = 0;
+  double elastic_energy_before = 0.0;
+  double elastic_energy_after = 0.0;
+  double kinetic_energy_before = 0.0;
+  double kinetic_energy_after = 0.0;
+  double damping_dissipation_estimate = 0.0;
+  double external_work_estimate = 0.0;
+  double mechanical_energy_change = 0.0;
+};
+
+struct RodStepResult {
+  bool success = false;
+  RodDynamicState state;
+  StepDiagnostics diagnostics;
+};
+
+inline double dot6(const Vec6& a, const Vec6& b) {
+  double result = 0.0;
+  for (std::size_t i = 0; i < 6; ++i) result += a[i] * b[i];
+  return result;
+}
+
+inline double vector_norm(const std::vector<double>& values) {
+  long double squared = 0.0L;
+  for (double value : values) squared += static_cast<long double>(value) * value;
+  return std::sqrt(static_cast<double>(squared));
+}
+
+inline std::vector<Vec6> unpack_vector(const std::vector<double>& values) {
+  if (values.empty() || values.size() % 6 != 0) {
+    throw std::invalid_argument("flat generalized vector must contain complete 6-DOF blocks");
+  }
+  std::vector<Vec6> result(values.size() / 6);
+  for (std::size_t node = 0; node < result.size(); ++node) {
+    for (std::size_t dof = 0; dof < 6; ++dof) {
+      result[node][dof] = values[6 * node + dof];
+    }
+  }
+  return result;
+}
+
+inline double kinetic_energy(const RodDynamicState& state,
+                             const RodMassProperties& mass) {
+  double energy = 0.0;
+  for (std::size_t node = 0; node < state.positions.size(); ++node) {
+    const Mat3 world_inertia = geometry::multiply(
+        geometry::multiply(state.rotations[node], mass.body_rotational_inertia[node]),
+        geometry::transpose(state.rotations[node]));
+    const Vec3 angular_momentum = rod::multiply(world_inertia, state.angular_velocities[node]);
+    const double linear_squared =
+        state.linear_velocities[node][0] * state.linear_velocities[node][0] +
+        state.linear_velocities[node][1] * state.linear_velocities[node][1] +
+        state.linear_velocities[node][2] * state.linear_velocities[node][2];
+    const double rotational = state.angular_velocities[node][0] * angular_momentum[0] +
+                              state.angular_velocities[node][1] * angular_momentum[1] +
+                              state.angular_velocities[node][2] * angular_momentum[2];
+    energy += 0.5 * (mass.masses[node] * linear_squared + rotational);
+  }
+  if (!std::isfinite(energy)) throw std::overflow_error("kinetic energy became non-finite");
+  return energy;
+}
+
+inline void configuration_from_increment(
+    const DiscreteCosseratRod& model, const RodDynamicState& state,
+    const std::vector<Vec6>& increment, double chart_limit,
+    std::vector<Vec3>& positions, std::vector<Mat3>& rotations) {
+  const std::size_t count = model.rest_positions.size();
+  if (increment.size() != count) {
+    throw std::invalid_argument("increment dimensions do not match rod");
+  }
+  positions.resize(count);
+  rotations.resize(count);
+  for (std::size_t node = 0; node < count; ++node) {
+    const Vec3 rotation_increment{increment[node][3], increment[node][4], increment[node][5]};
+    const double angle = geometry::norm(rotation_increment);
+    if (!std::isfinite(angle) || angle >= chart_limit) {
+      throw std::invalid_argument("rotation increment approaches the SO(3) chart boundary");
+    }
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      if (!std::isfinite(increment[node][axis])) {
+        throw std::invalid_argument("translation increment must be finite");
+      }
+      positions[node][axis] = state.positions[node][axis] + increment[node][axis];
+    }
+    rotations[node] = geometry::multiply(
+        geometry::exp_so3(rotation_increment), state.rotations[node]);
+  }
+  (void)rod::segment_strains(model, positions, rotations);
+}
+
+inline double objective_value(
+    const DiscreteCosseratRod& model, const RodDynamicState& state,
+    const std::vector<Vec6>& increment, const StepTerms& terms, double dt,
+    double chart_limit) {
+  std::vector<Vec3> positions;
+  std::vector<Mat3> rotations;
+  configuration_from_increment(model, state, increment, chart_limit, positions, rotations);
+  const auto inertial = block_tridiagonal_matvec(
+      terms.system_diagonal, terms.system_lower, increment);
+  double objective = dt * dt * rod::elastic_energy(model, positions, rotations);
+  for (std::size_t node = 0; node < increment.size(); ++node) {
+    objective += 0.5 * dot6(increment[node], inertial[node]) -
+                 dot6(increment[node], terms.rhs_base[node]);
+  }
+  if (!std::isfinite(objective)) throw std::overflow_error("Newton objective became non-finite");
+  return objective;
+}
+
+inline StepDiagnostics failed_diagnostics(
+    const std::string& status, std::size_t iterations,
+    double initial_residual, double final_residual, double final_relative_residual,
+    double maximum_linear_relative_residual, std::size_t line_search_trials,
+    double elastic_energy, double kinetic) {
+  const double infinity = std::numeric_limits<double>::infinity();
+  return {status, iterations,
+          std::isnan(initial_residual) ? infinity : initial_residual,
+          std::isnan(final_residual) ? infinity : final_residual,
+          std::isnan(final_relative_residual) ? infinity : final_relative_residual,
+          maximum_linear_relative_residual, line_search_trials,
+          elastic_energy, elastic_energy, kinetic, kinetic, 0.0, 0.0, 0.0};
+}
+
+inline RodStepResult implicit_euler_step(
+    const DiscreteCosseratRod& model, const RodDynamicState& state,
+    const RodMassProperties& mass, double dt, const std::vector<Vec6>& external_force,
+    const ImplicitEulerOptions& options = {}) {
+  model.validate();
+  validate_state(model, state);
+  mass.validate(state.positions.size());
+  options.validate();
+  if (!std::isfinite(dt) || !(dt > 0.0)) {
+    throw std::invalid_argument("dt must be finite and positive");
+  }
+  if (external_force.size() != state.positions.size()) {
+    throw std::invalid_argument("external force dimensions do not match rod");
+  }
+  for (const auto& force : external_force) {
+    for (double value : force) {
+      if (!std::isfinite(value)) throw std::invalid_argument("external forces must be finite");
+    }
+  }
+  const auto free_nodes = free_node_indices(options, state.positions.size());
+  for (std::size_t node : options.fixed_nodes) {
+    const Vec6 velocity = pack_velocity(state, node);
+    for (double value : velocity) {
+      if (std::abs(value) > 1e-12) {
+        throw std::invalid_argument("fixed-node velocities must be zero");
+      }
+    }
+  }
+
+  const double energy_before = rod::elastic_energy(model, state.positions, state.rotations);
+  const double kinetic_before = kinetic_energy(state, mass);
+  const StepTerms terms = prepare_step_terms(model, state, mass, dt, external_force, options);
+  std::vector<Vec6> increment(state.positions.size());
+  double initial_residual = std::numeric_limits<double>::quiet_NaN();
+  double final_residual = std::numeric_limits<double>::quiet_NaN();
+  double final_relative = std::numeric_limits<double>::quiet_NaN();
+  double maximum_linear_relative_residual = 0.0;
+  std::size_t line_search_trials = 0;
+  std::size_t iterations = 0;
+  std::string status = "nonlinear_iteration_limit";
+
+  for (std::size_t iteration = 0; iteration <= options.max_iterations; ++iteration) {
+    NewtonSystem system;
+    try {
+      system = assemble_newton_system(
+          model, state, increment, dt, terms, options, free_nodes);
+    } catch (const std::exception& error) {
+      status = std::string("assembly_failed: ") + error.what();
+      break;
+    }
+    const double residual_norm = vector_norm(system.residual);
+    const double tolerance = options.absolute_tolerance +
+                             options.relative_tolerance * system.scale;
+    if (std::isnan(initial_residual)) initial_residual = residual_norm;
+    final_residual = residual_norm;
+    final_relative = system.relative_residual;
+    if (residual_norm <= tolerance) {
+      status = "converged";
+      iterations = iteration;
+      break;
+    }
+    if (iteration == options.max_iterations) {
+      status = "nonlinear_iteration_limit";
+      iterations = iteration;
+      break;
+    }
+
+    std::vector<double> scaled_solution;
+    try {
+      const auto factor = solvers::factor_block_tridiagonal_ldlt<6>(
+          system.diagonal, system.lower);
+      scaled_solution = factor.solve(system.rhs);
+    } catch (const std::exception& error) {
+      status = std::string("linear_solve_failed: ") + error.what();
+      iterations = iteration;
+      break;
+    }
+    const auto shaped_solution = unpack_vector(scaled_solution);
+    const auto applied = block_tridiagonal_matvec(
+        system.diagonal, system.lower, shaped_solution);
+    std::vector<double> true_residual(scaled_solution.size());
+    std::vector<double> rhs_blocks(scaled_solution.size());
+    for (std::size_t node = 0; node < applied.size(); ++node) {
+      for (std::size_t dof = 0; dof < 6; ++dof) {
+        const std::size_t index = 6 * node + dof;
+        true_residual[index] = applied[node][dof] - system.rhs[index];
+        rhs_blocks[index] = system.rhs[index];
+      }
+    }
+    const double denominator = std::max(
+        vector_norm(rhs_blocks), std::numeric_limits<double>::min());
+    const double linear_relative_residual = vector_norm(true_residual) / denominator;
+    if (!std::isfinite(linear_relative_residual)) {
+      status = "linear_true_residual_non_finite";
+      iterations = iteration;
+      break;
+    }
+    maximum_linear_relative_residual =
+        std::max(maximum_linear_relative_residual, linear_relative_residual);
+    if (linear_relative_residual > 5e-9) {
+      status = "linear_true_residual_failed";
+      iterations = iteration;
+      break;
+    }
+
+    std::vector<Vec6> direction(increment.size());
+    double directional_derivative = 0.0;
+    for (std::size_t free_index = 0; free_index < free_nodes.size(); ++free_index) {
+      const std::size_t node = free_nodes[free_index];
+      for (std::size_t dof = 0; dof < 6; ++dof) {
+        const double scaled = scaled_solution[6 * free_index + dof];
+        direction[node][dof] = scaled * system.coordinate_scale[dof];
+        directional_derivative +=
+            system.residual[6 * free_index + dof] * scaled;
+      }
+    }
+    if (!std::isfinite(directional_derivative) || !(directional_derivative < 0.0)) {
+      status = "non_descent_newton_direction";
+      iterations = iteration;
+      break;
+    }
+
+    bool accepted = false;
+    double step_length = 1.0;
+    for (std::size_t trial = 0; trial < options.max_line_search_iterations; ++trial) {
+      ++line_search_trials;
+      std::vector<Vec6> candidate(increment.size());
+      for (std::size_t node = 0; node < increment.size(); ++node) {
+        for (std::size_t dof = 0; dof < 6; ++dof) {
+          candidate[node][dof] = increment[node][dof] + step_length * direction[node][dof];
+        }
+      }
+      double candidate_objective = std::numeric_limits<double>::infinity();
+      try {
+        candidate_objective = objective_value(
+            model, state, candidate, terms, dt, options.rotation_chart_limit);
+      } catch (const std::exception&) {
+        candidate_objective = std::numeric_limits<double>::infinity();
+      }
+      const double armijo_bound = system.objective +
+          options.armijo * step_length * directional_derivative;
+      if (std::isfinite(candidate_objective) && candidate_objective <= armijo_bound) {
+        increment = std::move(candidate);
+        accepted = true;
+        break;
+      }
+      step_length *= options.backtracking;
+    }
+    if (!accepted) {
+      status = "line_search_failed";
+      iterations = iteration;
+      break;
+    }
+    iterations = iteration + 1;
+  }
+
+  if (status != "converged") {
+    RodStepResult result;
+    result.state = state;
+    result.diagnostics = failed_diagnostics(
+        status, iterations, initial_residual, final_residual, final_relative,
+        maximum_linear_relative_residual, line_search_trials, energy_before, kinetic_before);
+    return result;
+  }
+
+  try {
+    RodDynamicState updated = state;
+    configuration_from_increment(
+        model, state, increment, options.rotation_chart_limit,
+        updated.positions, updated.rotations);
+    for (std::size_t node = 0; node < increment.size(); ++node) {
+      for (std::size_t axis = 0; axis < 3; ++axis) {
+        updated.linear_velocities[node][axis] = increment[node][axis] / dt;
+        updated.angular_velocities[node][axis] = increment[node][3 + axis] / dt;
+      }
+    }
+    updated.time = state.time + dt;
+    validate_state(model, updated);
+    const double energy_after = rod::elastic_energy(model, updated.positions, updated.rotations);
+    const double kinetic_after = kinetic_energy(updated, mass);
+    std::vector<Vec6> velocity(increment.size());
+    for (std::size_t node = 0; node < increment.size(); ++node) {
+      velocity[node] = pack_velocity(updated, node);
+    }
+    const auto damping_action = block_tridiagonal_matvec(
+        terms.damping_diagonal, terms.damping_lower, velocity);
+    double damping_dissipation = 0.0;
+    double external_work = 0.0;
+    for (std::size_t node = 0; node < increment.size(); ++node) {
+      damping_dissipation += dt * dot6(velocity[node], damping_action[node]);
+      external_work += dot6(external_force[node], increment[node]);
+    }
+    if (!std::isfinite(energy_after) || !std::isfinite(kinetic_after) ||
+        !std::isfinite(damping_dissipation) || damping_dissipation < -1e-10 ||
+        !std::isfinite(external_work)) {
+      throw std::overflow_error("non-finite or non-dissipative step diagnostic");
+    }
+    const double mechanical_change =
+        (energy_after + kinetic_after) - (energy_before + kinetic_before);
+    RodStepResult result;
+    result.success = true;
+    result.state = std::move(updated);
+    result.diagnostics = {
+        "converged", iterations, initial_residual, final_residual, final_relative,
+        maximum_linear_relative_residual, line_search_trials, energy_before,
+        energy_after, kinetic_before, kinetic_after, std::max(0.0, damping_dissipation),
+        external_work, mechanical_change};
+    return result;
+  } catch (const std::exception& error) {
+    RodStepResult result;
+    result.state = state;
+    result.diagnostics = failed_diagnostics(
+        std::string("commit_failed: ") + error.what(), iterations, initial_residual,
+        final_residual, final_relative, maximum_linear_relative_residual,
+        line_search_trials, energy_before, kinetic_before);
+    return result;
+  }
+}
+
 }  // namespace morphophysics::dynamics
