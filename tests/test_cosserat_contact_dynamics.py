@@ -6,6 +6,8 @@ from experiments.strand_dynamics.cosserat_contact_dynamics import (
     SegmentContact,
     assemble_contact_augmented_newton_system,
     solve_contact_augmented_spd,
+    solve_contact_augmented_pcg,
+    apply_contact_augmented_operator,
     implicit_euler_step_with_contacts,
 )
 from experiments.strand_dynamics.cosserat_dynamics import (
@@ -55,6 +57,19 @@ class CosseratContactCouplingTests(unittest.TestCase):
         solution, residual = solve_contact_augmented_spd(system)
         np.testing.assert_allclose(matrix @ solution, system["rhs"], rtol=1e-9, atol=1e-11)
         self.assertLess(residual, 1e-10)
+        pcg_solution, pcg_residual, iterations = solve_contact_augmented_pcg(
+            system, relative_tolerance=1e-11
+        )
+        np.testing.assert_allclose(pcg_solution, solution, rtol=2e-9, atol=2e-10)
+        self.assertLess(pcg_residual, 1e-11)
+        self.assertGreater(iterations, 0)
+        rng = np.random.default_rng(1729)
+        vector = rng.normal(size=matrix.shape[0])
+        applied = apply_contact_augmented_operator(
+            vector, system["preconditioner_diagonal"],
+            system["preconditioner_lower"], system["contact_factors"],
+        )
+        np.testing.assert_allclose(applied, matrix @ vector, rtol=2e-12, atol=2e-12)
         self.assertGreater(float(system["contact_energy"]), 0.0)
 
     def test_contact_augmentation_residual_matches_energy_finite_difference(self):
