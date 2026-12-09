@@ -1,9 +1,6 @@
 name: Block-banded LDLT solver research
 
 on:
-  push:
-    branches:
-      - research/11-rod-banded-ldlt
   pull_request:
     branches: [main]
     paths:
@@ -13,17 +10,37 @@ on:
       - "MorphoPhysics/Solvers/BandedLDLT.lean"
       - "MorphoPhysics.lean"
       - ".github/workflows/banded-ldlt-study.yml"
+  schedule:
+    - cron: "0 17 * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  banded-ldlt-study:
+  unit-test:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python -m pip install --upgrade pip
+          cache: pip
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -p test_block_banded_ldlt.py -v
+
+  nightly-study:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
       - run: python -m pip install -e .
       - run: python -m unittest discover -s tests -p test_block_banded_ldlt.py -v
       - run: >-
