@@ -161,15 +161,15 @@ def finite_difference_segment_contact_hessian(
         ei = np.zeros(dofs)
         ei[i] = step
         result[i, i] = (energy(flat + ei) - 2.0 * base + energy(flat - ei)) / step**2
-        for j in range(i + 1, dofs):
+        for j in range(dofs):
+            if i == j:
+                continue
             ej = np.zeros(dofs)
             ej[j] = step
-            value = (
+            result[i, j] = (
                 energy(flat + ei + ej) - energy(flat + ei - ej)
                 - energy(flat - ei + ej) + energy(flat - ei - ej)
             ) / (4.0 * step**2)
-            result[i, j] = value
-            result[j, i] = value
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("finite-difference contact Hessian became non-finite")
     return result
