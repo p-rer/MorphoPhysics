@@ -10,6 +10,7 @@ on:
       - "experiments/strand_dynamics/cosserat_dynamics.py"
       - "experiments/strand_dynamics/export_cosserat_dynamics.py"
       - ".github/workflows/cpp-tests.yml"
+      - ".github/workflows/python-tests.yml"
   pull_request:
     branches: [main]
     paths:
