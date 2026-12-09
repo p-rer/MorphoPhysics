@@ -264,7 +264,7 @@ int main(int argc, char** argv) {
             << parallel_median << ',' << serial_median / parallel_median << ','
             << maximum_relative_residual << ','
             << maximum_linear_relative_residual << ','
-            << maximum_state_error << '\\n';
+            << maximum_state_error << '\n';
   } catch (const std::exception& error) {
     std::cerr << "ERROR: " << error.what() << '\n';
     return 1;
