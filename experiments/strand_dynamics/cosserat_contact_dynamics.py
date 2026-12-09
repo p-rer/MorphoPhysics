@@ -102,16 +102,17 @@ def assemble_contact_augmented_newton_system(
             effective_radius=contact.effective_radius,
             penalty_stiffness=contact.penalty_stiffness,
         )
-        contact_energy += segment_contact_energy(
+        pair_energy = segment_contact_energy(
             positions, contact.first_nodes, contact.second_nodes, **arguments
         )
+        contact_energy += pair_energy
         contact_gradient += segment_contact_gradient(
             positions, contact.first_nodes, contact.second_nodes, **arguments
         )
         contact_hessian += segment_contact_gauss_newton_hessian(
             positions, contact.first_nodes, contact.second_nodes, **arguments
         )
-        if contact_energy > 0.0:
+        if pair_energy > 0.0:
             distance_gradient = segment_contact_distance_gradient(
                 positions, contact.first_nodes, contact.second_nodes, **arguments
             )
