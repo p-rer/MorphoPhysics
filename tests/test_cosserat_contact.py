@@ -5,6 +5,8 @@ import numpy as np
 from experiments.strand_dynamics.cosserat_contact import (
     closest_points_on_segments,
     finite_difference_segment_contact_hessian,
+    segment_contact_gauss_newton_hessian,
+    segment_contact_gradient,
     segment_contact_energy,
     segment_contact_support_edges,
 )
@@ -64,6 +66,42 @@ class CosseratSegmentContactTests(unittest.TestCase):
             segment_contact_support_edges((0, 1), (2, 3)),
             ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)),
         )
+
+    def test_contact_gradient_matches_centered_finite_difference(self):
+        analytic = segment_contact_gradient(
+            self.positions, (0, 1), (2, 3),
+            effective_radius=0.04, penalty_stiffness=100.0,
+        )
+        numerical = np.zeros_like(analytic)
+        step = 1e-6
+        for node in range(len(self.positions)):
+            for axis in range(3):
+                plus = self.positions.copy()
+                minus = self.positions.copy()
+                plus[node, axis] += step
+                minus[node, axis] -= step
+                numerical[node, axis] = (
+                    segment_contact_energy(
+                        plus, (0, 1), (2, 3),
+                        effective_radius=0.04, penalty_stiffness=100.0,
+                    )
+                    - segment_contact_energy(
+                        minus, (0, 1), (2, 3),
+                        effective_radius=0.04, penalty_stiffness=100.0,
+                    )
+                ) / (2.0 * step)
+        np.testing.assert_allclose(analytic, numerical, rtol=2e-6, atol=2e-8)
+
+    def test_contact_gauss_newton_hessian_is_psd_and_has_four_node_support(self):
+        hessian = segment_contact_gauss_newton_hessian(
+            self.positions, (0, 1), (2, 3),
+            effective_radius=0.04, penalty_stiffness=100.0,
+        )
+        np.testing.assert_allclose(hessian, hessian.T, rtol=0.0, atol=0.0)
+        self.assertGreaterEqual(float(np.min(np.linalg.eigvalsh(hessian))), -1e-12)
+        outside = slice(12, 15)
+        np.testing.assert_array_equal(hessian[outside, :], 0.0)
+        np.testing.assert_array_equal(hessian[:, outside], 0.0)
 
     def test_contact_energy_rejects_invalid_or_degenerate_inputs(self):
         with self.assertRaises(ValueError):
