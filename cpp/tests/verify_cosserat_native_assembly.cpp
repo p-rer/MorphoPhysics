@@ -22,6 +22,7 @@ struct ExportedSystem {
   std::vector<Block6> diagonal;
   std::vector<Block6> lower;
   std::vector<double> rhs;
+  std::vector<double> reference;
 };
 
 template <typename T>
@@ -167,8 +168,7 @@ ExportedSystem read_exported_system(const std::filesystem::path& path) {
   for (double& value : result.rhs) {
     if (!(stream >> value)) throw std::runtime_error("truncated expected rhs");
   }
-  const auto reference = read_values<double>(stream, 6 * block_count, "dense reference solution");
-  (void)reference;
+  result.reference = read_values<double>(stream, 6 * block_count, "dense reference solution");
   std::string trailing;
   if (stream >> trailing) throw std::runtime_error("unexpected trailing expected-system data");
   return result;
@@ -351,21 +351,29 @@ void verify_native_input(const std::filesystem::path& native_path) {
   const double lower_error =
       relative_error(flatten_blocks(actual.lower), flatten_blocks(expected.lower));
   const double rhs_error = relative_error(actual.rhs, expected.rhs);
+  const auto factor = morphophysics::solvers::factor_block_tridiagonal_ldlt<6>(
+      actual.diagonal, actual.lower);
+  const auto native_solution = factor.solve(actual.rhs);
+  const double dense_solution_error =
+      relative_error(native_solution, expected.reference);
   constexpr double tolerance = 3e-8;
   if (!std::isfinite(diagonal_error) || !std::isfinite(lower_error) ||
-      !std::isfinite(rhs_error) || diagonal_error > tolerance ||
-      lower_error > tolerance || rhs_error > tolerance) {
+      !std::isfinite(rhs_error) || !std::isfinite(dense_solution_error) ||
+      diagonal_error > tolerance || lower_error > tolerance ||
+      rhs_error > tolerance || dense_solution_error > tolerance) {
     throw std::runtime_error(
         "native Cosserat assembly disagrees with Python oracle for " +
         native_path.filename().string() + " (diag=" + std::to_string(diagonal_error) +
         ", lower=" + std::to_string(lower_error) +
-        ", rhs=" + std::to_string(rhs_error) + ")");
+        ", rhs=" + std::to_string(rhs_error) +
+        ", dense_solution=" + std::to_string(dense_solution_error) + ")");
   }
   std::cout << native_path.filename().string()
             << " blocks=" << actual.diagonal.size()
             << " diag_rel_error=" << diagonal_error
             << " lower_rel_error=" << lower_error
-            << " rhs_rel_error=" << rhs_error << '\n';
+            << " rhs_rel_error=" << rhs_error
+            << " dense_solution_rel_error=" << dense_solution_error << '\n';
   std::filesystem::path trajectory_path = native_path;
   trajectory_path.replace_extension(".trajectory");
   if (std::filesystem::exists(trajectory_path)) {
