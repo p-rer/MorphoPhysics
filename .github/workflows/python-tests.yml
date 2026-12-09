@@ -5,6 +5,13 @@ on:
     branches: [main, "experiment/**", "feature/**"]
     paths-ignore:
       - "cpp/**"
+      - "MorphoPhysics.lean"
+      - "MorphoPhysics/**"
+      - "research/rod_cosserat/**"
+      - "lakefile.toml"
+      - "lake-manifest.json"
+      - "lean-toolchain"
+      - ".github/workflows/lean.yml"
       - ".github/workflows/python-tests.yml"
       - ".github/workflows/cpp-tests.yml"
       - "experiments/strand_dynamics/export_cosserat_dynamics.py"
@@ -13,6 +20,13 @@ on:
     branches: [main]
     paths-ignore:
       - "cpp/**"
+      - "MorphoPhysics.lean"
+      - "MorphoPhysics/**"
+      - "research/rod_cosserat/**"
+      - "lakefile.toml"
+      - "lake-manifest.json"
+      - "lean-toolchain"
+      - ".github/workflows/lean.yml"
       - ".github/workflows/python-tests.yml"
       - ".github/workflows/cpp-tests.yml"
       - "experiments/strand_dynamics/export_cosserat_dynamics.py"

@@ -1,0 +1,156 @@
+# Block Hessian support for local Cosserat rods and contact
+
+## Scope
+
+This note records the correspondence between the abstract block-locality results in
+`MorphoPhysics/Rods/BlockLocalEnergyDerivatives.lean` and the current dynamic
+Cosserat reference/native implementation. It distinguishes a mathematical support
+argument from a proof of the SO(3) differential implementation or of floating-point
+assembly.
+
+## Node state and local chart
+
+A dynamic node stores a world position \(x_i\in\mathbb R^3\) and an orientation
+\(R_i\in SO(3)\). Around a fixed configuration, the six local coordinates are
+translation and a world-frame left rotation increment,
+
+\[
+x_i(\delta_i)=x_i+\delta x_i,\qquad
+R_i(\delta_i)=\operatorname{Exp}(\delta\theta_i)R_i.
+\]
+
+The Lean alias `CosseratRodBlockState n` is `BlockState n 6`. It represents
+the six scalar coordinates at each node, not the global SO(3) manifold. For any
+fixed base configuration, composing the physical energy with the above local
+retraction gives a real-valued function of these local coordinates. The formal
+pair-local theorem applies when that composed function depends only on the two
+endpoint node blocks. The theorem does not itself define or prove properties of
+`Exp`, `Log`, the left Jacobian, or the retraction.
+
+## Actual edge constitutive energy
+
+For edge \(i\) with rest length \(L_i\), the current implementation forms
+shear/stretch and curvature/twist strains from the two endpoint states. In the
+notation used by the Python and C++ references,
+
+\[
+\gamma_i =
+\frac{R_i^T(x_{i+1}-x_i)}{L_i}-\gamma_i^0,
+\qquad
+\kappa_i =
+\frac{1}{L_i}
+\operatorname{Log}\!\left(
+R_i^TR_{i+1}(R_i^0{}^TR_{i+1}^0)^T
+\right).
+\]
+
+The edge energy is
+
+\[
+E_i=\frac{L_i}{2}
+\left(
+\gamma_i^T K_{s,i}\gamma_i+
+\kappa_i^T K_{b,i}\kappa_i
+\right),
+\qquad E_{\mathrm{rod}}=\sum_i E_i.
+\]
+
+Thus each edge term depends on \((x_i,R_i,x_{i+1},R_{i+1})\), and no other
+node state. This is the physical factorization premise represented by
+`blockPathEdgeEnergyTerm`. The exact mixed second derivatives between node
+blocks separated by more than one edge therefore vanish, provided the local
+coordinate energy is twice differentiable at the configuration and along the
+coordinate lines used by the formal derivative definitions.
+
+The source implementations are
+`experiments/strand_dynamics/cosserat_analytic.py`,
+`experiments/strand_dynamics/cosserat_dynamics.py`, and
+`cpp/include/morphophysics/rod/cosserat_analytic.hpp`. The dynamic step applies
+a node-local chart map to the element tangent blocks before assembly. Since this
+map acts independently at each node, it changes values within node blocks but
+does not add new node-pair couplings. The Lean file currently proves the support
+result for the abstract pair-local chart energy; a separate formalization of the
+SO(3) retraction differential and its relation to the implementation remains
+open.
+
+## Contact support graph
+
+`BlockContactGraphSupported contacts A` treats `contacts` as a graph of
+off-diagonal node-block couplings in the assembled Hessian. Diagonal node blocks
+are always allowed. An off-diagonal block may be nonzero only when its node pair
+is present in the graph, in either orientation. The new theorem
+`blockPairSupported_contactGraph` derives this graph support from a pair-local
+block energy, and `blockContactGraphSupported_add` proves closure under
+addition.
+
+The graph is a **Hessian coupling graph**, not a raw broad-phase collision-pair
+list. A point-node interaction supported on nodes \\(a,b\\) adds the edge
+\\((a,b)\\). A segment-segment interaction can depend on up to four endpoint
+nodes; its Hessian may couple every pair of nodes in that support. Such an
+interaction must therefore be represented by the clique on its node support
+(or by a more precise sparsity graph proved from its actual dependence). The
+Lean predicate `BlockInteractionHessianSupported` expresses the premise that
+an interaction Hessian vanishes outside a finite node support, and
+`BlockSupportClique` states that the contact graph contains every off-diagonal
+pair in that support. The theorem
+`blockInteractionHessianSupported_contactGraph` derives the resulting graph
+support. For a four-endpoint segment-segment interaction, the conservative
+clique has six undirected node pairs. Merely recording one segment-pair
+identifier as one graph edge would understate the possible Hessian fill.
+
+The theorem `blockPathBanded_add_blockContactGraphSupported` gives the
+combined support bound: the rod contribution may couple adjacent path nodes,
+and the contact contribution may couple declared contact-graph neighbors;
+all other off-diagonal node blocks vanish. This is a structural statement only.
+It does not prescribe a particular sparse ordering, prove a fill bound for
+factorization, or guarantee that the current block-tridiagonal LDLT remains
+applicable after contacts are introduced.
+
+## Numerical oracle and its limitations
+
+PR #46 added a centered finite-difference Hessian oracle in
+`experiments/strand_dynamics/cosserat_derivatives.py`. Its test constructs a
+perturbed curved four-node rod, checks Hessian symmetry, and verifies that
+off-stencil 6x6 node blocks are numerically small. This is useful evidence that
+the current edge energy and local-coordinate convention exhibit the expected
+path stencil for that fixture.
+
+A finite-difference Hessian is not an exact sparsity proof: truncation and
+roundoff leave small nonzero values, and one configuration does not cover all
+states. The Lean theorem proves the abstract implication for all finite node
+counts and block dimensions under its stated pair-locality and differentiability
+assumptions. The correspondence between the actual implementation and those
+assumptions is supported by the explicit strain formulas above and the existing
+finite-difference oracle, but the SO(3) chart differential and native assembly
+are not formally verified by this theorem.
+
+A future contact oracle should use small systems and compare (1) a dense
+finite-difference Hessian of the total rod-plus-contact energy, (2) the predicted
+path-plus-contact support graph, and (3) the assembled sparse matrix. It should
+include point-point and segment-segment interactions, degenerate closest-feature
+transitions, active-set changes, and contact persistence. At nonsmooth feature
+switches, classical second differentiability may fail; the smooth-region theorem
+must not be extended across such switches without an appropriate generalized
+derivative or piecewise-smooth formulation.
+
+## Solver implications
+
+Without contact, the local rod Hessian is block tridiagonal in node ordering,
+which is the structure used by the current 6x6 block LDLT. With contact, the
+combined graph generally contains nonlocal edges. A block-tridiagonal solver is
+then valid only if the contact coupling is absent, eliminated, lagged by an
+explicit approximation, or otherwise proven not to enter the coupled Newton
+matrix. A fully coupled solve requires a solver that supports the resulting
+sparse graph, or a justified approximation such as a Schur-complement or
+operator-splitting method. The support theorem alone does not establish SPD,
+conditioning, convergence, or runtime superiority.
+
+## Validation boundary
+
+The Lean statements concern exact real-valued derivatives and structural zeros.
+The block formalization includes explicit one-node, two-node, three-node, and
+four-node path instances, together with first-edge and last-edge boundary
+identities. The Python finite-difference oracle is a numerical diagnostic. The C++ tests
+check implementation-level assembly and linear residuals for the current
+contact-free model. These are complementary but distinct levels of evidence;
+none should be reported as a proof of the others.

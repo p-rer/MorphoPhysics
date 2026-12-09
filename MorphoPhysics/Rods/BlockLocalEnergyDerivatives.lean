@@ -544,3 +544,255 @@ theorem blockPathEdgeEnergySum_hessian_pathBanded
 end
 
 end MorphoPhysics.Rods
+
+
+namespace MorphoPhysics.Rods
+
+/-- Off-diagonal block-Hessian support induced by a finite contact graph.
+Diagonal node blocks are always permitted; an off-diagonal block may be
+nonzero only when its node pair is present in either orientation. -/
+def BlockContactGraphSupported {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q, p.1 ≠ q.1 →
+    (p.1, q.1) ∉ contacts →
+    (q.1, p.1) ∉ contacts →
+    A p q = 0
+
+/-- A pair-local block energy contributes off-diagonal Hessian blocks only
+between the two nodes declared by its contact edge. The contact edge may be
+stored in either orientation. -/
+theorem blockPairSupported_contactGraph
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (a b : Fin n)
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hContact : (a, b) ∈ contacts ∨ (b, a) ∈ contacts)
+    (hPair : BlockPairSupported a b A) :
+    BlockContactGraphSupported contacts A := by
+  intro p q hpq hNotPQ hNotQP
+  rcases p with ⟨pi, ci⟩
+  rcases q with ⟨qj, cj⟩
+  change pi ≠ qj at hpq
+  have hRemote :
+      (pi ≠ a ∧ pi ≠ b) ∨ (qj ≠ a ∧ qj ≠ b) := by
+    by_cases hia : pi = a
+    · subst pi
+      by_cases hjb : qj = b
+      · subst qj
+        rcases hContact with hAB | hBA
+        · exact (hNotPQ (by simpa using hAB)).elim
+        · exact (hNotQP (by simpa using hBA)).elim
+      · by_cases hja : qj = a
+        · subst qj
+          exact (hpq rfl).elim
+        · exact Or.inr ⟨hja, hjb⟩
+    · by_cases hib : pi = b
+      · subst pi
+        by_cases hja : qj = a
+        · subst qj
+          rcases hContact with hAB | hBA
+          · exact (hNotQP (by simpa using hAB)).elim
+          · exact (hNotPQ (by simpa using hBA)).elim
+        · by_cases hjb : qj = b
+          · subst qj
+            exact (hpq rfl).elim
+          · exact Or.inr ⟨hja, hjb⟩
+      · exact Or.inl ⟨hia, hib⟩
+  exact hPair (pi, ci) (qj, cj) hRemote
+
+/-- Contact-graph block sparsity is closed under finite matrix addition. -/
+theorem blockContactGraphSupported_add
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    {A B : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (hA : BlockContactGraphSupported contacts A)
+    (hB : BlockContactGraphSupported contacts B) :
+    BlockContactGraphSupported contacts (A + B) := by
+  intro p q hpq hNotPQ hNotQP
+  simp [hA p q hpq hNotPQ hNotQP,
+    hB p q hpq hNotPQ hNotQP]
+
+/-- Combined support of a local path-rod Hessian and nonlocal contact
+Hessians. Entries may occur on adjacent rod-node blocks or on declared
+contact pairs; all other off-diagonal node blocks vanish. -/
+def BlockPathContactSupported {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q,
+    (p.1.val + 1 < q.1.val ∨ q.1.val + 1 < p.1.val) →
+    (p.1, q.1) ∉ contacts →
+    (q.1, p.1) ∉ contacts →
+    A p q = 0
+
+/-- Adding a path-banded rod contribution and a contact-graph-supported
+contribution produces the union of their two sparsity patterns. -/
+theorem blockPathBanded_add_blockContactGraphSupported
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    {A B : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (hRod : BlockPathBanded A)
+    (hContact : BlockContactGraphSupported contacts B) :
+    BlockPathContactSupported contacts (A + B) := by
+  intro p q hFar hNotPQ hNotQP
+  have hDistinct : p.1 ≠ q.1 := by
+    intro hSame
+    have hSameVal := congrArg Fin.val hSame
+    rcases hFar with h | h <;> omega
+  simp [hRod p q hFar,
+    hContact p q hDistinct hNotPQ hNotQP]
+
+/-- A six-coordinate local chart can represent three translational and
+three rotational coordinates per node. The sparsity theorems above depend
+only on node support and therefore apply to this chart representation;
+they do not identify the chart with the global SO(3) manifold. -/
+example {n : ℕ}
+    (A : Matrix (Fin n × Fin 6) (Fin n × Fin 6) ℝ)
+    (hA : BlockPathBanded A) :
+    BlockPathBanded A := hA
+
+/-- The one-node path has no off-diagonal node pair outside its path stencil. -/
+example :
+    BlockPathBanded
+      (0 : Matrix (Fin 1 × Fin 6) (Fin 1 × Fin 6) ℝ) := by
+  intro p q hFar
+  rcases hFar with h | h <;> omega
+
+
+
+/-- Pointwise assembly of one block-Hessian contribution for every declared
+contact pair. The contact list is the graph used by the assembled Hessian. -/
+def blockContactHessianSum {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (contactHessians :
+      Fin n × Fin n → Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) :
+    Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ :=
+  fun p q => ∑ pair ∈ contacts, contactHessians pair p q
+
+/-- A finite assembly of pair-local contact Hessians is supported by the
+union contact graph. This makes explicit that the graph must contain every
+node pair on which an interaction Hessian can couple. -/
+theorem blockContactHessianSum_supported
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (contactHessians :
+      Fin n × Fin n → Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hPairs : ∀ pair, pair ∈ contacts →
+      BlockPairSupported pair.1 pair.2 (contactHessians pair)) :
+    BlockContactGraphSupported contacts
+      (blockContactHessianSum contacts contactHessians) := by
+  intro p q hpq hNotPQ hNotQP
+  simp only [blockContactHessianSum]
+  apply Finset.sum_eq_zero
+  intro pair hpair
+  exact blockPairSupported_contactGraph contacts pair.1 pair.2
+    (contactHessians pair) (Or.inl hpair) (hPairs pair hpair)
+    p q hpq hNotPQ hNotQP
+
+/-- The assembled rod-plus-contact Hessian has only the path edges and
+declared contact edges as possible off-diagonal node-block couplings. -/
+theorem blockPathContactSupported_of_assembled_pair_contacts
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    {A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (rodHessian : BlockPathBanded A)
+    (contactHessians :
+      Fin n × Fin n → Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hPairs : ∀ pair, pair ∈ contacts →
+      BlockPairSupported pair.1 pair.2 (contactHessians pair)) :
+    BlockPathContactSupported contacts
+      (A + blockContactHessianSum contacts contactHessians) := by
+  exact blockPathBanded_add_blockContactGraphSupported contacts
+    rodHessian
+    (blockContactHessianSum_supported contacts contactHessians hPairs)
+
+
+
+/-- A general interaction Hessian is supported on a finite set of node
+blocks when every row or column outside that set vanishes. This supports
+interactions involving more than two nodes, such as segment-segment contact. -/
+def BlockInteractionHessianSupported {n d : ℕ}
+    (support : Finset (Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q, p.1 ∉ support ∨ q.1 ∉ support → A p q = 0
+
+/-- The graph clique condition required to represent every possible
+off-diagonal coupling within one finite interaction support. -/
+def BlockSupportClique {n : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (support : Finset (Fin n)) : Prop :=
+  ∀ i j, i ≠ j → i ∈ support → j ∈ support →
+    (i, j) ∈ contacts ∨ (j, i) ∈ contacts
+
+/-- If an interaction Hessian is supported on a finite set of node blocks,
+then its off-diagonal couplings are contained in any contact graph that
+contains the clique on that support. For a segment-segment interaction,
+support may contain the endpoints of both segments. -/
+theorem blockInteractionHessianSupported_contactGraph
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (support : Finset (Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hSupport : BlockInteractionHessianSupported support A)
+    (hClique : BlockSupportClique contacts support) :
+    BlockContactGraphSupported contacts A := by
+  intro p q hpq hNotPQ hNotQP
+  have hRemote : p.1 ∉ support ∨ q.1 ∉ support := by
+    by_cases hp : p.1 ∈ support
+    · by_cases hq : q.1 ∈ support
+      · rcases hClique p.1 q.1 hpq hp hq with h | h
+        · exact (hNotPQ h).elim
+        · exact (hNotQP h).elim
+      · exact Or.inr hq
+    · exact Or.inl hp
+  exact hSupport p q hRemote
+
+/-- With two nodes there are no off-stencil node pairs, so every block
+matrix satisfies the path-banded predicate. -/
+example (A : Matrix (Fin 2 × Fin 6) (Fin 2 × Fin 6) ℝ) :
+    BlockPathBanded A := by
+  intro p q hFar
+  rcases hFar with h | h <;> omega
+
+/-- A concrete block matrix with diagonal and nearest-neighbor node
+couplings, used for small finite-path stencil examples. -/
+def blockPathStencilMatrix {n d : ℕ} :
+    Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ :=
+  fun p q =>
+    if p.1.val = q.1.val ∨ p.1.val + 1 = q.1.val ∨
+        q.1.val + 1 = p.1.val then 1 else 0
+
+/-- The concrete nearest-neighbor block stencil is path-banded. -/
+theorem blockPathStencilMatrix_pathBanded {n d : ℕ} :
+    BlockPathBanded (blockPathStencilMatrix (n := n) (d := d)) := by
+  intro p q hFar
+  have hNoSupport :
+      ¬ (p.1.val = q.1.val ∨ p.1.val + 1 = q.1.val ∨
+          q.1.val + 1 = p.1.val) := by
+    intro hSupport
+    rcases hSupport with hEq | hEq | hEq <;> omega
+  simp [blockPathStencilMatrix, hNoSupport]
+
+/-- Explicit two-edge path stencil (three nodes). -/
+example :
+    BlockPathBanded (blockPathStencilMatrix (n := 3) (d := 6)) :=
+  blockPathStencilMatrix_pathBanded
+
+/-- Explicit multi-edge path stencil (four nodes). -/
+example :
+    BlockPathBanded (blockPathStencilMatrix (n := 4) (d := 6)) :=
+  blockPathStencilMatrix_pathBanded
+
+/-- First-edge source boundary for a three-node path. -/
+example : pathEdgeSource (0 : Fin 2) = (0 : Fin 3) := by rfl
+
+/-- Last-edge target boundary for a three-node path. -/
+example : pathEdgeTarget (1 : Fin 2) = (2 : Fin 3) := by rfl
+
+/-- First-edge source boundary for a four-node path. -/
+example : pathEdgeSource (0 : Fin 3) = (0 : Fin 4) := by rfl
+
+/-- Last-edge target boundary for a four-node path. -/
+example : pathEdgeTarget (2 : Fin 3) = (3 : Fin 4) := by rfl
+
+end MorphoPhysics.Rods
