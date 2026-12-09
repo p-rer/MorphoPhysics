@@ -51,10 +51,10 @@ def run_case(
     segment_count: int,
     *,
     seed: int,
-    cell_size: float,
+    cell_sizes: tuple[float, ...],
     repeats: int,
     max_cells_per_primitive: int,
-) -> dict[str, float | int]:
+) -> dict[str, object]:
     positions, previous, radii, segments = _scene(segment_count, seed)
     lower, upper = segment_aabbs(
         positions, segments, radii, previous_positions=previous, skin=0.02
@@ -62,26 +62,33 @@ def run_case(
     brute_time, oracle = _measure(
         lambda: brute_force_aabb_candidates(lower, upper), repeats
     )
-    hash_time, candidates = _measure(
-        lambda: spatial_hash_aabb_candidates(
-            lower,
-            upper,
-            cell_size,
-            max_cells_per_primitive=max_cells_per_primitive,
-        ),
-        repeats,
-    )
-    if candidates != oracle:
-        raise RuntimeError("spatial-hash candidates differ from the brute-force AABB oracle")
+    cell_size_results = []
     possible_pairs = segment_count * (segment_count - 1) // 2
+    for cell_size in cell_sizes:
+        hash_time, candidates = _measure(
+            lambda: spatial_hash_aabb_candidates(
+                lower,
+                upper,
+                cell_size,
+                max_cells_per_primitive=max_cells_per_primitive,
+            ),
+            repeats,
+        )
+        if candidates != oracle:
+            raise RuntimeError("spatial-hash candidates differ from the brute-force AABB oracle")
+        cell_size_results.append({
+            "cell_size": cell_size,
+            "aabb_candidates": len(candidates),
+            "candidate_fraction": len(candidates) / possible_pairs if possible_pairs else 0.0,
+            "spatial_hash_median_s": hash_time,
+            "speed_ratio_brute_over_hash": brute_time / hash_time if hash_time > 0.0 else 0.0,
+        })
     return {
         "segments": segment_count,
         "possible_pairs": possible_pairs,
-        "aabb_candidates": len(candidates),
-        "candidate_fraction": len(candidates) / possible_pairs if possible_pairs else 0.0,
+        "aabb_candidates": len(oracle),
         "brute_force_median_s": brute_time,
-        "spatial_hash_median_s": hash_time,
-        "speed_ratio_brute_over_hash": brute_time / hash_time if hash_time > 0.0 else 0.0,
+        "cell_size_sweep": cell_size_results,
     }
 
 
@@ -91,7 +98,9 @@ def main() -> None:
     )
     parser.add_argument("--counts", nargs="+", type=int, default=[64, 256, 512])
     parser.add_argument("--seed", type=int, default=1729)
-    parser.add_argument("--cell-size", type=float, default=0.5)
+    parser.add_argument(
+        "--cell-sizes", nargs="+", type=float, default=[0.25, 0.5, 1.0, 2.0]
+    )
     parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument("--max-cells-per-primitive", type=int, default=4096)
     parser.add_argument("--output", type=Path, default=Path("build/contact-broadphase.json"))
@@ -101,8 +110,8 @@ def main() -> None:
         parser.error("--counts must contain non-negative integers")
     if args.repeats < 1:
         parser.error("--repeats must be positive")
-    if not np.isfinite(args.cell_size) or args.cell_size <= 0.0:
-        parser.error("--cell-size must be finite and positive")
+    if any(not np.isfinite(value) or value <= 0.0 for value in args.cell_sizes):
+        parser.error("--cell-sizes must contain finite positive values")
     if args.max_cells_per_primitive < 1:
         parser.error("--max-cells-per-primitive must be positive")
 
@@ -110,7 +119,7 @@ def main() -> None:
         run_case(
             count,
             seed=args.seed,
-            cell_size=args.cell_size,
+            cell_sizes=tuple(args.cell_sizes),
             repeats=args.repeats,
             max_cells_per_primitive=args.max_cells_per_primitive,
         )
@@ -118,7 +127,7 @@ def main() -> None:
     ]
     payload = {
         "seed": args.seed,
-        "cell_size": args.cell_size,
+        "cell_sizes": args.cell_sizes,
         "repeats": args.repeats,
         "oracle": "closed swept-AABB overlap by exhaustive pair enumeration",
         "results": results,

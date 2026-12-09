@@ -2,13 +2,17 @@
 
 ## Scope
 
-This increment adds a conservative uniform spatial-hash broad phase for capsule-like rod segments. It builds on the frictionless segment-contact narrow-phase reference in 'experiments/strand_dynamics/cosserat_contact.py'; it does not change the contact energy, Newton assembly, or contact solve.
+This increment adds a conservative uniform spatial-hash broad phase for capsule-like rod segments. It builds on the frictionless segment-contact narrow-phase reference in `experiments/strand_dynamics/cosserat_contact.py`; it does not change the contact energy, Newton assembly, or contact solve.
 
 The broad phase answers only whether two conservative bounds may overlap. It does not establish geometric contact, calculate a contact normal, or resolve non-penetration and friction. The narrow phase remains responsible for closest-feature queries and for rejecting degenerate or non-smooth configurations.
 
 ## Bounds
 
-For a segment with endpoint positions x_a and x_b, effective radius r, and optional non-negative skin s, its static AABB is the endpoint AABB expanded by r + s in each coordinate direction.
+For a segment with endpoint positions \(x_a,x_b\), effective radius \(r\), and optional non-negative skin \(s\), its static AABB is
+
+\[
+B=\operatorname{AABB}(x_a,x_b)\oplus[-(r+s),r+s]^3.
+\]
 
 When previous endpoint positions are supplied, the bound encloses both endpoint configurations before applying the radius and skin. If each endpoint moves linearly over the step, the convex hull of the previous and current endpoint positions encloses every intermediate segment configuration. This swept bound is conservative for linear endpoint motion; it is not a continuous-collision time-of-impact calculation and does not account for curved trajectories within the step.
 
@@ -16,25 +20,25 @@ The AABBs are treated as closed sets. Bounds that touch on a cell plane are ther
 
 ## Candidate generation
 
-'brute_force_aabb_candidates' is the exhaustive reference implementation. 'spatial_hash_aabb_candidates' maps each AABB to every integer grid cell intersected by its closed bounds, generates unordered pairs from shared cells, removes duplicate pairs, and applies an exact AABB-overlap filter.
+`brute_force_aabb_candidates` is the exhaustive reference implementation. `spatial_hash_aabb_candidates` maps each AABB to every integer grid cell intersected by its closed bounds, generates unordered pairs from shared cells, removes duplicate pairs, and applies an exact AABB-overlap filter.
 
-A primitive whose cell coverage exceeds 'max_cells_per_primitive' is not expanded into a potentially unbounded number of grid entries. Instead, it is compared directly against all other bounds. This fallback retains completeness but may approach quadratic work when many primitives are oversized. The integer cell key is a full three-component tuple; no lossy hash-coordinate packing is used.
+A primitive whose cell coverage exceeds `max_cells_per_primitive` is not expanded into a potentially unbounded number of grid entries. Instead, it is compared directly against all other bounds. This fallback retains completeness but may approach quadratic work when many primitives are oversized. The integer cell key is a full three-component tuple; no lossy hash-coordinate packing is used.
 
-Topological exclusions are explicit through 'excluded_pairs'. No adjacency rule is imposed implicitly because the appropriate self-collision exclusion depends on the object topology and contact model.
+Topological exclusions are explicit through `excluded_pairs`. No adjacency rule is imposed implicitly because the appropriate self-collision exclusion depends on the object topology and contact model.
 
 ## Verification and experiment
 
-'tests/test_contact_broadphase.py' checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, explicit exclusions, invalid inputs, and the oversized-primitive fallback.
+`tests/test_contact_broadphase.py` checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, geometric capsule-contact recall on fixed-feature segment pairs, explicit exclusions, invalid inputs, and the oversized-primitive fallback.
 
 Run the deterministic comparison with:
 
 ```bash
 python -m experiments.strand_dynamics.run_contact_broadphase \
-  --counts 64 256 512 --seed 1729 --cell-size 0.5 --repeats 5 \
+  --counts 64 256 512 --seed 1729 --cell-sizes 0.25 0.5 1.0 2.0 --repeats 5 \
   --output build/contact-broadphase.json
 ```
 
-The benchmark reports the candidate count, fraction of all possible pairs, and median broad-phase runtime. The spatial-hash candidate set must match the exhaustive closed-AABB oracle exactly before timing results are emitted. These measurements characterize only the broad phase and the selected synthetic distribution; they do not measure actual contact recall for arbitrary geometry or end-to-end simulation performance.
+The benchmark sweeps several cell sizes and reports the candidate count, fraction of all possible pairs, and median broad-phase runtime for each value. Since the final pair set is the exact closed-AABB overlap set, changing cell size must not change the result. The spatial-hash candidate set must match the exhaustive oracle exactly before timing results are emitted. These measurements characterize only the broad phase and the selected synthetic distribution; they do not measure actual contact recall for arbitrary geometry or end-to-end simulation performance.
 
 ## Limitations and next work
 
