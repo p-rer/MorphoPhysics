@@ -9,6 +9,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     assemble_implicit_euler_newton_system,
+    implicit_euler_step,
     circular_section_properties,
     lumped_mass_properties,
 )
@@ -113,6 +114,7 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
         "relative_residual": relative_residual,
         "dt": dt,
         "node_count": node_count,
+        "seed": seed,
         "mass_damping": options.mass_damping,
         "stiffness_damping": options.stiffness_damping,
         "rotation_chart_limit": options.rotation_chart_limit,
@@ -190,6 +192,76 @@ def write_native_input(path: Path, system: dict[str, np.ndarray | int | float]) 
             stream.write(" ".join(f"{value:.17e}" for value in values) + "\n")
 
 
+def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) -> None:
+    rod = DiscreteCosseratRod(
+        np.asarray(system["rest_positions"]),
+        np.asarray(system["rest_rotations"]),
+        shear_stiffness=np.asarray(system["shear_stiffness"]),
+        curvature_stiffness=np.asarray(system["curvature_stiffness"]),
+    )
+    from experiments.strand_dynamics.cosserat_dynamics import RodMassProperties
+
+    mass = RodMassProperties(
+        np.asarray(system["masses"]),
+        np.asarray(system["body_rotational_inertia"]),
+    )
+    state = RodDynamicState(
+        np.asarray(system["positions"]).copy(),
+        np.asarray(system["rotations"]).copy(),
+        np.asarray(system["linear_velocities"]).copy(),
+        np.asarray(system["angular_velocities"]).copy(),
+        0.0,
+    )
+    options = ImplicitEulerOptions(
+        mass_damping=float(system["mass_damping"]),
+        stiffness_damping=float(system["stiffness_damping"]),
+        relative_tolerance=1e-10,
+        rotation_chart_limit=float(system["rotation_chart_limit"]),
+        fixed_nodes=tuple(int(value) for value in np.asarray(system["fixed_nodes"])),
+    )
+    force = np.asarray(system["external_force"], dtype=np.float64)
+    step_count = 3
+    results = []
+    for _ in range(step_count):
+        result = implicit_euler_step(
+            rod, state, mass, float(system["dt"]),
+            external_force=force, options=options,
+        )
+        if not result.success:
+            raise AssertionError(
+                f"Python trajectory reference failed: {result.diagnostics.status}"
+            )
+        state = result.state
+        results.append(result)
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write("MORPHO_COSSERAT_TRAJECTORY 1\\n")
+        stream.write(f"{step_count}\\n")
+        for result in results:
+            current = result.state
+            diagnostics = result.diagnostics
+            for array in (
+                current.positions, current.rotations, current.linear_velocities,
+                current.angular_velocities,
+            ):
+                values = np.asarray(array, dtype=np.float64).reshape(-1)
+                stream.write(" ".join(f"{value:.17e}" for value in values) + "\\n")
+            stream.write(f"{current.time:.17e}\\n")
+            stream.write(
+                f"{diagnostics.iterations} {diagnostics.initial_residual:.17e} "
+                f"{diagnostics.final_residual:.17e} "
+                f"{diagnostics.final_relative_residual:.17e} "
+                f"{diagnostics.maximum_linear_relative_residual:.17e} "
+                f"{diagnostics.line_search_trials} "
+                f"{diagnostics.elastic_energy_before:.17e} "
+                f"{diagnostics.elastic_energy_after:.17e} "
+                f"{diagnostics.kinetic_energy_before:.17e} "
+                f"{diagnostics.kinetic_energy_after:.17e} "
+                f"{diagnostics.damping_dissipation_estimate:.17e} "
+                f"{diagnostics.external_work_estimate:.17e} "
+                f"{diagnostics.mechanical_energy_change:.17e}\\n"
+            )
+
+
 def export_systems(
     node_counts: list[int], dts: list[float], seeds: list[int], output_dir: Path
 ) -> list[Path]:
@@ -202,6 +274,8 @@ def export_systems(
                 path = output_dir / f"cosserat_dynamic_n{node_count}_dt{dt:.8g}_seed{seed}.txt"
                 write_system(path, system)
                 write_native_input(path.with_suffix(".native"), system)
+                if node_count == 5 and seed == 1729 and np.isclose(dt, 0.0083333333):
+                    write_trajectory(path.with_suffix(".trajectory"), system)
                 paths.append(path)
     return paths
 
