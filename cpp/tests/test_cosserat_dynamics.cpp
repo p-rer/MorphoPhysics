@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <numeric>
 #include <stdexcept>
 #include <vector>
@@ -280,6 +281,44 @@ void test_batch_failure_isolation_and_parallel_parity() {
   require(rejected, "malformed batch input was not rejected before execution");
 }
 
+
+void test_line_search_failure_and_non_finite_input() {
+  const auto model = make_rod();
+  const auto mass = make_mass(model.rest_positions.size());
+  dynamics::RodDynamicState state;
+  state.positions = model.rest_positions;
+  state.rotations = model.rest_rotations;
+  state.linear_velocities.resize(model.rest_positions.size());
+  state.angular_velocities.resize(model.rest_positions.size());
+  state.angular_velocities[1] = {100.0,0.0,0.0};
+  const auto original = state;
+  std::vector<Vec6> force(model.rest_positions.size());
+  dynamics::ImplicitEulerOptions options;
+  options.fixed_nodes = {0};
+  options.rotation_chart_limit = 1e-4;
+  options.max_line_search_iterations = 1;
+  const auto failed = dynamics::implicit_euler_step(
+      model, state, mass, 0.004, force, options);
+  require(!failed.success && failed.diagnostics.status == "line_search_failed",
+          "chart-boundary rejection did not produce a line-search failure");
+  require(failed.state.positions == original.positions &&
+          failed.state.rotations == original.rotations &&
+          failed.state.angular_velocities == original.angular_velocities &&
+          failed.state.time == original.time,
+          "line-search failure did not roll back the complete state");
+
+  auto invalid_state = original;
+  invalid_state.positions[1][0] = std::numeric_limits<double>::quiet_NaN();
+  bool rejected = false;
+  try {
+    (void)dynamics::implicit_euler_step(
+        model, invalid_state, mass, 0.004, force, options);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "non-finite state input was not rejected");
+}
+
 }  // namespace
 
 int main() {
@@ -289,6 +328,7 @@ int main() {
     test_step_commit_and_transactional_rollback();
     test_lumped_mass_gravity_and_uniform_translation();
     test_batch_failure_isolation_and_parallel_parity();
+    test_line_search_failure_and_non_finite_input();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';
     return 1;
