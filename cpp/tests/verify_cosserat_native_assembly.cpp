@@ -197,6 +197,149 @@ std::vector<double> flatten_blocks(const std::vector<Block6>& blocks) {
   return result;
 }
 
+
+struct ExpectedTrajectoryStep {
+  morphophysics::dynamics::RodDynamicState state;
+  morphophysics::dynamics::StepDiagnostics diagnostics;
+};
+
+std::vector<ExpectedTrajectoryStep> read_trajectory(
+    const std::filesystem::path& path, std::size_t node_count) {
+  std::ifstream stream(path);
+  if (!stream) throw std::runtime_error("failed to open " + path.string());
+  std::string magic;
+  int version = 0;
+  std::size_t step_count = 0;
+  if (!(stream >> magic >> version) ||
+      magic != "MORPHO_COSSERAT_TRAJECTORY" || version != 1 ||
+      !(stream >> step_count) || step_count == 0) {
+    throw std::runtime_error("invalid trajectory header: " + path.string());
+  }
+  std::vector<ExpectedTrajectoryStep> result(step_count);
+  for (auto& expected : result) {
+    expected.state.positions = read_vec3s(stream, node_count, "trajectory positions");
+    expected.state.rotations = read_mat3s(stream, node_count, "trajectory rotations");
+    expected.state.linear_velocities =
+        read_vec3s(stream, node_count, "trajectory linear velocities");
+    expected.state.angular_velocities =
+        read_vec3s(stream, node_count, "trajectory angular velocities");
+    if (!(stream >> expected.state.time)) {
+      throw std::runtime_error("truncated trajectory time");
+    }
+    auto& diagnostics = expected.diagnostics;
+    diagnostics.status = "converged";
+    if (!(stream >> diagnostics.iterations >> diagnostics.initial_residual >>
+          diagnostics.final_residual >> diagnostics.final_relative_residual >>
+          diagnostics.maximum_linear_relative_residual >>
+          diagnostics.line_search_trials >> diagnostics.elastic_energy_before >>
+          diagnostics.elastic_energy_after >> diagnostics.kinetic_energy_before >>
+          diagnostics.kinetic_energy_after >> diagnostics.damping_dissipation_estimate >>
+          diagnostics.external_work_estimate >> diagnostics.mechanical_energy_change)) {
+      throw std::runtime_error("truncated trajectory diagnostics");
+    }
+  }
+  std::string trailing;
+  if (stream >> trailing) throw std::runtime_error("unexpected trailing trajectory data");
+  return result;
+}
+
+void compare_values(const std::vector<double>& actual,
+                    const std::vector<double>& expected,
+                    double absolute_tolerance, double relative_tolerance,
+                    const std::string& label) {
+  if (actual.size() != expected.size()) {
+    throw std::runtime_error(label + " dimensions differ");
+  }
+  double maximum_difference = 0.0;
+  double maximum_reference = 0.0;
+  for (std::size_t i = 0; i < actual.size(); ++i) {
+    maximum_difference = std::max(maximum_difference, std::abs(actual[i] - expected[i]));
+    maximum_reference = std::max(maximum_reference, std::abs(expected[i]));
+  }
+  if (!std::isfinite(maximum_difference) ||
+      maximum_difference > absolute_tolerance + relative_tolerance * maximum_reference) {
+    throw std::runtime_error(label + " exceeds trajectory parity tolerance (max error=" +
+                             std::to_string(maximum_difference) + ")");
+  }
+}
+
+std::vector<double> flatten_vec3s(const std::vector<Vec3>& values) {
+  std::vector<double> result;
+  result.reserve(values.size() * 3);
+  for (const auto& value : values) result.insert(result.end(), value.begin(), value.end());
+  return result;
+}
+
+std::vector<double> flatten_mat3s(const std::vector<Mat3>& values) {
+  std::vector<double> result;
+  result.reserve(values.size() * 9);
+  for (const auto& value : values) result.insert(result.end(), value.begin(), value.end());
+  return result;
+}
+
+std::vector<double> flatten_vec6s(const std::vector<Vec6>& values) {
+  std::vector<double> result;
+  result.reserve(values.size() * 6);
+  for (const auto& value : values) result.insert(result.end(), value.begin(), value.end());
+  return result;
+}
+
+bool close_scalar(double actual, double expected,
+                  double absolute_tolerance, double relative_tolerance) {
+  return std::isfinite(actual) && std::isfinite(expected) &&
+      std::abs(actual - expected) <=
+          absolute_tolerance + relative_tolerance *
+              std::max(std::abs(actual), std::abs(expected));
+}
+
+void verify_trajectory(const NativeInput& input,
+                       const std::filesystem::path& trajectory_path) {
+  const auto expected_steps = read_trajectory(
+      trajectory_path, input.state.positions.size());
+  auto state = input.state;
+  for (std::size_t index = 0; index < expected_steps.size(); ++index) {
+    const auto actual = morphophysics::dynamics::implicit_euler_step(
+        input.model, state, input.mass, input.dt, input.force, input.options);
+    if (!actual.success) {
+      throw std::runtime_error("native trajectory step failed: " +
+                               actual.diagnostics.status);
+    }
+    const auto& expected = expected_steps[index];
+    compare_values(flatten_vec3s(actual.state.positions),
+                   flatten_vec3s(expected.state.positions), 2e-9, 2e-7,
+                   "trajectory positions");
+    compare_values(flatten_mat3s(actual.state.rotations),
+                   flatten_mat3s(expected.state.rotations), 2e-9, 2e-7,
+                   "trajectory rotations");
+    compare_values(flatten_vec3s(actual.state.linear_velocities),
+                   flatten_vec3s(expected.state.linear_velocities), 2e-7, 2e-5,
+                   "trajectory linear velocities");
+    compare_values(flatten_vec3s(actual.state.angular_velocities),
+                   flatten_vec3s(expected.state.angular_velocities), 2e-7, 2e-5,
+                   "trajectory angular velocities");
+    if (!close_scalar(actual.state.time, expected.state.time, 1e-14, 1e-13)) {
+      throw std::runtime_error("trajectory time differs from Python reference");
+    }
+    const auto& a = actual.diagnostics;
+    const auto& e = expected.diagnostics;
+    if (std::abs(static_cast<long long>(a.iterations) -
+                 static_cast<long long>(e.iterations)) > 1 ||
+        std::abs(static_cast<long long>(a.line_search_trials) -
+                 static_cast<long long>(e.line_search_trials)) > 2 ||
+        !close_scalar(a.final_relative_residual, e.final_relative_residual, 2e-11, 2e-4) ||
+        !close_scalar(a.elastic_energy_after, e.elastic_energy_after, 1e-10, 2e-5) ||
+        !close_scalar(a.kinetic_energy_after, e.kinetic_energy_after, 1e-10, 2e-5) ||
+        !close_scalar(a.damping_dissipation_estimate,
+                      e.damping_dissipation_estimate, 1e-10, 2e-5)) {
+      throw std::runtime_error("trajectory diagnostics differ from Python reference");
+    }
+    state = actual.state;
+  }
+  std::cout << trajectory_path.filename().string()
+            << " steps=" << expected_steps.size()
+            << " state_and_diagnostics=within_tolerance\n";
+}
+
 void verify_native_input(const std::filesystem::path& native_path) {
   NativeInput input = read_native_input(native_path);
   std::filesystem::path expected_path = native_path;
