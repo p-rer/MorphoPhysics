@@ -11,13 +11,12 @@ from experiments.strand_dynamics.cosserat_contact import closest_points_on_segme
 
 @dataclass(frozen=True)
 class SegmentCcdResult:
-    """Conservative time-of-contact classification for a moving segment pair."""
+    """Conservative contact classification for a moving segment pair."""
 
     status: str
-    time_lower: float
-    time_upper: float
+    evaluation_time: float
+    minimum_remaining_time_to_contact: float
     distance_at_evaluation: float | None
-    evaluation_time: float | None
     iterations: int
     speed_bound: float
 
@@ -126,17 +125,18 @@ def conservative_advancement_segment_contact(
     time_tolerance: float = 1e-6,
     max_iterations: int = 64,
 ) -> SegmentCcdResult:
-    """Conservatively bracket capsule contact under linear endpoint motion.
+    """Conservatively bound the earliest possible contact under linear endpoint motion.
 
     Time is normalized to [0, 1]. Each endpoint follows a linear trajectory
     between its previous and current positions. The relative-distance Lipschitz
     bound is the sum of the maximum endpoint speeds on the two segments.
 
-    A returned possible-contact interval is a conservative interval for the
-    first time the centerline distance reaches effective_radius. It is not an
-    exact time-of-impact root or a contact response. Numerical evaluation that
-    encounters a degenerate intermediate segment returns "unresolved" rather
-    than declaring the pair separated.
+    At an evaluation time with positive gap g, g / speed_bound is a lower
+    bound on the remaining time before first contact. It is not an upper bound
+    on time of impact and does not imply that contact will actually occur.
+    "possible_contact" means this guaranteed-safe remaining time is no greater
+    than time_tolerance. Iteration exhaustion or degenerate intermediate
+    geometry returns "unresolved", never a false "no_hit".
     """
     previous, current, (first_nodes, second_nodes) = _validate_motion(
         previous_positions,
@@ -171,76 +171,75 @@ def conservative_advancement_segment_contact(
     try:
         distance = distance_at(0.0)
     except (ValueError, FloatingPointError):
-        return SegmentCcdResult(
-            "unresolved", 0.0, 1.0, None, None, 0, speed_bound
-        )
+        return SegmentCcdResult("unresolved", 0.0, 0.0, None, 0, speed_bound)
 
     gap = distance - effective_radius
-    time = 0.0
     if gap <= 0.0:
         return SegmentCcdResult(
-            "initial_contact", 0.0, 0.0, distance, 0.0, 0, speed_bound
+            "initial_contact", 0.0, 0.0, distance, 0, speed_bound
         )
 
-    def no_hit_result(iteration_count: int) -> SegmentCcdResult:
+    time = 0.0
+
+    def proven_no_hit(iteration_count: int) -> SegmentCcdResult:
         try:
             final_distance = distance_at(1.0)
         except (ValueError, FloatingPointError):
             return SegmentCcdResult(
-                "unresolved", time, 1.0, distance, time, iteration_count, speed_bound
+                "unresolved", time, 0.0, distance, iteration_count, speed_bound
             )
         return SegmentCcdResult(
-            "no_hit", 1.0, 1.0, final_distance, 1.0, iteration_count, speed_bound
+            "no_hit", 1.0, 0.0, final_distance, iteration_count, speed_bound
         )
 
     if speed_bound == 0.0:
-        return no_hit_result(0)
+        return proven_no_hit(0)
 
-    last_safe_time = 0.0
     iterations = 0
     safety_factor = 0.9
 
     while True:
         remaining = 1.0 - time
         if remaining <= 0.0:
-            return no_hit_result(iterations)
+            return proven_no_hit(iterations)
 
-        time_bound = gap / speed_bound
-        if not np.isfinite(time_bound):
-            return no_hit_result(iterations)
-        if time_bound > remaining:
-            return no_hit_result(iterations)
-        if time_bound <= time_tolerance:
-            upper = min(1.0, time + max(time_bound, 0.0))
+        minimum_remaining = gap / speed_bound
+        if not np.isfinite(minimum_remaining):
+            return proven_no_hit(iterations)
+        if minimum_remaining > remaining:
+            return proven_no_hit(iterations)
+        if minimum_remaining <= time_tolerance:
             return SegmentCcdResult(
                 "possible_contact",
                 time,
-                upper,
+                minimum_remaining,
                 distance,
-                time,
                 iterations,
                 speed_bound,
             )
         if iterations >= max_iterations:
-            upper = min(1.0, time + max(time_bound, 0.0))
             return SegmentCcdResult(
                 "unresolved",
                 time,
-                upper,
+                minimum_remaining,
                 distance,
-                time,
                 iterations,
                 speed_bound,
             )
 
-        step = safety_factor * time_bound
+        step = safety_factor * minimum_remaining
         if step <= 0.0 or not np.isfinite(step):
             return SegmentCcdResult(
-                "unresolved", time, min(1.0, time + remaining), distance,
-                time, iterations, speed_bound
+                "unresolved",
+                time,
+                max(0.0, minimum_remaining),
+                distance,
+                iterations,
+                speed_bound,
             )
 
         last_safe_time = time
+        last_safe_gap = gap
         time = min(1.0, time + step)
         iterations += 1
         try:
@@ -249,26 +248,21 @@ def conservative_advancement_segment_contact(
             return SegmentCcdResult(
                 "unresolved",
                 last_safe_time,
-                1.0,
+                last_safe_gap / speed_bound,
                 distance,
-                last_safe_time,
                 iterations,
                 speed_bound,
             )
 
         gap = distance - effective_radius
         if gap <= 0.0:
-            status = (
-                "possible_contact"
-                if time - last_safe_time <= time_tolerance
-                else "unresolved"
-            )
+            # A computed penetration before the mathematical safe bound signals
+            # numerical inconsistency; do not convert it into a certified hit.
             return SegmentCcdResult(
-                status,
-                last_safe_time,
+                "unresolved",
                 time,
+                0.0,
                 distance,
-                time,
                 iterations,
                 speed_bound,
             )

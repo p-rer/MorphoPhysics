@@ -91,11 +91,12 @@ def _measure(scenario: dict[str, object], repeats: int) -> dict[str, object]:
         "endpoint_distance": endpoint_distance,
         "endpoint_discrete_hit": discrete_endpoint_hit,
         "ccd_status": result.status,
-        "time_lower": result.time_lower,
-        "time_upper": result.time_upper,
-        "bracket_width": result.time_upper - result.time_lower,
-        "distance_at_evaluation": result.distance_at_evaluation,
         "evaluation_time": result.evaluation_time,
+        "minimum_remaining_time_to_contact": result.minimum_remaining_time_to_contact,
+        "earliest_possible_contact_time": (
+            result.evaluation_time + result.minimum_remaining_time_to_contact
+        ),
+        "distance_at_evaluation": result.distance_at_evaluation,
         "iterations": result.iterations,
         "relative_speed_bound": result.speed_bound,
         "median_runtime_s": median(samples),
