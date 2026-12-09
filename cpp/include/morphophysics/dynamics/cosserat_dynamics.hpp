@@ -153,10 +153,10 @@ struct ImplicitEulerOptions {
         max_line_search_iterations == 0) {
       throw std::invalid_argument("invalid implicit-Euler solver options");
     }
-    for (std::size_t i = 0; i < fixed_nodes.size(); ++i) {
-      if (i > 0 && fixed_nodes[i] <= fixed_nodes[i - 1]) {
-        throw std::invalid_argument("fixed nodes must be unique and sorted");
-      }
+    std::vector<std::size_t> sorted_fixed = fixed_nodes;
+    std::sort(sorted_fixed.begin(), sorted_fixed.end());
+    if (std::adjacent_find(sorted_fixed.begin(), sorted_fixed.end()) != sorted_fixed.end()) {
+      throw std::invalid_argument("fixed nodes must not contain duplicates");
     }
   }
 };
