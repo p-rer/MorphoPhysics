@@ -111,9 +111,9 @@ A dedicated C++ verifier reconstructs the Python-exported model/state and compar
 
 The trajectory verifier additionally compares three consecutive native implicit steps against Python for each of these cases:
 
-- 3 nodes, (Delta t=1/120) s, seed 1729;
-- 5 nodes, (Delta t=1/120) s, seed 1730;
-- 8 nodes, (Delta t=1/60) s, seed 1729.
+- 3 nodes, dt = 1/120 s, seed 1729;
+- 5 nodes, dt = 1/120 s, seed 1730;
+- 8 nodes, dt = 1/60 s, seed 1729.
 
 Position and rotation component errors are bounded by (2\times10^{-9}+2\times10^{-7}|x_{ref}|_{max}); linear/angular velocity errors by (2\times10^{-7}+2\times10^{-5}|v_{ref}|_{max}). Time, nonlinear residual, iteration/line-search counts, and energy/damping diagnostics are also compared with explicit tolerances. These are short parity fixtures, not a spatial/time refinement study or an exact-solution error estimate.
 
