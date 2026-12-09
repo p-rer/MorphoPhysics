@@ -323,7 +323,7 @@ int main(int argc, char** argv) {
                "serial_mean_step_total_ms,parallel_mean_step_total_ms,"
                "mean_newton_iterations,max_newton_iterations,failure_count,"
                "max_nonlinear_relative_residual,max_linear_relative_residual,"
-               "max_position_change\\n";
+               "max_position_change\n";
     *output << '"' << __VERSION__ << '"' << ',' << hardware_threads << ','
             << thread_count << ',' << strand_count << ',' << node_count << ','
             << strand_count * node_count * 6 << ',' << peak_rss_kb() << ','
@@ -340,7 +340,7 @@ int main(int argc, char** argv) {
             << maximum_newton_iterations << ',' << failure_count << ','
             << maximum_relative_residual << ','
             << maximum_linear_relative_residual << ','
-            << maximum_state_error << '\\n';
+            << maximum_state_error << '\n';
   } catch (const std::exception& error) {
     std::cerr << "ERROR: " << error.what() << '\n';
     return 1;
