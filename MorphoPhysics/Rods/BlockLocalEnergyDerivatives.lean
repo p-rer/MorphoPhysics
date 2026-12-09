@@ -635,7 +635,7 @@ theorem blockPathBanded_add_blockContactGraphSupported
   intro p q hFar hNotPQ hNotQP
   have hDistinct : p.1 ≠ q.1 := by
     intro hSame
-    subst q
+    have hSameVal := congrArg Fin.val hSame
     rcases hFar with h | h <;> omega
   simp [hRod p q hFar,
     hContact p q hDistinct hNotPQ hNotQP]
@@ -654,7 +654,5 @@ example :
     BlockPathBanded
       (0 : Matrix (Fin 1 × Fin 6) (Fin 1 × Fin 6) ℝ) := by
   intro p q hFar
-  have : p.1 = q.1 := Subsingleton.elim _ _
-  subst q
-  omega
+  rcases hFar with h | h <;> omega
 
