@@ -288,7 +288,12 @@ def export_systems(
                 path = output_dir / f"cosserat_dynamic_n{node_count}_dt{dt:.8g}_seed{seed}.txt"
                 write_system(path, system)
                 write_native_input(path.with_suffix(".native"), system)
-                if node_count == 5 and seed == 1729 and np.isclose(dt, 0.0083333333):
+                trajectory_case = (
+                    (node_count == 3 and seed == 1729 and np.isclose(dt, 0.0083333333))
+                    or (node_count == 5 and seed == 1730 and np.isclose(dt, 0.0083333333))
+                    or (node_count == 8 and seed == 1729 and np.isclose(dt, 0.0166666667))
+                )
+                if trajectory_case:
                     write_trajectory(path.with_suffix(".trajectory"), system)
                 paths.append(path)
     return paths
