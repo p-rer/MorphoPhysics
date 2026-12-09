@@ -75,6 +75,26 @@ class CosseratContactCouplingTests(unittest.TestCase):
         np.testing.assert_allclose(applied, matrix @ vector, rtol=2e-12, atol=2e-12)
         self.assertGreater(float(system["contact_energy"]), 0.0)
 
+    def test_inactive_contact_is_omitted_from_low_rank_operator(self):
+        positions = self.state.positions.copy()
+        positions[2:4, 2] += 0.2
+        outside_state = RodDynamicState(
+            positions, self.state.rotations,
+            self.state.linear_velocities, self.state.angular_velocities,
+            self.state.time,
+        )
+        system = assemble_contact_augmented_newton_system(
+            self.rod, outside_state, self.mass, 0.01, (self.contact,)
+        )
+        self.assertEqual(float(system["contact_energy"]), 0.0)
+        self.assertEqual(system["contact_factors"], ())
+        np.testing.assert_array_equal(system["contact_gradient"], np.zeros((5, 3)))
+        np.testing.assert_array_equal(system["contact_hessian"], np.zeros((15, 15)))
+        solution, residual, iterations = solve_contact_augmented_pcg(system)
+        self.assertEqual(iterations, 0)
+        self.assertEqual(residual, 0.0)
+        np.testing.assert_array_equal(solution, np.zeros_like(solution))
+
     def test_contact_augmentation_residual_matches_energy_finite_difference(self):
         delta = np.zeros((5, 6))
         delta[4, 0] = 1e-4
