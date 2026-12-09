@@ -8,11 +8,14 @@ from experiments.strand_dynamics.cosserat_contact import (
     segment_contact_energy,
     segment_contact_gauss_newton_hessian,
     segment_contact_gradient,
+    segment_contact_distance_gradient,
 )
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     RodMassProperties,
+    block_tridiagonal_matvec,
+    solve_block_tridiagonal_spd,
     _configuration_from_increment,
     _kinetic_energy,
     _validate_state,
@@ -91,6 +94,9 @@ def assemble_contact_augmented_newton_system(
     contact_energy = 0.0
     contact_gradient = np.zeros((node_count, 3), dtype=np.float64)
     contact_hessian = np.zeros((3 * node_count, 3 * node_count), dtype=np.float64)
+    contact_factors: list[tuple[float, np.ndarray]] = []
+    free_nodes = np.asarray(base["free_nodes"], dtype=np.int64)
+    coordinate_scale = np.asarray(base["coordinate_scale"], dtype=np.float64)
     for contact in contact_items:
         arguments = dict(
             effective_radius=contact.effective_radius,
@@ -105,9 +111,17 @@ def assemble_contact_augmented_newton_system(
         contact_hessian += segment_contact_gauss_newton_hessian(
             positions, contact.first_nodes, contact.second_nodes, **arguments
         )
+        if contact_energy > 0.0:
+            distance_gradient = segment_contact_distance_gradient(
+                positions, contact.first_nodes, contact.second_nodes, **arguments
+            )
+            generalized_gradient = np.zeros((node_count, 6), dtype=np.float64)
+            generalized_gradient[:, :3] = distance_gradient
+            scaled_factor = (
+                generalized_gradient[free_nodes] * coordinate_scale[None, :]
+            ).reshape(-1)
+            contact_factors.append((dt**2 * contact.penalty_stiffness, scaled_factor))
 
-    free_nodes = np.asarray(base["free_nodes"], dtype=np.int64)
-    coordinate_scale = np.asarray(base["coordinate_scale"], dtype=np.float64)
     dense = _dense_from_path_bands(base["diagonal"], base["lower"])
     full_contact_hessian = np.zeros((6 * node_count, 6 * node_count), dtype=np.float64)
     position_dofs = np.array(
@@ -160,6 +174,9 @@ def assemble_contact_augmented_newton_system(
         "contact_energy": contact_energy,
         "contact_gradient": contact_gradient,
         "contact_hessian": contact_hessian,
+        "contact_factors": tuple(contact_factors),
+        "preconditioner_diagonal": np.asarray(base["diagonal"], dtype=np.float64),
+        "preconditioner_lower": np.asarray(base["lower"], dtype=np.float64),
         "scale": scale,
         "relative_residual": float(np.linalg.norm(residual) / scale),
         "contacts": contact_items,
@@ -398,3 +415,93 @@ def implicit_euler_step_with_contacts(
         mechanical_change,
     )
     return ContactRodStepResult(True, updated, diagnostics)
+
+
+def apply_contact_augmented_operator(
+    vector: np.ndarray,
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+    contact_factors: tuple[tuple[float, np.ndarray], ...],
+) -> np.ndarray:
+    """Matrix-free path operator plus low-rank contact Gauss-Newton terms."""
+    values = np.asarray(vector, dtype=np.float64)
+    result = block_tridiagonal_matvec(diagonal, lower, values)
+    flat = values.reshape(-1)
+    output = result.reshape(-1).copy()
+    for coefficient, factor in contact_factors:
+        direction = np.asarray(factor, dtype=np.float64)
+        if not np.isfinite(coefficient) or coefficient < 0.0:
+            raise ValueError("contact factor coefficient must be finite and non-negative")
+        if direction.shape != flat.shape or not np.all(np.isfinite(direction)):
+            raise ValueError("contact factor has an incompatible shape or non-finite values")
+        output += coefficient * direction * float(np.dot(direction, flat))
+    if not np.all(np.isfinite(output)):
+        raise FloatingPointError("matrix-free contact operator became non-finite")
+    return output.reshape(values.shape)
+
+
+def solve_contact_augmented_pcg(
+    system: dict[str, object],
+    *,
+    relative_tolerance: float = 1e-10,
+    max_iterations: int = 1000,
+) -> tuple[np.ndarray, float, int]:
+    """PCG with the existing SPD path LDLT as preconditioner.
+
+    Contact contributions are applied as rank-one updates without assembling
+    a global sparse matrix. The preconditioner is the contact-free path block
+    matrix and must itself pass the existing no-pivot SPD factorization.
+    """
+    if not np.isfinite(relative_tolerance) or relative_tolerance <= 0.0:
+        raise ValueError("relative_tolerance must be finite and positive")
+    if not isinstance(max_iterations, int) or isinstance(max_iterations, bool) or max_iterations < 1:
+        raise ValueError("max_iterations must be a positive integer")
+    diagonal = np.asarray(system["preconditioner_diagonal"], dtype=np.float64)
+    lower = np.asarray(system["preconditioner_lower"], dtype=np.float64)
+    rhs = np.asarray(system["rhs"], dtype=np.float64)
+    factors = tuple(system["contact_factors"])
+    if rhs.ndim != 1 or not np.all(np.isfinite(rhs)):
+        raise ValueError("rhs must be a finite flat vector")
+    denominator = max(float(np.linalg.norm(rhs)), np.finfo(np.float64).tiny)
+    if float(np.linalg.norm(rhs)) == 0.0:
+        return np.zeros_like(rhs), 0.0, 0
+
+    def apply(vector: np.ndarray) -> np.ndarray:
+        return apply_contact_augmented_operator(vector, diagonal, lower, factors)
+
+    def precondition(vector: np.ndarray) -> np.ndarray:
+        return solve_block_tridiagonal_spd(diagonal, lower, vector).solution
+
+    solution = np.zeros_like(rhs)
+    residual = rhs.copy()
+    preconditioned = precondition(residual)
+    rz = float(np.dot(residual, preconditioned))
+    if not np.isfinite(rz) or rz <= 0.0:
+        raise ArithmeticError("path preconditioner is not positive definite")
+    direction = preconditioned.copy()
+    for iteration in range(1, max_iterations + 1):
+        product = apply(direction)
+        curvature = float(np.dot(direction, product))
+        if not np.isfinite(curvature) or curvature <= 0.0:
+            raise ArithmeticError("contact-augmented operator is not positive definite")
+        alpha = rz / curvature
+        solution += alpha * direction
+        residual = rhs - apply(solution)
+        relative_residual = float(np.linalg.norm(residual) / denominator)
+        if not np.isfinite(relative_residual):
+            raise FloatingPointError("PCG true residual became non-finite")
+        if relative_residual <= relative_tolerance:
+            return solution, relative_residual, iteration
+        next_preconditioned = precondition(residual)
+        next_rz = float(np.dot(residual, next_preconditioned))
+        if not np.isfinite(next_rz) or next_rz <= 0.0:
+            raise ArithmeticError("preconditioned residual lost positive definiteness")
+        beta = next_rz / rz
+        direction = next_preconditioned + beta * direction
+        preconditioned = next_preconditioned
+        rz = next_rz
+    final_residual = float(np.linalg.norm(rhs - apply(solution)) / denominator)
+    raise ArithmeticError(
+        f"PCG reached {max_iterations} iterations with true relative residual "
+        f"{final_residual:.6e}"
+    )
