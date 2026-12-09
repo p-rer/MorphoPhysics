@@ -323,7 +323,11 @@ def implicit_euler_step_with_contacts(
             iterations = iteration
             break
         try:
-            scaled_direction, linear_residual = solve_contact_augmented_spd(system)
+            scaled_direction, linear_residual, _ = solve_contact_augmented_pcg(
+                system,
+                relative_tolerance=5e-10,
+                max_iterations=max(100, 10 * len(np.asarray(system["rhs"]))),
+            )
         except (ValueError, FloatingPointError, ArithmeticError, np.linalg.LinAlgError) as error:
             status = f"linear_solve_failed: {error}"
             iterations = iteration
