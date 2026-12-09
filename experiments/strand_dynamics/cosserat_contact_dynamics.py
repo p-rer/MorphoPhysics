@@ -197,15 +197,13 @@ def solve_contact_augmented_spd(
     return solution, relative_residual
 
 
-from dataclasses import dataclass as _dataclass
-
 from experiments.strand_dynamics.cosserat_dynamics import (
     _kinetic_energy,
     _validate_state,
 )
 
 
-@_dataclass(frozen=True)
+@dataclass(frozen=True)
 class ContactStepDiagnostics:
     status: str
     iterations: int
