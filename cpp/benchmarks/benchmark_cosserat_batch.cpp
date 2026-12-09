@@ -78,7 +78,7 @@ RodBatchInput make_strand(const DiscreteCosseratRod& model, double phase) {
   }
   input.state.linear_velocities[0] = {0,0,0};
   input.state.angular_velocities[0] = {0,0,0};
-  input.force = morphophysics::dynamics::gravity_forces(input.mass, {0,-9.81,0});
+  input.external_force = morphophysics::dynamics::gravity_forces(input.mass, {0,-9.81,0});
   input.options.mass_damping = 0.02;
   input.options.stiffness_damping = 0.0005;
   input.options.relative_tolerance = 1e-8;
