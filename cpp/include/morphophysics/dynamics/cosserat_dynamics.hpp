@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -65,6 +66,55 @@ struct RodMassProperties {
   }
 };
 
+inline RodMassProperties lumped_mass_properties(
+    const DiscreteCosseratRod& model, double density, double cross_section_area,
+    const std::array<double, 2>& second_moments) {
+  model.validate();
+  if (!std::isfinite(density) || !(density > 0.0) ||
+      !std::isfinite(cross_section_area) || !(cross_section_area > 0.0)) {
+    throw std::invalid_argument("density and cross-sectional area must be finite and positive");
+  }
+  for (double moment : second_moments) {
+    if (!std::isfinite(moment) || !(moment > 0.0)) {
+      throw std::invalid_argument("principal area moments must be finite and positive");
+    }
+  }
+  const std::size_t count = model.rest_positions.size();
+  std::vector<double> dual_lengths(count, 0.0);
+  for (std::size_t edge = 0; edge + 1 < count; ++edge) {
+    dual_lengths[edge] += 0.5 * model.rest_lengths[edge];
+    dual_lengths[edge + 1] += 0.5 * model.rest_lengths[edge];
+  }
+  RodMassProperties result;
+  result.masses.resize(count);
+  result.body_rotational_inertia.resize(count);
+  for (std::size_t node = 0; node < count; ++node) {
+    result.masses[node] = density * cross_section_area * dual_lengths[node];
+    const double scale = density * dual_lengths[node];
+    result.body_rotational_inertia[node] = {
+        scale * second_moments[0], 0.0, 0.0,
+        0.0, scale * second_moments[1], 0.0,
+        0.0, 0.0, scale * (second_moments[0] + second_moments[1])};
+  }
+  result.validate(count);
+  return result;
+}
+
+inline std::vector<Vec6> gravity_forces(
+    const RodMassProperties& mass, const Vec3& gravity) {
+  mass.validate(mass.masses.size());
+  for (double value : gravity) {
+    if (!std::isfinite(value)) throw std::invalid_argument("gravity must be finite");
+  }
+  std::vector<Vec6> result(mass.masses.size());
+  for (std::size_t node = 0; node < mass.masses.size(); ++node) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      result[node][axis] = mass.masses[node] * gravity[axis];
+    }
+  }
+  return result;
+}
+
 struct RodDynamicState {
   std::vector<Vec3> positions;
   std::vector<Mat3> rotations;
@@ -83,13 +133,13 @@ struct ImplicitEulerOptions {
   double mass_damping = 0.0;
   double stiffness_damping = 0.0;
   double rotation_chart_limit = 3.14159265358979323846 - 1e-5;
-  double rotation_length_scale = 0.0;
+  std::optional<double> rotation_length_scale;
   std::vector<std::size_t> fixed_nodes;
 
   void validate() const {
     const double values[] = {relative_tolerance, absolute_tolerance, armijo,
                              backtracking, mass_damping, stiffness_damping,
-                             rotation_chart_limit, rotation_length_scale};
+                             rotation_chart_limit};
     for (double value : values) {
       if (!std::isfinite(value)) throw std::invalid_argument("solver options must be finite");
     }
@@ -98,7 +148,9 @@ struct ImplicitEulerOptions {
         !(backtracking > 0.0 && backtracking < 1.0) ||
         mass_damping < 0.0 || stiffness_damping < 0.0 ||
         !(rotation_chart_limit > 0.0 && rotation_chart_limit < 3.14159265358979323846) ||
-        rotation_length_scale < 0.0 || max_line_search_iterations == 0) {
+        (rotation_length_scale.has_value() &&
+         (!std::isfinite(*rotation_length_scale) || *rotation_length_scale <= 0.0)) ||
+        max_line_search_iterations == 0) {
       throw std::invalid_argument("invalid implicit-Euler solver options");
     }
     for (std::size_t i = 0; i < fixed_nodes.size(); ++i) {
@@ -387,8 +439,8 @@ inline double norm2(const std::vector<Vec6>& values) {
 
 inline Vec6 coordinate_scale(const DiscreteCosseratRod& model,
                              const ImplicitEulerOptions& options) {
-  double length = options.rotation_length_scale;
-  if (length == 0.0) {
+  double length = options.rotation_length_scale.value_or(0.0);
+  if (!options.rotation_length_scale.has_value()) {
     for (double value : model.rest_lengths) length += value;
   }
   if (!std::isfinite(length) || !(length > 0.0)) {
