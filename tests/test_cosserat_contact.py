@@ -113,6 +113,31 @@ class CosseratSegmentContactTests(unittest.TestCase):
                 effective_radius=0.04, penalty_stiffness=100.0,
             )
 
+    def test_parallel_segments_reject_derivative_oracles_but_keep_energy_defined(self):
+        parallel = np.array([
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.2, 0.0, 0.02],
+            [0.8, 0.0, 0.02],
+        ])
+        self.assertGreater(
+            segment_contact_energy(
+                parallel, (0, 1), (2, 3),
+                effective_radius=0.04, penalty_stiffness=100.0,
+            ),
+            0.0,
+        )
+        with self.assertRaises(ValueError):
+            segment_contact_gradient(
+                parallel, (0, 1), (2, 3),
+                effective_radius=0.04, penalty_stiffness=100.0,
+            )
+        with self.assertRaises(ValueError):
+            segment_contact_gauss_newton_hessian(
+                parallel, (0, 1), (2, 3),
+                effective_radius=0.04, penalty_stiffness=100.0,
+            )
+
     def test_contact_energy_rejects_invalid_or_degenerate_inputs(self):
         with self.assertRaises(ValueError):
             segment_contact_energy(
