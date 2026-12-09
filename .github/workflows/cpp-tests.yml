@@ -57,6 +57,10 @@ jobs:
           --dts 0.0083333333 0.0166666667
           --seeds 1729 1730
           --output-dir build/cosserat-dynamic-systems
+      - name: Verify native C++ assembly against Python oracle
+        run: >-
+          build/cpp/verify_cosserat_native_assembly
+          --input-dir build/cosserat-dynamic-systems
       - name: Verify native LDLT on implicit Cosserat Newton systems
         run: >-
           build/cpp/verify_cosserat_block_system
@@ -64,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: cosserat-dynamic-newton-systems
-          path: build/cosserat-dynamic-systems/*.txt
+          path: build/cosserat-dynamic-systems/*
           if-no-files-found: error
       - run: >-
           python -m experiments.strand_dynamics.export_rod_phase_systems
