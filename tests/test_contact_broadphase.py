@@ -3,6 +3,11 @@ import unittest
 import numpy as np
 
 from experiments.strand_dynamics.cosserat_contact import closest_points_on_segments
+from experiments.strand_dynamics.run_contact_broadphase import (
+    DISTRIBUTIONS,
+    _scene,
+    run_case,
+)
 from experiments.strand_dynamics.contact_broadphase import (
     brute_force_aabb_candidates,
     segment_aabbs,
@@ -319,6 +324,41 @@ class CollisionMaskFilteringTests(unittest.TestCase):
             with self.subTest(options=options):
                 with self.assertRaises(ValueError):
                     brute_force_aabb_candidates(self.lower, self.upper, **options)
+
+
+
+class BroadphaseDistributionBenchmarkTests(unittest.TestCase):
+    def test_scenario_generators_are_deterministic_and_finite(self):
+        for distribution in DISTRIBUTIONS:
+            with self.subTest(distribution=distribution):
+                first = _scene(24, 1729, distribution)
+                second = _scene(24, 1729, distribution)
+                for first_array, second_array in zip(first[:3], second[:3]):
+                    np.testing.assert_array_equal(first_array, second_array)
+                    self.assertTrue(np.all(np.isfinite(first_array)))
+                self.assertEqual(first[3], second[3])
+                self.assertEqual(len(first[2]), 24)
+                self.assertTrue(np.all(first[2] > 0.0))
+
+    def test_each_distribution_matches_the_exhaustive_oracle(self):
+        for distribution in DISTRIBUTIONS:
+            with self.subTest(distribution=distribution):
+                result = run_case(
+                    24,
+                    seed=1729,
+                    distribution=distribution,
+                    cell_sizes=(0.25, 1.0),
+                    repeats=1,
+                    max_cells_per_primitive=64,
+                )
+                self.assertEqual(result["distribution"], distribution)
+                for cell_result in result["cell_size_sweep"]:
+                    self.assertEqual(
+                        cell_result["aabb_candidates"],
+                        result["aabb_candidates"],
+                    )
+                self.assertGreaterEqual(result["candidate_fraction"], 0.0)
+                self.assertLessEqual(result["candidate_fraction"], 1.0)
 
 
 if __name__ == "__main__":

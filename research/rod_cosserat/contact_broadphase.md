@@ -32,15 +32,26 @@ Optional collision group and mask bitfields provide a separate bilateral categor
 
 `tests/test_contact_broadphase.py` checks endpoint/radius bounds, swept bounds, cell-plane touching, deterministic randomized equivalence with the exhaustive oracle, geometric capsule-contact recall on fixed-feature segment pairs, sweep-and-prune equivalence, explicit topology exclusions, bilateral collision group/mask filtering, invalid inputs, and the oversized-primitive fallback.
 
+The benchmark runner builds four reproducible swept-segment distributions:
+
+- `uniform`: segment centers, orientations, lengths, and radii sampled over a bounded uniform domain.
+- `clustered`: segment centers concentrated around four spatial clusters.
+- `x_projection_dense`: segment AABBs concentrated in x while distributed along y/z, stressing the fixed x-axis sweep active set.
+- `nonuniform`: log-uniform segment half-lengths and radii, exercising broad size variation and the spatial-hash oversized-primitive fallback.
+
+Each case uses the same swept AABBs for exhaustive enumeration, sweep-and-prune, and every spatial-hash cell size. Candidate-set equality is required before timings are returned. Candidate fraction, median time, and speed ratio are recorded per distribution; these are algorithmic measurements for the seeded synthetic fixtures, not hardware-independent guarantees.
+
 Run the deterministic comparison with:
 
 ```bash
 python -m experiments.strand_dynamics.run_contact_broadphase \
-  --counts 64 256 512 --seed 1729 --cell-sizes 0.25 0.5 1.0 2.0 --repeats 5 \
+  --counts 64 256 512 \
+  --distributions uniform clustered x_projection_dense nonuniform \
+  --seed 1729 --cell-sizes 0.25 0.5 1.0 2.0 --repeats 5 \
   --output build/contact-broadphase.json
 ```
 
-The benchmark compares sweep-and-prune with the exhaustive oracle and sweeps several spatial-hash cell sizes. It reports the candidate count, fraction of all possible pairs, and median broad-phase runtime for each method. The candidate set must match the exhaustive oracle exactly before timing results are emitted, and changing the spatial-hash cell size must not change the candidate set. These measurements characterize only the broad phase and the selected synthetic distribution; they do not measure actual contact recall for arbitrary geometry or end-to-end simulation performance.
+The benchmark compares sweep-and-prune with the exhaustive oracle and sweeps several spatial-hash cell sizes for each distribution. It reports the candidate count, fraction of all possible pairs, and median broad-phase runtime for each method. The candidate set must match the exhaustive oracle exactly before timing results are emitted, and changing the spatial-hash cell size must not change the candidate set. These measurements characterize only the broad phase and the specified synthetic distributions; they do not measure actual contact recall for arbitrary geometry or end-to-end simulation performance.
 
 ## Limitations and next work
 
