@@ -167,3 +167,80 @@ def finite_difference_segment_contact_hessian(
     if not np.all(np.isfinite(result)):
         raise FloatingPointError("finite-difference contact Hessian became non-finite")
     return result
+
+
+def segment_contact_gradient(
+    positions: np.ndarray,
+    first_nodes: tuple[int, int],
+    second_nodes: tuple[int, int],
+    *,
+    effective_radius: float,
+    penalty_stiffness: float,
+) -> np.ndarray:
+    """Exact first derivative on a fixed closest-feature and active-set region."""
+    points = np.asarray(positions, dtype=np.float64)
+    energy = segment_contact_energy(
+        points, first_nodes, second_nodes,
+        effective_radius=effective_radius,
+        penalty_stiffness=penalty_stiffness,
+    )
+    gradient = np.zeros_like(points)
+    if energy == 0.0:
+        return gradient
+    first, second, s, t = closest_points_on_segments(
+        points[first_nodes[0]], points[first_nodes[1]],
+        points[second_nodes[0]], points[second_nodes[1]],
+    )
+    difference = first - second
+    distance = float(np.linalg.norm(difference))
+    if distance <= 1e-12:
+        raise ValueError("contact normal is undefined for coincident centerlines")
+    normal = difference / distance
+    penetration = effective_radius - distance
+    scale = penalty_stiffness * penetration
+    gradient[first_nodes[0]] -= scale * (1.0 - s) * normal
+    gradient[first_nodes[1]] -= scale * s * normal
+    gradient[second_nodes[0]] += scale * (1.0 - t) * normal
+    gradient[second_nodes[1]] += scale * t * normal
+    if not np.all(np.isfinite(gradient)):
+        raise FloatingPointError("segment contact gradient became non-finite")
+    return gradient
+
+
+def segment_contact_gauss_newton_hessian(
+    positions: np.ndarray,
+    first_nodes: tuple[int, int],
+    second_nodes: tuple[int, int],
+    *,
+    effective_radius: float,
+    penalty_stiffness: float,
+) -> np.ndarray:
+    """Positive-semidefinite rank-one GN approximation on a fixed feature region."""
+    points = np.asarray(positions, dtype=np.float64)
+    energy = segment_contact_energy(
+        points, first_nodes, second_nodes,
+        effective_radius=effective_radius,
+        penalty_stiffness=penalty_stiffness,
+    )
+    result = np.zeros((points.size, points.size), dtype=np.float64)
+    if energy == 0.0:
+        return result
+    first, second, s, t = closest_points_on_segments(
+        points[first_nodes[0]], points[first_nodes[1]],
+        points[second_nodes[0]], points[second_nodes[1]],
+    )
+    difference = first - second
+    distance = float(np.linalg.norm(difference))
+    if distance <= 1e-12:
+        raise ValueError("contact normal is undefined for coincident centerlines")
+    normal = difference / distance
+    distance_gradient = np.zeros_like(points)
+    distance_gradient[first_nodes[0]] += (1.0 - s) * normal
+    distance_gradient[first_nodes[1]] += s * normal
+    distance_gradient[second_nodes[0]] -= (1.0 - t) * normal
+    distance_gradient[second_nodes[1]] -= t * normal
+    vector = distance_gradient.reshape(-1)
+    result = penalty_stiffness * np.outer(vector, vector)
+    if not np.all(np.isfinite(result)):
+        raise FloatingPointError("segment contact Gauss-Newton Hessian became non-finite")
+    return result
