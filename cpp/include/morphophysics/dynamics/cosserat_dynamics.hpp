@@ -365,11 +365,11 @@ inline std::vector<Vec6> block_tridiagonal_matvec(
   for (std::size_t node = 0; node < count; ++node) {
     result[node] = multiply6(diagonal[node], vector[node]);
     if (node > 0) {
-      const Vec6 contribution = multiply6(transpose6(lower[node - 1]), vector[node - 1]);
+      const Vec6 contribution = multiply6(lower[node - 1], vector[node - 1]);
       for (std::size_t dof = 0; dof < 6; ++dof) result[node][dof] += contribution[dof];
     }
     if (node + 1 < count) {
-      const Vec6 contribution = multiply6(lower[node], vector[node + 1]);
+      const Vec6 contribution = multiply6(transpose6(lower[node]), vector[node + 1]);
       for (std::size_t dof = 0; dof < 6; ++dof) result[node][dof] += contribution[dof];
     }
   }
