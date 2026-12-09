@@ -219,7 +219,11 @@ def brute_force_aabb_candidates(
     collision_groups: Iterable[int] | None = None,
     collision_masks: Iterable[int] | None = None,
 ) -> tuple[tuple[int, int], ...]:
-    """Return all overlapping closed AABB pairs; intended as a reference oracle."""
+    """Return all overlapping closed AABB pairs; intended as a reference oracle.
+
+    Optional collision group/mask bitfields apply a bilateral category filter.
+    Explicit excluded_pairs remain a separate topology-specific filter.
+    """
     lower, upper = _validated_bounds(bounds_min, bounds_max)
     excluded = _excluded_pair_set(excluded_pairs, len(lower))
     collision_filters = _collision_filter_values(
@@ -250,6 +254,8 @@ def sweep_and_prune_aabb_candidates(
     tested with the same closed-AABB predicate as the exhaustive reference.
     The method is output-sensitive in the number of overlapping x projections
     and can degrade to quadratic work when those projections are dense.
+    Optional collision group/mask bitfields apply the same bilateral category
+    filter as the reference oracle.
     """
     lower, upper = _validated_bounds(bounds_min, bounds_max)
     excluded = _excluded_pair_set(excluded_pairs, len(lower))
@@ -291,7 +297,8 @@ def spatial_hash_aabb_candidates(
     conversion is not representable as a finite float) are tested against all
     other bounds instead of being inserted into an unbounded number of cells.
     The fallback preserves candidate completeness at the cost of local quadratic
-    work for oversized primitives.
+    work for oversized primitives. Optional collision group/mask bitfields are
+    applied before accepted pairs are returned.
     """
     lower, upper = _validated_bounds(bounds_min, bounds_max)
     if not np.isfinite(cell_size) or cell_size <= 0.0:

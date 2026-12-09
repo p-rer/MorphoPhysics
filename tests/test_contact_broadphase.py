@@ -263,6 +263,49 @@ class CollisionMaskFilteringTests(unittest.TestCase):
             expected,
         )
 
+
+    def test_filtered_candidates_match_oracle_on_deterministic_random_bounds(self):
+        rng = np.random.default_rng(91357)
+        count = 53
+        lower = rng.uniform(-3.0, 3.0, size=(count, 3))
+        upper = lower + rng.uniform(0.0, 1.25, size=(count, 3))
+        groups = tuple(int(value) for value in rng.integers(0, 16, size=count))
+        masks = tuple(int(value) for value in rng.integers(0, 16, size=count))
+        excluded = tuple(
+            (int(first), int(second))
+            for first, second in rng.integers(0, count, size=(30, 2))
+            if first != second
+        )
+        expected = brute_force_aabb_candidates(
+            lower,
+            upper,
+            excluded_pairs=excluded,
+            collision_groups=groups,
+            collision_masks=masks,
+        )
+        self.assertEqual(
+            sweep_and_prune_aabb_candidates(
+                lower,
+                upper,
+                excluded_pairs=excluded,
+                collision_groups=groups,
+                collision_masks=masks,
+            ),
+            expected,
+        )
+        for cell_size in (0.15, 0.5, 1.5):
+            self.assertEqual(
+                spatial_hash_aabb_candidates(
+                    lower,
+                    upper,
+                    cell_size,
+                    excluded_pairs=excluded,
+                    collision_groups=groups,
+                    collision_masks=masks,
+                ),
+                expected,
+            )
+
     def test_invalid_collision_filter_inputs_are_rejected(self):
         invalid_cases = (
             {"collision_groups": self.groups},
