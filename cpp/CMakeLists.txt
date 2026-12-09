@@ -11,6 +11,13 @@ if(OpenMP_CXX_FOUND)
 endif()
 
 enable_testing()
+add_executable(test_so3 tests/test_so3.cpp)
+target_link_libraries(test_so3 PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(test_so3 PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
+add_test(NAME so3 COMMAND test_so3)
+
 add_executable(test_tridiagonal_ldlt tests/test_tridiagonal_ldlt.cpp)
 target_link_libraries(test_tridiagonal_ldlt PRIVATE morphophysics)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
