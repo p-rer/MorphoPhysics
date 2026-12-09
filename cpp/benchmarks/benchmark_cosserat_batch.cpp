@@ -256,12 +256,15 @@ int main(int argc, char** argv) {
       output = &file_output;
     }
     *output << "strands,nodes,dofs,threads,serial_median_ms,parallel_median_ms,"
-               "speedup,max_relative_residual,max_position_change\n";
+               "speedup,max_relative_residual,max_linear_relative_residual,"
+               "max_position_change\\n";
     *output << strand_count << ',' << node_count << ','
             << strand_count * node_count * 6 << ',' << thread_count << ','
             << std::setprecision(10) << serial_median << ','
             << parallel_median << ',' << serial_median / parallel_median << ','
-            << maximum_relative_residual << ',' << maximum_state_error << '\n';
+            << maximum_relative_residual << ','
+            << maximum_linear_relative_residual << ','
+            << maximum_state_error << '\\n';
   } catch (const std::exception& error) {
     std::cerr << "ERROR: " << error.what() << '\n';
     return 1;
