@@ -544,3 +544,117 @@ theorem blockPathEdgeEnergySum_hessian_pathBanded
 end
 
 end MorphoPhysics.Rods
+
+
+/-- Off-diagonal block-Hessian support induced by a finite contact graph.
+Diagonal node blocks are always permitted; an off-diagonal block may be
+nonzero only when its node pair is present in either orientation. -/
+def BlockContactGraphSupported {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q, p.1 ≠ q.1 →
+    (p.1, q.1) ∉ contacts →
+    (q.1, p.1) ∉ contacts →
+    A p q = 0
+
+/-- A pair-local block energy contributes off-diagonal Hessian blocks only
+between the two nodes declared by its contact edge. The contact edge may be
+stored in either orientation. -/
+theorem blockPairSupported_contactGraph
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (a b : Fin n)
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
+    (hContact : (a, b) ∈ contacts ∨ (b, a) ∈ contacts)
+    (hPair : BlockPairSupported a b A) :
+    BlockContactGraphSupported contacts A := by
+  intro p q hpq hNotPQ hNotQP
+  rcases p with ⟨pi, ci⟩
+  rcases q with ⟨qj, cj⟩
+  change pi ≠ qj at hpq
+  have hRemote :
+      (pi ≠ a ∧ pi ≠ b) ∨ (qj ≠ a ∧ qj ≠ b) := by
+    by_cases hia : pi = a
+    · subst pi
+      by_cases hjb : qj = b
+      · subst qj
+        rcases hContact with hAB | hBA
+        · exact (hNotPQ (by simpa using hAB)).elim
+        · exact (hNotQP (by simpa using hBA)).elim
+      · by_cases hja : qj = a
+        · subst qj
+          exact (hpq rfl).elim
+        · exact Or.inr ⟨hja, hjb⟩
+    · by_cases hib : pi = b
+      · subst pi
+        by_cases hja : qj = a
+        · subst qj
+          rcases hContact with hAB | hBA
+          · exact (hNotQP (by simpa using hAB)).elim
+          · exact (hNotPQ (by simpa using hBA)).elim
+        · by_cases hjb : qj = b
+          · subst qj
+            exact (hpq rfl).elim
+          · exact Or.inr ⟨hja, hjb⟩
+      · exact Or.inl ⟨hia, hib⟩
+  exact hPair (pi, ci) (qj, cj) hRemote
+
+/-- Contact-graph block sparsity is closed under finite matrix addition. -/
+theorem blockContactGraphSupported_add
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    {A B : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (hA : BlockContactGraphSupported contacts A)
+    (hB : BlockContactGraphSupported contacts B) :
+    BlockContactGraphSupported contacts (A + B) := by
+  intro p q hpq hNotPQ hNotQP
+  simp [hA p q hpq hNotPQ hNotQP,
+    hB p q hpq hNotPQ hNotQP]
+
+/-- Combined support of a local path-rod Hessian and nonlocal contact
+Hessians. Entries may occur on adjacent rod-node blocks or on declared
+contact pairs; all other off-diagonal node blocks vanish. -/
+def BlockPathContactSupported {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q,
+    (p.1.val + 1 < q.1.val ∨ q.1.val + 1 < p.1.val) →
+    (p.1, q.1) ∉ contacts →
+    (q.1, p.1) ∉ contacts →
+    A p q = 0
+
+/-- Adding a path-banded rod contribution and a contact-graph-supported
+contribution produces the union of their two sparsity patterns. -/
+theorem blockPathBanded_add_blockContactGraphSupported
+    {n d : ℕ}
+    (contacts : Finset (Fin n × Fin n))
+    {A B : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (hRod : BlockPathBanded A)
+    (hContact : BlockContactGraphSupported contacts B) :
+    BlockPathContactSupported contacts (A + B) := by
+  intro p q hFar hNotPQ hNotQP
+  have hDistinct : p.1 ≠ q.1 := by
+    intro hSame
+    subst q
+    rcases hFar with h | h <;> omega
+  simp [hRod p q hFar,
+    hContact p q hDistinct hNotPQ hNotQP]
+
+/-- A six-coordinate local chart can represent three translational and
+three rotational coordinates per node. The sparsity theorems above depend
+only on node support and therefore apply to this chart representation;
+they do not identify the chart with the global SO(3) manifold. -/
+example {n : ℕ}
+    (A : Matrix (Fin n × Fin 6) (Fin n × Fin 6) ℝ)
+    (hA : BlockPathBanded A) :
+    BlockPathBanded A := hA
+
+/-- The one-node path has no off-diagonal node pair outside its path stencil. -/
+example :
+    BlockPathBanded
+      (0 : Matrix (Fin 1 × Fin 6) (Fin 1 × Fin 6) ℝ) := by
+  intro p q hFar
+  have : p.1 = q.1 := Subsingleton.elim _ _
+  subst q
+  omega
+
