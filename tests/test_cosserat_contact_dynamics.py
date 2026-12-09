@@ -1,0 +1,100 @@
+import unittest
+
+import numpy as np
+
+from experiments.strand_dynamics.cosserat_contact_dynamics import (
+    SegmentContact,
+    assemble_contact_augmented_newton_system,
+    solve_contact_augmented_spd,
+)
+from experiments.strand_dynamics.cosserat_dynamics import (
+    RodDynamicState,
+    circular_section_properties,
+    lumped_mass_properties,
+)
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod
+
+
+class CosseratContactCouplingTests(unittest.TestCase):
+    def setUp(self):
+        rest_positions = np.array([
+            [0.0, 0.0, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.3, -0.2, 0.015],
+            [0.7, 0.2, 0.015],
+            [2.0, 1.0, 0.0],
+        ])
+        rotations = np.broadcast_to(np.eye(3), (5, 3, 3)).copy()
+        self.rod = DiscreteCosseratRod(
+            rest_positions,
+            rotations,
+            shear_stiffness=np.diag((2.0, 2.0, 4.0)),
+            curvature_stiffness=np.diag((0.08, 0.08, 0.04)),
+        )
+        area, moments = circular_section_properties(0.01)
+        self.mass = lumped_mass_properties(
+            self.rod, density=1000.0, cross_section_area=area,
+            second_moments=moments,
+        )
+        self.state = RodDynamicState(
+            rest_positions.copy(), rotations.copy(),
+            np.zeros((5, 3)), np.zeros((5, 3)), 0.0,
+        )
+        self.contact = SegmentContact((0, 1), (2, 3), 0.04, 100.0)
+
+    def test_contact_augmented_system_contains_nonlocal_couplings_and_is_spd(self):
+        system = assemble_contact_augmented_newton_system(
+            self.rod, self.state, self.mass, 0.01, (self.contact,)
+        )
+        matrix = np.asarray(system["matrix"])
+        np.testing.assert_allclose(matrix, matrix.T, rtol=0.0, atol=1e-12)
+        self.assertGreater(float(np.linalg.norm(matrix[0:3, 12:15])), 0.0)
+        np.linalg.cholesky(matrix)
+        solution, residual = solve_contact_augmented_spd(system)
+        np.testing.assert_allclose(matrix @ solution, system["rhs"], rtol=1e-9, atol=1e-11)
+        self.assertLess(residual, 1e-10)
+        self.assertGreater(float(system["contact_energy"]), 0.0)
+
+    def test_contact_augmentation_residual_matches_energy_finite_difference(self):
+        delta = np.zeros((5, 6))
+        delta[4, 0] = 1e-4
+        system = assemble_contact_augmented_newton_system(
+            self.rod, self.state, self.mass, 0.01, (self.contact,),
+            increment=delta,
+        )
+        gradient = np.asarray(system["contact_gradient"])
+        numerical = np.zeros_like(gradient)
+        step = 1e-6
+        from experiments.strand_dynamics.cosserat_contact import segment_contact_energy
+        positions = self.state.positions + delta[:, :3]
+        for node in range(5):
+            for axis in range(3):
+                plus = positions.copy()
+                minus = positions.copy()
+                plus[node, axis] += step
+                minus[node, axis] -= step
+                numerical[node, axis] = (
+                    segment_contact_energy(
+                        plus, (0, 1), (2, 3),
+                        effective_radius=0.04, penalty_stiffness=100.0,
+                    )
+                    - segment_contact_energy(
+                        minus, (0, 1), (2, 3),
+                        effective_radius=0.04, penalty_stiffness=100.0,
+                    )
+                ) / (2.0 * step)
+        np.testing.assert_allclose(gradient, numerical, rtol=2e-6, atol=2e-8)
+
+    def test_fixed_nodes_remove_contact_dofs_from_reduced_system(self):
+        from experiments.strand_dynamics.cosserat_dynamics import ImplicitEulerOptions
+        options = ImplicitEulerOptions(fixed_nodes=(0,))
+        system = assemble_contact_augmented_newton_system(
+            self.rod, self.state, self.mass, 0.01, (self.contact,), options=options
+        )
+        self.assertEqual(system["matrix"].shape, (24, 24))
+        self.assertEqual(system["free_nodes"].tolist(), [1, 2, 3, 4])
+        np.linalg.cholesky(system["matrix"])
+
+
+if __name__ == "__main__":
+    unittest.main()
