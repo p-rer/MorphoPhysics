@@ -202,6 +202,18 @@ def finite_difference_segment_contact_hessian(
     return result
 
 
+def _contact_normal_tolerance(
+    points: np.ndarray,
+    first_nodes: tuple[int, int],
+    second_nodes: tuple[int, int],
+    effective_radius: float,
+) -> float:
+    first_length = float(np.linalg.norm(points[first_nodes[1]] - points[first_nodes[0]]))
+    second_length = float(np.linalg.norm(points[second_nodes[1]] - points[second_nodes[0]]))
+    scale = max(first_length, second_length, float(effective_radius), np.finfo(np.float64).tiny)
+    return 64.0 * np.finfo(np.float64).eps * scale
+
+
 def segment_contact_distance_gradient(
     positions: np.ndarray,
     first_nodes: tuple[int, int],
@@ -227,8 +239,10 @@ def segment_contact_distance_gradient(
     )
     difference = first - second
     distance = float(np.linalg.norm(difference))
-    if distance <= 1e-12:
-        raise ValueError("contact normal is undefined for coincident centerlines")
+    if distance <= _contact_normal_tolerance(
+        points, first_nodes, second_nodes, effective_radius
+    ):
+        raise ValueError("contact normal is undefined for coincident or numerically unresolved centerlines")
     gradient = np.zeros_like(points)
     normal = difference / distance
     gradient[first_nodes[0]] += (1.0 - s) * normal
