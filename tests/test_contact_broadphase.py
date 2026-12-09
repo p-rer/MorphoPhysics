@@ -198,5 +198,85 @@ class SpatialHashBroadphaseTests(unittest.TestCase):
             brute_force_aabb_candidates(lower, lower - 1.0)
 
 
+
+class CollisionMaskFilteringTests(unittest.TestCase):
+    def setUp(self):
+        self.lower = np.zeros((4, 3))
+        self.upper = np.ones((4, 3))
+        self.groups = (0b001, 0b010, 0b001, 0b100)
+        self.masks = (0b010, 0b001, 0b001, 0b001)
+
+    def test_all_candidate_generators_apply_symmetric_group_mask_rules(self):
+        expected = ((0, 1),)
+        self.assertEqual(
+            brute_force_aabb_candidates(
+                self.lower, self.upper,
+                collision_groups=self.groups, collision_masks=self.masks,
+            ),
+            expected,
+        )
+        self.assertEqual(
+            sweep_and_prune_aabb_candidates(
+                self.lower, self.upper,
+                collision_groups=self.groups, collision_masks=self.masks,
+            ),
+            expected,
+        )
+        self.assertEqual(
+            spatial_hash_aabb_candidates(
+                self.lower, self.upper, 0.25,
+                collision_groups=self.groups, collision_masks=self.masks,
+                max_cells_per_primitive=1,
+            ),
+            expected,
+        )
+
+    def test_filters_are_bilateral_and_zero_masks_reject_pairs(self):
+        self.assertEqual(
+            brute_force_aabb_candidates(
+                self.lower[:2], self.upper[:2],
+                collision_groups=(0b001, 0b010),
+                collision_masks=(0b010, 0),
+            ),
+            (),
+        )
+
+    def test_topology_exclusions_are_composed_with_collision_masks(self):
+        self.assertEqual(
+            spatial_hash_aabb_candidates(
+                self.lower, self.upper, 0.25,
+                excluded_pairs=((1, 0),),
+                collision_groups=self.groups,
+                collision_masks=self.masks,
+            ),
+            (),
+        )
+
+    def test_unfiltered_mode_retains_all_overlapping_pairs(self):
+        expected = brute_force_aabb_candidates(self.lower, self.upper)
+        self.assertEqual(
+            sweep_and_prune_aabb_candidates(self.lower, self.upper),
+            expected,
+        )
+        self.assertEqual(
+            spatial_hash_aabb_candidates(self.lower, self.upper, 0.25),
+            expected,
+        )
+
+    def test_invalid_collision_filter_inputs_are_rejected(self):
+        invalid_cases = (
+            {"collision_groups": self.groups},
+            {"collision_masks": self.masks},
+            {"collision_groups": self.groups[:-1], "collision_masks": self.masks},
+            {"collision_groups": (1, -1, 1, 1), "collision_masks": self.masks},
+            {"collision_groups": (1.0, 2, 1, 4), "collision_masks": self.masks},
+            {"collision_groups": (1, True, 1, 4), "collision_masks": self.masks},
+        )
+        for options in invalid_cases:
+            with self.subTest(options=options):
+                with self.assertRaises(ValueError):
+                    brute_force_aabb_candidates(self.lower, self.upper, **options)
+
+
 if __name__ == "__main__":
     unittest.main()
