@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 
+from experiments.strand_dynamics.cosserat_contact import closest_points_on_segments
 from experiments.strand_dynamics.contact_broadphase import (
     brute_force_aabb_candidates,
     segment_aabbs,
@@ -130,6 +131,34 @@ class SpatialHashBroadphaseTests(unittest.TestCase):
             ),
             expected,
         )
+
+    def test_capsule_contacts_are_never_omitted_from_spatial_hash_candidates(self):
+        positions = np.array([
+            [-1.0, 0.0, 0.0], [1.0, 0.0, 0.0],
+            [0.2, 0.08, 0.0], [0.8, 0.08, 0.0],
+            [2.0, -1.0, 0.0], [2.0, 1.0, 0.0],
+            [2.09, -1.0, 0.0], [2.09, 1.0, 0.0],
+            [4.0, 0.0, 0.0], [5.0, 0.0, 0.0],
+            [4.0, 0.0, 0.5], [5.0, 0.0, 0.5],
+        ])
+        segments = tuple((2 * index, 2 * index + 1) for index in range(6))
+        radii = np.full(len(segments), 0.05)
+        lower, upper = segment_aabbs(positions, segments, radii)
+        candidates = set(spatial_hash_aabb_candidates(lower, upper, 0.2))
+
+        geometric_contacts = set()
+        for first in range(len(segments)):
+            for second in range(first + 1, len(segments)):
+                first_nodes, second_nodes = segments[first], segments[second]
+                point_a, point_b, _, _ = closest_points_on_segments(
+                    positions[first_nodes[0]], positions[first_nodes[1]],
+                    positions[second_nodes[0]], positions[second_nodes[1]],
+                )
+                if np.linalg.norm(point_a - point_b) <= radii[first] + radii[second]:
+                    geometric_contacts.add((first, second))
+
+        self.assertEqual(geometric_contacts, {(0, 1), (2, 3)})
+        self.assertTrue(geometric_contacts.issubset(candidates))
 
     def test_invalid_hash_and_exclusion_inputs_are_rejected(self):
         lower = np.zeros((2, 3))
