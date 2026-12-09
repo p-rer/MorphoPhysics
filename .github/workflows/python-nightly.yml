@@ -1,0 +1,105 @@
+name: Python tests
+
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: python -m unittest discover -s tests -v
+      - run: python -m experiments.strand_dynamics.run --frames 3 --output build/strand.csv
+      - run: python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 5 9 --dts 0.0083333333 0.0041666667 --final-time 0.0166666667 --output build/cosserat-dynamics.json
+      - run: python -m experiments.strand_dynamics.run_cosserat_momentum --nodes 5 9 17 --dts 0.0005 0.00025 --final-time 0.001 --output build/cosserat-momentum.json
+      - run: python -m experiments.solver_baselines.run --count 256 --steps 4 --dt 0.0166666667 --stiffness 10000
+      - run: python -m experiments.solver_baselines.run_chain --points 64 --steps 4 --dt 0.0166666667 --stiffness 1000
+      - run: python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stiffnesses 100 1000 --mass-ratio 10 --stiffness-ratio 100 --steps 10 --repeats 2 --warmup-steps 1 --dt 0.0166666667
+      - run: python -m experiments.solver_baselines.run_lattice_2d --sizes 4 8 16 --stiffness 100 --stiffness-ratio 10 --mass-ratio 5 --directional-ratios 1 100 1000 --steps 4 --repeats 2 --warmup-steps 1
+      - run: python -m experiments.solver_baselines.sweep_lattice_2d --sizes 4 8 --mass-ratios 1 5 --stiffness-ratios 1 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0083333333 0.0166666667 0.0333333333 --steps 3 --repeats 1 --warmup-steps 1 --seeds 1729 1730 1731 --output build/lattice-sweep.json > /dev/null
+      - run: python -m experiments.solver_baselines.sweep_lattice_2d --sizes 16 24 --mass-ratios 1 5 --stiffness-ratios 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0166666667 0.0333333333 --steps 2 --repeats 1 --warmup-steps 1 --seeds 1729 1730 1731 --output build/lattice-refinement.json > /dev/null
+      - run: python -m experiments.solver_baselines.sweep_lattice_2d --sizes 8 16 --mass-ratios 1 5 --stiffness-ratios 10 --directional-cases 1 10 100 --directional-cases 1 100 100 --directional-cases 1 100 80 --dts 0.0166666667 0.0333333333 --steps 2 --repeats 1 --warmup-steps 1 --seeds 1729 1730 1731 --output build/lattice-directions.json > /dev/null
+      - run: python -m experiments.solver_baselines.analyze_lattice_spectrum --sizes 4 8 --mass-ratios 1 5 --stiffness-ratios 1 10 --directional-cases 1 1 1 --directional-cases 1 10 100 --dts 0.0083333333 0.0166666667 0.0333333333 --seeds 1729 --output build/lattice-spectrum.json > /dev/null
+      - run: python -m experiments.solver_baselines.run_spatial_anisotropy --sizes 4 --anisotropy-ratios 10 --transition-widths 0.1 --mass-ratios 1 --stiffness-ratios 10 --dts 0.0166666667 --seeds 1729 --steps 2 --repeats 1 --warmup-steps 1 --output build/spatial-anisotropy.json > /dev/null
+      - run: python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries straight curved twisted --dts 0.0005 0.00025 --final-time 0.01 --output build/cosserat-momentum-ablation.json > /dev/null
+      - run: python -m experiments.strand_dynamics.run_cosserat_momentum_ablation --nodes 3 4 5 --geometries straight curved twisted --dts 0.005 0.0025 --final-time 0.5 --output build/cosserat-momentum-ablation-long.json > /dev/null
+      - run: python -m experiments.strand_dynamics.kirchhoff_dynamic_reference --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/kirchhoff-dynamic-reference.json > /dev/null
+      - run: python -m experiments.strand_dynamics.run_cosserat_discrete_mode_transient --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/cosserat-discrete-mode-transient.json > /dev/null
+      - run: python -m experiments.strand_dynamics.der_dynamic_reference --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/der-dynamic-reference.json > /dev/null
+      - run: python -m experiments.strand_dynamics.run_kirchhoff_beam_reference --nodes 5 9 17 33 --output build/kirchhoff-cantilever.json > /dev/null
+      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/cosserat-momentum-ablation-long.json && test -s build/kirchhoff-dynamic-reference.json && test -s build/cosserat-discrete-mode-transient.json && test -s build/der-dynamic-reference.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-sweep-${{ matrix.python-version }}
+          path: build/lattice-sweep.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-refinement-${{ matrix.python-version }}
+          path: build/lattice-refinement.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-directions-${{ matrix.python-version }}
+          path: build/lattice-directions.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lattice-spectrum-${{ matrix.python-version }}
+          path: build/lattice-spectrum.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spatial-anisotropy-${{ matrix.python-version }}
+          path: build/spatial-anisotropy.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-dynamics-${{ matrix.python-version }}
+          path: build/cosserat-dynamics.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-momentum-${{ matrix.python-version }}
+          path: build/cosserat-momentum.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-momentum-ablation-${{ matrix.python-version }}
+          path: build/cosserat-momentum-ablation.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-momentum-ablation-long-${{ matrix.python-version }}
+          path: build/cosserat-momentum-ablation-long.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kirchhoff-dynamic-reference-${{ matrix.python-version }}
+          path: build/kirchhoff-dynamic-reference.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-discrete-mode-transient-${{ matrix.python-version }}
+          path: build/cosserat-discrete-mode-transient.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: der-dynamic-reference-${{ matrix.python-version }}
+          path: build/der-dynamic-reference.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kirchhoff-cantilever-${{ matrix.python-version }}
+          path: build/kirchhoff-cantilever.json
+          if-no-files-found: error

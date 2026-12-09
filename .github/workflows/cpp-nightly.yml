@@ -1,0 +1,115 @@
+name: C++ solver tests and rod phase benchmark
+
+on:
+  schedule:
+    - cron: "0 17 * * *"
+  workflow_dispatch:
+
+jobs:
+  cpp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install --upgrade pip
+      - run: python -m pip install -e .
+      - run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build/cpp --config Release --parallel 2
+      - run: ctest --test-dir build/cpp --output-on-failure
+      - name: Export Cosserat Gauss-Newton block systems
+        run: >-
+          python -m experiments.strand_dynamics.export_cosserat_gn_system
+          --nodes 5 8 12
+          --seeds 1729 1730
+          --output-dir build/cosserat-systems
+      - name: Verify C++ block solves against dense Python references
+        run: >-
+          build/cpp/verify_cosserat_block_system
+          --input-dir build/cosserat-systems
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-block-systems
+          path: build/cosserat-systems/*.txt
+          if-no-files-found: error
+      - name: Export implicit Cosserat Newton systems
+        run: >-
+          python -m experiments.strand_dynamics.export_cosserat_dynamics
+          --nodes 3 5 8
+          --dts 0.0083333333 0.0166666667
+          --seeds 1729 1730
+          --output-dir build/cosserat-dynamic-systems
+      - name: Verify native C++ assembly against Python oracle
+        run: >-
+          build/cpp/verify_cosserat_native_assembly
+          --input-dir build/cosserat-dynamic-systems
+      - name: Verify native LDLT on implicit Cosserat Newton systems
+        run: >-
+          build/cpp/verify_cosserat_block_system
+          --input-dir build/cosserat-dynamic-systems
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-dynamic-newton-systems
+          path: build/cosserat-dynamic-systems/*
+          if-no-files-found: error
+      - run: >-
+          python -m experiments.strand_dynamics.export_rod_phase_systems
+          --vertices 32 64 128 256 512 1024
+          --seeds 1729 1730
+          --output build/rod-phase-systems
+      - run: >-
+          build/cpp/benchmark_rod_phase_ldlt
+          --input-dir build/rod-phase-systems
+          --repeats 1000
+          --samples 7
+          --output build/rod-phase-cpp-benchmark.csv
+      - name: Benchmark batched rod phase solves
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_batched_rod_phase_ldlt
+          --input-dir build/rod-phase-systems
+          --replicas 256
+          --samples 7
+          --output build/rod-phase-batch-benchmark.csv
+      - name: Record benchmark hardware metadata
+        run: lscpu > build/cosserat-batch-hardware.txt
+      - name: Benchmark independent Cosserat strand stepping (8 x 8)
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_cosserat_batch
+          --strands 8 --nodes 8 --samples 7
+          --output build/cosserat-batch-8x8.csv
+      - name: Benchmark independent Cosserat strand stepping (32 x 16)
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_cosserat_batch
+          --strands 32 --nodes 16 --samples 7
+          --output build/cosserat-batch-32x16.csv
+      - name: Benchmark independent Cosserat strand stepping (64 x 32)
+        env:
+          OMP_NUM_THREADS: 2
+        run: >-
+          build/cpp/benchmark_cosserat_batch
+          --strands 64 --nodes 32 --samples 7
+          --output build/cosserat-batch-64x32.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-batch-benchmarks
+          path: |
+            build/cosserat-batch-*.csv
+            build/cosserat-batch-hardware.txt
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rod-phase-cpp-benchmark
+          path: build/rod-phase-cpp-benchmark.csv
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rod-phase-batch-benchmark
+          path: build/rod-phase-batch-benchmark.csv
+          if-no-files-found: error
