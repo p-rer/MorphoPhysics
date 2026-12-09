@@ -719,7 +719,8 @@ def BlockInteractionHessianSupported {n d : ℕ}
 /-- The graph clique condition required to represent every possible
 off-diagonal coupling within one finite interaction support. -/
 def BlockSupportClique {n : ℕ}
-    (contacts support : Finset (Fin n)) : Prop :=
+    (contacts : Finset (Fin n × Fin n))
+    (support : Finset (Fin n)) : Prop :=
   ∀ i j, i ≠ j → i ∈ support → j ∈ support →
     (i, j) ∈ contacts ∨ (j, i) ∈ contacts
 
@@ -729,7 +730,8 @@ contains the clique on that support. For a segment-segment interaction,
 support may contain the endpoints of both segments. -/
 theorem blockInteractionHessianSupported_contactGraph
     {n d : ℕ}
-    (contacts support : Finset (Fin n))
+    (contacts : Finset (Fin n × Fin n))
+    (support : Finset (Fin n))
     (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ)
     (hSupport : BlockInteractionHessianSupported support A)
     (hClique : BlockSupportClique contacts support) :
