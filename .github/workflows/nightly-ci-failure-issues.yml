@@ -1,0 +1,87 @@
+name: Nightly CI failure issue reporter
+
+on:
+  workflow_run:
+    workflows:
+      - Python tests
+      - C++ solver tests and rod phase benchmark
+      - Block-banded LDLT solver research
+      - Rod material-phase LDLT study
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+# Serialize reports for each scheduled workflow so simultaneous completions
+# cannot normally create competing issues for the same workflow.
+concurrency:
+  group: nightly-ci-failure-${{ github.event.workflow.id }}
+  cancel-in-progress: false
+
+jobs:
+  report-failure:
+    if: >-
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create or update the matching open issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const workflow = context.payload.workflow;
+            const marker = `<!-- nightly-ci-failure-workflow:${workflow.id} -->`;
+            const runMarker = `<!-- nightly-ci-failure-run:${run.id} -->`;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const openIssues = await github.paginate(
+              github.rest.issues.listForRepo,
+              { owner, repo, state: 'open', per_page: 100 }
+            );
+            const issue = openIssues.find(item =>
+              !item.pull_request && item.body?.includes(marker)
+            );
+
+            const details = [
+              `### Failed scheduled run`,
+              `- Workflow: [${workflow.name}](${workflow.html_url})`,
+              `- Run: [#${run.run_number} (attempt ${run.run_attempt})](${run.html_url})`,
+              `- Commit: [${run.head_sha.slice(0, 12)}](${run.repository.html_url}/commit/${run.head_sha})`,
+              `- Branch: \`${run.head_branch}\``,
+              `- Started: ${run.run_started_at ?? 'unknown'}`,
+              `- Conclusion: \`${run.conclusion}\``,
+              runMarker
+            ].join('\n');
+
+            if (issue) {
+              const comments = await github.paginate(
+                github.rest.issues.listComments,
+                { owner, repo, issue_number: issue.number, per_page: 100 }
+              );
+              if (!comments.some(comment => comment.body?.includes(runMarker))) {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: issue.number, body: details
+                });
+              }
+              core.info(`Updated existing nightly failure issue #${issue.number}.`);
+            } else {
+              const body = [
+                marker,
+                'This issue tracks recurring failures of this scheduled workflow. New failed runs are appended here while the issue remains open.',
+                '',
+                details,
+                '',
+                'Investigate the failing job and logs linked from the workflow run. Close this issue after the underlying failure is resolved; a later scheduled failure will then create a new issue.'
+              ].join('\n');
+              const created = await github.rest.issues.create({
+                owner,
+                repo,
+                title: `[Nightly CI] ${workflow.name} failed`,
+                body
+              });
+              core.info(`Created nightly failure issue #${created.data.number}.`);
+            }
