@@ -317,6 +317,28 @@ void test_line_search_failure_and_non_finite_input() {
     rejected = true;
   }
   require(rejected, "non-finite state input was not rejected");
+
+  auto malformed_state = original;
+  malformed_state.positions.pop_back();
+  rejected = false;
+  try {
+    (void)dynamics::implicit_euler_step(
+        model, malformed_state, mass, 0.004, force, options);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "malformed state dimensions were not rejected");
+
+  auto malformed_model = model;
+  malformed_model.rest_lengths.pop_back();
+  rejected = false;
+  try {
+    (void)dynamics::implicit_euler_step(
+        malformed_model, original, mass, 0.004, force, options);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "malformed rod dimensions were not rejected");
 }
 
 }  // namespace
