@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 
@@ -196,6 +197,89 @@ void test_step_commit_and_transactional_rollback() {
           "failed implicit step did not preserve the original state");
 }
 
+
+void test_lumped_mass_gravity_and_uniform_translation() {
+  const auto model = make_rod();
+  constexpr double density = 950.0;
+  constexpr double area = 2.0e-4;
+  const std::array<double, 2> moments{1.0e-8, 1.5e-8};
+  const auto mass = dynamics::lumped_mass_properties(model, density, area, moments);
+  const double total_length = std::accumulate(
+      model.rest_lengths.begin(), model.rest_lengths.end(), 0.0);
+  const double total_mass = std::accumulate(
+      mass.masses.begin(), mass.masses.end(), 0.0);
+  require(std::abs(total_mass - density * area * total_length) < 1e-13,
+          "lumped nodal masses do not conserve total line mass");
+  const auto gravity = dynamics::gravity_forces(mass, {0.0,-9.81,0.0});
+  dynamics::RodDynamicState state;
+  state.positions = model.rest_positions;
+  state.rotations = model.rest_rotations;
+  state.linear_velocities.assign(model.rest_positions.size(), Vec3{0.02,-0.01,0.03});
+  state.angular_velocities.resize(model.rest_positions.size());
+  dynamics::ImplicitEulerOptions options;
+  const double dt = 0.01;
+  const auto result = dynamics::implicit_euler_step(
+      model, state, mass, dt, gravity, options);
+  require(result.success, "uniform gravity step failed");
+  for (std::size_t node = 0; node < state.positions.size(); ++node) {
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      const double expected_velocity =
+          state.linear_velocities[node][axis] + (axis == 1 ? -9.81 * dt : 0.0);
+      const double expected_position =
+          state.positions[node][axis] + dt * expected_velocity;
+      require(std::abs(result.state.linear_velocities[node][axis] - expected_velocity) < 2e-9,
+              "uniform gravity did not produce the expected free translational velocity");
+      require(std::abs(result.state.positions[node][axis] - expected_position) < 2e-10,
+              "uniform gravity did not produce the expected backward-Euler translation");
+    }
+    require(result.state.rotations[node] == state.rotations[node],
+            "uniform gravity changed an unconstrained node orientation");
+  }
+  require(result.diagnostics.damping_dissipation_estimate >= 0.0,
+          "damping dissipation estimate must be non-negative");
+}
+
+void test_batch_failure_isolation_and_parallel_parity() {
+  const auto model = make_rod();
+  const auto mass = make_mass(model.rest_positions.size());
+  dynamics::RodDynamicState rest;
+  rest.positions = model.rest_positions;
+  rest.rotations = model.rest_rotations;
+  rest.linear_velocities.resize(model.rest_positions.size());
+  rest.angular_velocities.resize(model.rest_positions.size());
+  std::vector<Vec6> zero_force(model.rest_positions.size());
+  dynamics::ImplicitEulerOptions good_options;
+  dynamics::ImplicitEulerOptions failing_options;
+  failing_options.max_iterations = 0;
+  std::vector<dynamics::RodBatchInput> inputs;
+  inputs.push_back({model, rest, mass, zero_force, good_options});
+  inputs.push_back({model, make_state(model), mass, zero_force, failing_options});
+  const auto serial = dynamics::implicit_euler_batch(inputs, 0.004, false);
+  const auto parallel = dynamics::implicit_euler_batch(inputs, 0.004, true);
+  require(serial.size() == 2 && parallel.size() == 2,
+          "batch step returned an incorrect number of strand results");
+  require(serial[0].success && !serial[1].success,
+          "one strand's nonlinear failure was not isolated");
+  for (std::size_t index = 0; index < serial.size(); ++index) {
+    require(serial[index].success == parallel[index].success &&
+            serial[index].diagnostics.status == parallel[index].diagnostics.status,
+            "serial and parallel batch statuses differ");
+    require(serial[index].state.positions == parallel[index].state.positions &&
+            serial[index].state.rotations == parallel[index].state.rotations &&
+            serial[index].state.time == parallel[index].state.time,
+            "serial and parallel independent-strand results differ");
+  }
+  auto malformed = inputs;
+  malformed[1].external_force.clear();
+  bool rejected = false;
+  try {
+    (void)dynamics::implicit_euler_batch(malformed, 0.004, true);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "malformed batch input was not rejected before execution");
+}
+
 }  // namespace
 
 int main() {
@@ -203,6 +287,8 @@ int main() {
     test_newton_system_and_block_solve();
     test_fixed_node_separation_and_invalid_mass();
     test_step_commit_and_transactional_rollback();
+    test_lumped_mass_gravity_and_uniform_translation();
+    test_batch_failure_isolation_and_parallel_parity();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';
     return 1;
