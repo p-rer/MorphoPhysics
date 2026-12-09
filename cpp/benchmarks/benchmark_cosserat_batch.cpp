@@ -10,6 +10,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef _OPENMP
@@ -180,6 +181,11 @@ int main(int argc, char** argv) {
 
     std::vector<double> serial_times;
     std::vector<double> parallel_times;
+    std::vector<double> serial_assembly, parallel_assembly;
+    std::vector<double> serial_factorization, parallel_factorization;
+    std::vector<double> serial_linear_solve, parallel_linear_solve;
+    std::vector<double> serial_line_search, parallel_line_search;
+    std::vector<double> serial_step_total, parallel_step_total;
     serial_times.reserve(samples);
     parallel_times.reserve(samples);
     double maximum_relative_residual = 0.0;
@@ -197,14 +203,36 @@ int main(int argc, char** argv) {
             std::chrono::duration<double, std::milli>(stop - start).count());
         validate_batch(inputs, results, maximum_relative_residual,
                        maximum_linear_relative_residual, maximum_state_error);
+        double assembly = 0.0;
+        double factorization = 0.0;
+        double linear_solve = 0.0;
+        double line_search = 0.0;
+        double step_total = 0.0;
+        for (const auto& result : results) {
+          assembly += result.diagnostics.assembly_time_seconds;
+          factorization += result.diagnostics.factorization_time_seconds;
+          linear_solve += result.diagnostics.linear_solve_time_seconds;
+          line_search += result.diagnostics.line_search_time_seconds;
+          step_total += result.diagnostics.total_time_seconds;
+        }
+        const double inverse_count = 1.0 / static_cast<double>(results.size());
+        assembly_timings.push_back(1000.0 * assembly * inverse_count);
+        factorization_timings.push_back(1000.0 * factorization * inverse_count);
+        linear_solve_timings.push_back(1000.0 * linear_solve * inverse_count);
+        line_search_timings.push_back(1000.0 * line_search * inverse_count);
+        step_timings.push_back(1000.0 * step_total * inverse_count);
         return results;
       };
       if (sample % 2 == 0) {
-        serial = measure(false, serial_times);
-        parallel = measure(true, parallel_times);
+        serial = measure(false, serial_times, serial_assembly, serial_factorization,
+                         serial_linear_solve, serial_line_search, serial_step_total);
+        parallel = measure(true, parallel_times, parallel_assembly, parallel_factorization,
+                           parallel_linear_solve, parallel_line_search, parallel_step_total);
       } else {
-        parallel = measure(true, parallel_times);
-        serial = measure(false, serial_times);
+        parallel = measure(true, parallel_times, parallel_assembly, parallel_factorization,
+                           parallel_linear_solve, parallel_line_search, parallel_step_total);
+        serial = measure(false, serial_times, serial_assembly, serial_factorization,
+                         serial_linear_solve, serial_line_search, serial_step_total);
       }
       for (std::size_t strand = 0; strand < strand_count; ++strand) {
         if (serial[strand].success != parallel[strand].success ||
@@ -243,6 +271,7 @@ int main(int argc, char** argv) {
 #ifdef _OPENMP
     thread_count = static_cast<std::size_t>(omp_get_max_threads());
 #endif
+    const std::size_t hardware_threads = std::thread::hardware_concurrency();
     const double serial_median = median(serial_times);
     const double parallel_median = median(parallel_times);
     if (!(parallel_median > 0.0)) {
