@@ -255,7 +255,8 @@ inline std::vector<StrainJacobian> segment_strain_jacobians(
         geometry::multiply(rotation_t, rotations[edge + 1]),
         geometry::transpose(rod.rest_relative_rotations[edge]));
     const Vec3 phi = geometry::log_so3(relative);
-    const Mat3 log_jacobian = inverse_left_jacobian_so3(phi);
+    const Mat3 log_jacobian = geometry::multiply(
+        inverse_left_jacobian_so3(phi), rotation_t);
     Mat3 scaled_log{};
     for (std::size_t i = 0; i < 9; ++i) {
       scaled_log[i] = (log_jacobian[i] / length);
