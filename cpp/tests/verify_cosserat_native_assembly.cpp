@@ -277,13 +277,6 @@ std::vector<double> flatten_mat3s(const std::vector<Mat3>& values) {
   return result;
 }
 
-std::vector<double> flatten_vec6s(const std::vector<Vec6>& values) {
-  std::vector<double> result;
-  result.reserve(values.size() * 6);
-  for (const auto& value : values) result.insert(result.end(), value.begin(), value.end());
-  return result;
-}
-
 bool close_scalar(double actual, double expected,
                   double absolute_tolerance, double relative_tolerance) {
   return std::isfinite(actual) && std::isfinite(expected) &&
@@ -373,6 +366,11 @@ void verify_native_input(const std::filesystem::path& native_path) {
             << " diag_rel_error=" << diagonal_error
             << " lower_rel_error=" << lower_error
             << " rhs_rel_error=" << rhs_error << '\n';
+  std::filesystem::path trajectory_path = native_path;
+  trajectory_path.replace_extension(".trajectory");
+  if (std::filesystem::exists(trajectory_path)) {
+    verify_trajectory(input, trajectory_path);
+  }
 }
 
 }  // namespace
