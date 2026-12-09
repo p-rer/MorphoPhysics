@@ -2,7 +2,7 @@ name: C++ solver tests and rod phase benchmark
 
 on:
   push:
-    branches: [main, "cpp/**", "research/**"]
+    branches: [main, "cpp/**"]
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_rod_phase_systems.py"
