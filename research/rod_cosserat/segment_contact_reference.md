@@ -38,3 +38,17 @@ Adding this contact Hessian to the rod Hessian creates nonlocal block couplings.
 ## Explicit non-goals
 
 The reference includes dense small-system contact-augmented Newton assembly, matrix-free low-rank contact operator application, path-preconditioned CG, and a transactional backward-Euler step. This validates the frictionless penalty's integration into the existing Cosserat residual, line search, and rollback structure. The path preconditioner reuses the existing block LDLT; the contact operator does not require materializing a global sparse matrix. It does not claim zero penetration. The penalty stiffness is a numerical contact parameter and must not be confused with the rod's physical material stiffness. These remain separate design and validation obligations under Issue #7.
+
+
+## Native C++ port contract for this reference scope
+
+The native implementation corresponding to this Python reference should preserve the following operations and invariants:
+
+1. For each active contact, compute the unique closest-feature parameters and the distance-gradient vector on the four endpoint position blocks. The contact energy and penalty gradient must use the same closest-feature state during one Newton assembly.
+2. Apply the contact Gauss-Newton contribution matrix-free as y += dt^2 * k_c * g_d * dot(g_d, x). The vector is embedded only in the translational components of the four endpoint six-DOF blocks. No global sparse matrix materialization is required for this operator.
+3. Keep the contact-free rod path matrix as the PCG preconditioner. Factor its block-tridiagonal SPD system once per Newton linear solve and reuse the factors for every preconditioner application. Do not silently add diagonal shifts if a Schur pivot fails.
+4. Check the PCG curvature and preconditioned residual for positive finite values. Recompute the true residual b - A x before accepting convergence and report iteration-limit or breakdown failures explicitly.
+5. Recompute contact geometry and the full objective during line search. A closest-feature transition is a nonsmooth event; the reference rejects locally non-unique parallel features rather than fabricating a normal. A production implementation must either preserve this rejection contract or introduce and separately validate a deterministic regularization/feature-state policy.
+6. Commit the new state only after nonlinear convergence and finite diagnostics. On assembly, factorization, PCG, line-search, or commit failure, preserve the input state exactly.
+
+The C++ parity suite should compare, on deterministic small systems, contact energy, endpoint gradient, matrix-free operator products, PCG direction versus the dense Python oracle, true residual, fixed-node elimination, accepted nonlinear steps, and rollback. It should include multiple simultaneous contacts and both active and inactive contacts. Performance evaluation should then vary node count, active contact count, contact graph degree, and stiffness-to-inertia ratio while recording iteration counts, true residuals, wall time, and failures. Hosted-runner timing alone is not a performance guarantee.
