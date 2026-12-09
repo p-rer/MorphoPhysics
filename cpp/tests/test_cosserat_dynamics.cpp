@@ -133,6 +133,8 @@ void test_fixed_node_separation_and_invalid_mass() {
   const auto model = make_rod();
   auto state = make_state(model);
   const auto mass = make_mass(state.positions.size());
+  state.linear_velocities[1] = {0,0,0};
+  state.angular_velocities[1] = {0,0,0};
   dynamics::ImplicitEulerOptions options;
   options.fixed_nodes = {1};
   std::vector<Vec6> force(state.positions.size());
