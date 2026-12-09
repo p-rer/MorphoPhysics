@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 namespace morphophysics::rod {
@@ -41,9 +42,13 @@ struct DiscreteCosseratRod {
       if (!geometry::is_rotation(rest_rotations[i])) {
         throw std::invalid_argument("rest frames must be proper rotations");
       }
+      for (double value : rest_shear[i < count - 1 ? i : count - 2]) {
+        if (!std::isfinite(value)) throw std::invalid_argument("rest shear must be finite");
+      }
       if (i + 1 < count &&
-          (!std::isfinite(rest_lengths[i]) || !(rest_lengths[i] > 1e-12))) {
-        throw std::invalid_argument("rest lengths must be finite and positive");
+          (!std::isfinite(rest_lengths[i]) || !(rest_lengths[i] > 1e-12) ||
+           !geometry::is_rotation(rest_relative_rotations[i]))) {
+        throw std::invalid_argument("rest edge data must be finite and rotations proper");
       }
     }
     validate_stiffness(shear_stiffness, "shear stiffness");
@@ -315,10 +320,12 @@ inline GaussNewtonElementHessians gauss_newton_element_hessians(
         double value = 0.0;
         for (std::size_t strain = 0; strain < 6; ++strain) {
           for (std::size_t other = 0; other < 6; ++other) {
-            const Mat3& block = stiffness[strain / 3];
-            const double coefficient = block[(strain % 3) * 3 + (other % 3)];
-            value += jacobians[edge][strain * 12 + row] * coefficient *
-                     jacobians[edge][other * 12 + col];
+            if (strain / 3 == other / 3) {
+              const Mat3& block = stiffness[strain / 3];
+              const double coefficient = block[(strain % 3) * 3 + (other % 3)];
+              value += jacobians[edge][strain * 12 + row] * coefficient *
+                       jacobians[edge][other * 12 + col];
+            }
           }
         }
         hessian[row * 12 + col] = rod.rest_lengths[edge] * value;
