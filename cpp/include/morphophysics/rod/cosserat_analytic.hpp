@@ -42,13 +42,15 @@ struct DiscreteCosseratRod {
       if (!geometry::is_rotation(rest_rotations[i])) {
         throw std::invalid_argument("rest frames must be proper rotations");
       }
-      for (double value : rest_shear[i < count - 1 ? i : count - 2]) {
-        if (!std::isfinite(value)) throw std::invalid_argument("rest shear must be finite");
-      }
       if (i + 1 < count &&
           (!std::isfinite(rest_lengths[i]) || !(rest_lengths[i] > 1e-12) ||
            !geometry::is_rotation(rest_relative_rotations[i]))) {
         throw std::invalid_argument("rest edge data must be finite and rotations proper");
+      }
+    }
+    for (const auto& shear : rest_shear) {
+      for (double value : shear) {
+        if (!std::isfinite(value)) throw std::invalid_argument("rest shear must be finite");
       }
     }
     validate_stiffness(shear_stiffness, "shear stiffness");
