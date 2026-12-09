@@ -754,19 +754,34 @@ example (A : Matrix (Fin 2 × Fin 6) (Fin 2 × Fin 6) ℝ) :
   intro p q hFar
   rcases hFar with h | h <;> omega
 
-/-- Explicit two-edge path instance (three nodes). -/
-example
-    (potentials : Fin 2 → (Fin 6 → ℝ) → (Fin 6 → ℝ) → ℝ)
-    (x : BlockState 3 6) :
-    BlockPathBanded (blockPathEdgeHessianSum potentials x) :=
-  blockPathEdgeHessianSum_pathBanded potentials x
+/-- A concrete block matrix with diagonal and nearest-neighbor node
+couplings, used for small finite-path stencil examples. -/
+def blockPathStencilMatrix {n d : ℕ} :
+    Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ :=
+  fun p q =>
+    if p.1.val = q.1.val ∨ p.1.val + 1 = q.1.val ∨
+        q.1.val + 1 = p.1.val then 1 else 0
 
-/-- Explicit multi-edge path instance (four nodes). -/
-example
-    (potentials : Fin 3 → (Fin 6 → ℝ) → (Fin 6 → ℝ) → ℝ)
-    (x : BlockState 4 6) :
-    BlockPathBanded (blockPathEdgeHessianSum potentials x) :=
-  blockPathEdgeHessianSum_pathBanded potentials x
+/-- The concrete nearest-neighbor block stencil is path-banded. -/
+theorem blockPathStencilMatrix_pathBanded {n d : ℕ} :
+    BlockPathBanded (blockPathStencilMatrix (n := n) (d := d)) := by
+  intro p q hFar
+  have hNoSupport :
+      ¬ (p.1.val = q.1.val ∨ p.1.val + 1 = q.1.val ∨
+          q.1.val + 1 = p.1.val) := by
+    intro hSupport
+    rcases hSupport with hEq | hEq | hEq <;> omega
+  simp [blockPathStencilMatrix, hNoSupport]
+
+/-- Explicit two-edge path stencil (three nodes). -/
+example :
+    BlockPathBanded (blockPathStencilMatrix (n := 3) (d := 6)) :=
+  blockPathStencilMatrix_pathBanded
+
+/-- Explicit multi-edge path stencil (four nodes). -/
+example :
+    BlockPathBanded (blockPathStencilMatrix (n := 4) (d := 6)) :=
+  blockPathStencilMatrix_pathBanded
 
 /-- First-edge source boundary for a three-node path. -/
 example : pathEdgeSource (0 : Fin 2) = (0 : Fin 3) := by rfl
