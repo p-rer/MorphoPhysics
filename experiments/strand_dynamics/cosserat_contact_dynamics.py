@@ -15,7 +15,6 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodDynamicState,
     RodMassProperties,
     block_tridiagonal_matvec,
-    solve_block_tridiagonal_spd,
     _configuration_from_increment,
     _kinetic_energy,
     _validate_state,
@@ -445,6 +444,72 @@ def apply_contact_augmented_operator(
     return output.reshape(values.shape)
 
 
+
+def _factor_path_preconditioner(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    blocks = np.asarray(diagonal, dtype=np.float64)
+    links = np.asarray(lower, dtype=np.float64)
+    if blocks.ndim != 3 or blocks.shape[1:] != (6, 6) or len(blocks) < 1:
+        raise ValueError("preconditioner diagonal must have shape (n, 6, 6)")
+    if links.shape != (len(blocks) - 1, 6, 6):
+        raise ValueError("preconditioner lower blocks have an incompatible shape")
+    if not np.all(np.isfinite(blocks)) or not np.all(np.isfinite(links)):
+        raise ValueError("preconditioner blocks must be finite")
+    for block in blocks:
+        scale = max(1.0, float(np.max(np.abs(block))))
+        if float(np.max(np.abs(block - block.T))) > 1e-10 * scale:
+            raise ValueError("preconditioner diagonal blocks must be symmetric")
+    cholesky = np.empty_like(blocks)
+    multipliers = np.empty_like(links)
+    schur = 0.5 * (blocks[0] + blocks[0].T)
+    try:
+        cholesky[0] = np.linalg.cholesky(schur)
+        for index in range(len(blocks) - 1):
+            multipliers[index] = np.linalg.solve(
+                schur, links[index].T
+            ).T
+            next_schur = blocks[index + 1] - multipliers[index] @ links[index].T
+            scale = max(1.0, float(np.max(np.abs(next_schur))))
+            if float(np.max(np.abs(next_schur - next_schur.T))) > 1e-10 * scale:
+                raise ValueError("preconditioner Schur complement lost symmetry")
+            schur = 0.5 * (next_schur + next_schur.T)
+            cholesky[index + 1] = np.linalg.cholesky(schur)
+    except np.linalg.LinAlgError as error:
+        raise np.linalg.LinAlgError("path preconditioner has a non-positive Schur pivot") from error
+    return cholesky, multipliers
+
+
+def _solve_factored_path_preconditioner(
+    factorization: tuple[np.ndarray, np.ndarray],
+    rhs: np.ndarray,
+) -> np.ndarray:
+    cholesky, multipliers = factorization
+    values = np.asarray(rhs, dtype=np.float64)
+    count = len(cholesky)
+    if values.shape not in ((count, 6), (count * 6,)) or not np.all(np.isfinite(values)):
+        raise ValueError("preconditioner rhs has an incompatible shape or non-finite values")
+    shape = values.shape
+    blocks = values.reshape(count, 6)
+    forward = np.empty_like(blocks)
+    for index in range(count):
+        value = blocks[index].copy()
+        if index > 0:
+            value -= multipliers[index - 1] @ forward[index - 1]
+        forward[index] = value
+    diagonal_solution = np.empty_like(blocks)
+    for index in range(count):
+        intermediate = np.linalg.solve(cholesky[index], forward[index])
+        diagonal_solution[index] = np.linalg.solve(cholesky[index].T, intermediate)
+    solution = diagonal_solution.copy()
+    for index in range(count - 2, -1, -1):
+        solution[index] -= multipliers[index].T @ solution[index + 1]
+    if not np.all(np.isfinite(solution)):
+        raise FloatingPointError("factored path preconditioner produced non-finite values")
+    return solution.reshape(shape)
+
+
 def solve_contact_augmented_pcg(
     system: dict[str, object],
     *,
@@ -474,8 +539,10 @@ def solve_contact_augmented_pcg(
     def apply(vector: np.ndarray) -> np.ndarray:
         return apply_contact_augmented_operator(vector, diagonal, lower, factors)
 
+    factorization = _factor_path_preconditioner(diagonal, lower)
+
     def precondition(vector: np.ndarray) -> np.ndarray:
-        return solve_block_tridiagonal_spd(diagonal, lower, vector).solution
+        return _solve_factored_path_preconditioner(factorization, vector)
 
     solution = np.zeros_like(rhs)
     residual = rhs.copy()
