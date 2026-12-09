@@ -950,4 +950,76 @@ inline RodStepResult implicit_euler_step(
   }
 }
 
+
+
+
+struct RodBatchInput {
+  DiscreteCosseratRod model;
+  RodDynamicState state;
+  RodMassProperties mass;
+  std::vector<Vec6> external_force;
+  ImplicitEulerOptions options;
+};
+
+inline std::vector<RodStepResult> implicit_euler_batch(
+    const std::vector<RodBatchInput>& inputs, double dt, bool parallel = false) {
+  if (!std::isfinite(dt) || !(dt > 0.0)) {
+    throw std::invalid_argument("batch dt must be finite and positive");
+  }
+  for (const auto& input : inputs) {
+    input.model.validate();
+    validate_state(input.model, input.state);
+    (void)rod::segment_strains(
+        input.model, input.state.positions, input.state.rotations);
+    input.mass.validate(input.state.positions.size());
+    input.options.validate();
+    if (input.external_force.size() != input.state.positions.size()) {
+      throw std::invalid_argument("batch external force dimensions do not match rod");
+    }
+    for (const auto& force : input.external_force) {
+      for (double value : force) {
+        if (!std::isfinite(value)) {
+          throw std::invalid_argument("batch external forces must be finite");
+        }
+      }
+    }
+    for (std::size_t node : input.options.fixed_nodes) {
+      if (node >= input.state.positions.size()) {
+        throw std::invalid_argument("batch fixed node index exceeds rod node count");
+      }
+      const Vec6 velocity = pack_velocity(input.state, node);
+      for (double value : velocity) {
+        if (std::abs(value) > 1e-12) {
+          throw std::invalid_argument("batch fixed-node velocities must be zero");
+        }
+      }
+    }
+  }
+
+  std::vector<RodStepResult> results(inputs.size());
+  const auto advance = [&](std::size_t index) {
+    try {
+      results[index] = implicit_euler_step(
+          inputs[index].model, inputs[index].state, inputs[index].mass, dt,
+          inputs[index].external_force, inputs[index].options);
+    } catch (const std::exception& error) {
+      results[index].state = inputs[index].state;
+      const double infinity = std::numeric_limits<double>::infinity();
+      results[index].diagnostics = failed_diagnostics(
+          std::string("step_exception: ") + error.what(), 0, infinity, infinity,
+          infinity, infinity, 0, infinity, infinity);
+    }
+  };
+#ifdef _OPENMP
+#pragma omp parallel for if(parallel) schedule(static)
+#else
+  (void)parallel;
+#endif
+  for (std::ptrdiff_t index = 0;
+       index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
+    advance(static_cast<std::size_t>(index));
+  }
+  return results;
+}
+
 }  // namespace morphophysics::dynamics
