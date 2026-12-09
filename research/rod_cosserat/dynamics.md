@@ -119,8 +119,26 @@ Position and rotation component errors are bounded by (2\times10^{-9}+2\times10^
 
 ### Independent-strand throughput measurement
 
-The C++ batch benchmark uses 32 independent strands, 16 nodes per strand, 3,072 generalized degrees of freedom, two OpenMP threads, one warm-up call per execution mode, and seven measured samples with serial/parallel order alternated. On the GitHub Actions runner used for this revision, median batch time was 6.533905 ms serially and 3.322164 ms in parallel, a measured speed ratio of 1.9668. The maximum nonlinear relative residual was (6.36\times10^{-10}), and the maximum recomputed linear relative residual was (4.69\times10^{-15}).
+The C++ batch benchmark records batch wall time and per-strand assembly, factorization, linear-solve, line-search, and total-step timings. Assembly time includes step-term preparation and nonlinear matrix assembly; linear-solve time includes the block solve and recomputed true-residual evaluation. Per-strand phase values are averaged across strands and summarized by the median across seven samples. Batch wall time includes batch prevalidation and parallel dispatch. Each mode receives one warm-up call, and serial/parallel measurement order alternates.
 
-These timings are specific to that runner, compiler, thread count, strand count, and discretization. They are evidence that the current independent-strand implementation parallelizes in this tested case, not a general performance guarantee. The benchmark excludes inter-strand contact and shared constraints.
+The current CI benchmark covers three configurations:
 
-The full Python unit-test workflow is skipped for C++-only changes and the deterministic Python reference-exporter path. The C++ workflow still runs those exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.
+| Strands × nodes | Generalized DOFs | Serial median | Parallel median | Speed ratio |
+|---|---:|---:|---:|---:|
+| 8 × 8 | 384 | 0.652754 ms | 0.455577 ms | 1.4328× |
+| 32 × 16 | 3,072 | 4.434745 ms | 2.253908 ms | 1.9676× |
+| 64 × 32 | 12,288 | 18.770695 ms | 9.266959 ms | 2.0256× |
+
+The recorded build environment was GCC 15.2.0 on an x86_64 GitHub Actions runner with an AMD EPYC 9V45 CPU, four available logical CPUs, and two OpenMP threads. The maximum nonlinear relative residuals for the three configurations were 3.25e-10, 6.36e-10, and 6.32e-10; maximum recomputed linear relative residuals were 2.15e-15, 4.69e-15, and 2.13e-14, respectively.
+
+Per-strand phase medians (assembly / factorization / linear solve / line search / total, in ms) were:
+
+| Strands × nodes | Serial phase means | Parallel phase means |
+|---|---|---|
+| 8 × 8 | 0.06148 / 0.00650 / 0.00236 / 0.00519 / 0.08037 | 0.08982 / 0.00724 / 0.00284 / 0.00649 / 0.11133 |
+| 32 × 16 | 0.10809 / 0.01075 / 0.00401 / 0.00806 / 0.13704 | 0.10792 / 0.01074 / 0.00402 / 0.00816 / 0.13694 |
+| 64 × 32 | 0.22270 / 0.02263 / 0.00927 / 0.01616 / 0.28526 | 0.22140 / 0.02231 / 0.00906 / 0.01586 / 0.28058 |
+
+The smallest configuration shows measurable parallel overhead in the per-strand phase averages, while batch wall time still improves. Larger tested configurations show approximately 1.97–2.03× wall-time speed ratios with two OpenMP threads. These measurements are specific to the listed runner, compiler, thread count, strand counts, and discretizations. They demonstrate scaling in these independent-strand cases only; they do not establish a general performance guarantee or include inter-strand contact and shared constraints.
+
+The full Python unit-test workflow is skipped for C++-only changes, deterministic reference-exporter changes, and this research report. The C++ workflow still runs the Python exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.
