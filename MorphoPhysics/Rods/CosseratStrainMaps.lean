@@ -159,6 +159,50 @@ theorem nodeChartedCosseratDiscretePathHessian_pathBanded
   exact blockPathEdgeHessianSum_pathBanded
     (nodeChartedCosseratDiscretePathPotentials charts edges) x
 
+
+/-- The total node-charted discrete Cosserat constitutive energy, assembled
+as the finite sum of its endpoint-local edge energies. -/
+def nodeChartedCosseratDiscretePathEnergySum
+    {n : ℕ}
+    (charts : CosseratNodeChartFamily n CosseratNodeConfiguration)
+    (edges : CosseratDiscreteEdgeFamily n) :
+    CosseratRodBlockState n → ℝ :=
+  blockPathEdgeEnergySum
+    (nodeChartedCosseratDiscretePathPotentials charts edges)
+
+/-- Under explicit termwise differentiability assumptions, the mixed
+derivative of the total node-charted Cosserat constitutive energy equals the
+corresponding entry of the assembled edge Hessian. -/
+theorem nodeChartedCosseratDiscretePathEnergySum_hessian_eq_assembled
+    {n : ℕ}
+    (charts : CosseratNodeChartFamily n CosseratNodeConfiguration)
+    (edges : CosseratDiscreteEdgeFamily n)
+    (x : CosseratRodBlockState n)
+    (i j : Fin n) (componentI componentJ : Fin 6)
+    (hInner : ∀ (s : ℝ) (edge : Fin (n - 1)),
+      DifferentiableAt ℝ
+        (fun t => blockPathEdgeEnergyTerm
+          (nodeChartedCosseratDiscretePathPotentials charts edges) edge
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x j componentJ s)
+            i componentI t))
+        (blockCoordinateUpdate x j componentJ s i componentI))
+    (hOuter : ∀ edge : Fin (n - 1),
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative
+          (blockPathEdgeEnergyTerm
+            (nodeChartedCosseratDiscretePathPotentials charts edges) edge)
+          (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ)) :
+    mixedBlockCoordinateDerivative
+      (nodeChartedCosseratDiscretePathEnergySum charts edges) x
+      i componentI j componentJ =
+    nodeChartedCosseratDiscretePathHessianSum charts edges x
+      (i, componentI) (j, componentJ) := by
+  exact blockPathEdgeEnergySum_hessian_eq_blockPathEdgeHessianSum
+    (nodeChartedCosseratDiscretePathPotentials charts edges)
+    x i componentI j componentJ hInner hOuter
+
 end
 
 end MorphoPhysics.Rods
