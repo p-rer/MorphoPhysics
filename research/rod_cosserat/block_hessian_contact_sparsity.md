@@ -300,3 +300,37 @@ specific contact energy is smooth across closest-feature switches, activation
 boundaries, or friction transitions. The resulting support theorem does not
 imply symmetry, positive definiteness, solver convergence, or a sparse
 factorization fill bound.
+
+
+## Quadratic Cosserat constitutive energy in Lean (2026-12-10)
+
+`MorphoPhysics/Rods/CosseratConstitutiveEnergy.lean` now records the
+constitutive energy form used by the current discrete Cosserat reference and
+native implementation. `CosseratEdgeConstitutiveEnergy` contains an edge rest
+length, endpoint-pair shear/stretch and curvature/twist strain maps, and the
+two 3x3 material stiffness matrices. Its energy is defined as
+
+`L/2 * (gammaᵀ Ks gamma + kappaᵀ Kb kappa)`.
+
+The strain maps are functions of exactly the two endpoint configurations.
+Fixed rest data, including rest shear and rest relative rotation, can be
+captured by those edge-specific functions. `CosseratEdgeConstitutiveFamily`
+provides one such model per path edge.
+
+The theorem
+`nodeChartedCosseratConstitutiveEdgeHessian_edgeSupported` instantiates the
+node-indexed chart support theorem for this quadratic constitutive form.
+`nodeChartedCosseratConstitutiveHessianSum_pathBanded` proves that the sum of
+the local constitutive edge Hessians has the block-tridiagonal path stencil.
+No symmetry or positive-definiteness condition is required for these support
+results.
+
+The remaining abstraction boundary is deliberate: the strain maps are still
+parameters. The Lean module does not yet define the actual matrix expression
+`R_i^T (x_{i+1}-x_i)/L_i - gamma_i^0` or the SO(3) logarithmic curvature
+strain, nor prove the analytic differential of that logarithm under the
+world-frame left retraction. The repository's Python/C++ formulas and
+finite-difference tests provide the implementation correspondence evidence;
+the next formalization increment must encode those maps and prove their
+coordinate convention, while retaining the explicit branch exclusion near
+the logarithm cut locus.
