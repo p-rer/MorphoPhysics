@@ -346,7 +346,7 @@ theorem blockPathBanded_add_blockContactHypergraphSupported
     have hSameVal := congrArg Fin.val hSame
     rcases hFar with h | h <;> omega
   simp [hRod p q hFar,
-    hContact p q hFar hNoCommonSupport]
+    hContact p q hDistinct hNoCommonSupport]
 
 end
 
