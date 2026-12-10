@@ -455,3 +455,21 @@ This establishes the exact-real matrix-exponential retraction and its
 SO(3) codomain. It does not yet identify the matrix exponential with the
 Rodrigues closed form used by Python/C++, nor derive the Fréchet derivative
 of the exponential or the principal-logarithm differential.
+
+## Concrete exponential chart composed with discrete Cosserat energy (2026-12-10)
+
+`CosseratSO3EnergyBridge.lean` now provides
+`cosseratSO3ExponentialNodeChartFamily`, which fixes every node's retraction
+to the proved matrix-exponential map rather than leaving it model-supplied.
+The bridge proves the zero-coordinate identity and transfers both the
+per-edge endpoint-support theorem and the assembled path-banded Hessian
+theorem to this concrete chart family and the existing explicit discrete
+Cosserat strain/constitutive energy definitions.
+
+The curvature logarithm in `CosseratDiscreteEdgeKinematics` remains a
+model-supplied total matrix function. The separate proof-carrying
+`CosseratSO3PrincipalLog` interface has an explicit admissible domain but is
+not yet wired into that energy constructor. The logarithm's local
+differentiability and its derivative formula remain unproved; therefore
+the structural Hessian support result must not be read as a proof that the
+physical principal-log energy is twice differentiable at every state.
