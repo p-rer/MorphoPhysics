@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows:
       - Python tests
-      - cpp-nightly.yml
+      - "C\\+\\+ solver tests and rod phase benchmark"
       - Block-banded LDLT solver research
       - Rod material-phase LDLT study
       - Spatial anisotropy research sweep
