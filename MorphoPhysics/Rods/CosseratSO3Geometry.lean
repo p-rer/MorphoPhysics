@@ -6,12 +6,6 @@ namespace MorphoPhysics.Rods
 
 noncomputable section
 
-/-- The matrix exponential of a real skew-symmetric 3x3 matrix is a
-proper rotation. Orthogonality follows from transpose/negation of the
-exponential. The determinant-one branch is selected by continuity along
-the path t ↦ exp(t A), starting at the identity. -/
-
-
 /-- A rotation vector in the Lie algebra coordinates used by the rod model. -/
 abbrev CosseratSO3Vector := Fin 3 → ℝ
 
@@ -35,7 +29,7 @@ structure CosseratSO3Retraction where
 
 section ConcreteSO3Exponential
 
-open scoped Matrix.Norms.Operator
+open scoped Matrix Matrix.Norms.Operator
 
 attribute [local instance] Matrix.linftyOpNormedAlgebra
 attribute [local instance] Matrix.linftyOpNormedRing
@@ -106,7 +100,12 @@ def cosseratSO3Exponential (v : CosseratSO3Vector) : CosseratSO3 :=
 @[simp] theorem cosseratSO3Exponential_zero :
     cosseratSO3Exponential (0 : CosseratSO3Vector) = 1 := by
   apply Subtype.ext
-  simp [cosseratSO3Exponential, cosseratSO3Hat]
+  have hzero : cosseratSO3Hat (0 : CosseratSO3Vector) =
+      (0 : Matrix (Fin 3) (Fin 3) ℝ) := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+  change NormedSpace.exp (cosseratSO3Hat 0) = 1
+  rw [hzero, NormedSpace.exp_zero]
 
 /-- A concrete world-frame SO(3) retraction given by Exp(δθ). -/
 def cosseratSO3ExponentialRetraction : CosseratSO3Retraction where
