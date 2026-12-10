@@ -177,6 +177,96 @@ theorem cosseratSO3TypedExponentialChartedPathHessian_pathBanded
   cosseratSO3ExponentialChartedDiscretePathHessian_pathBanded
     bases (cosseratSO3DiscreteEdgeFamilyToMatrix edges) x
 
+/-- The explicit transpose helper is the ordinary matrix transpose. -/
+theorem cosseratTranspose3_eq_matrixTranspose
+    (matrix : CosseratConstitutiveMatrix3) :
+    cosseratTranspose3 matrix = matrixᵀ := by
+  ext i j
+  rfl
+
+/-- The explicit multiplication helper is ordinary matrix multiplication. -/
+theorem cosseratMatrixMultiply3_eq_matrixMul
+    (left right : CosseratConstitutiveMatrix3) :
+    cosseratMatrixMultiply3 left right = left * right := by
+  ext i j
+  simp [cosseratMatrixMultiply3, Matrix.mul_apply]
+
+/-- Inversion in the proof-carrying SO(3) subtype is matrix transpose. -/
+theorem cosseratSO3_inv_val_transpose
+    (rotation : CosseratSO3) :
+    (rotation⁻¹).val = rotation.valᵀ := by
+  change star rotation.val = rotation.valᵀ
+  simp [star_eq_conjTranspose]
+
+/-- The group-level relative rotation and the explicit matrix-level
+relative-rotation formula have exactly the same matrix representation. -/
+theorem cosseratSO3RelativeEdgeRotation_matrix_eq
+    (left right restRelative : CosseratSO3) :
+    cosseratMatrixMultiply3
+        (cosseratMatrixMultiply3
+          (cosseratTranspose3 left.val) right.val)
+        (cosseratTranspose3 restRelative.val) =
+      (cosseratSO3RelativeEdgeRotation left right restRelative).val := by
+  rw [cosseratMatrixMultiply3_eq_matrixMul,
+    cosseratMatrixMultiply3_eq_matrixMul,
+    cosseratTranspose3_eq_matrixTranspose,
+    cosseratTranspose3_eq_matrixTranspose]
+  change left.valᵀ * right.val * restRelative.valᵀ =
+    ((left⁻¹ * right) * restRelative⁻¹).val
+  rw [cosseratSO3_inv_val_transpose left,
+    cosseratSO3_inv_val_transpose restRelative]
+  rfl
+
+/-- The legacy matrix-level relative-rotation expression for SO(3)-typed
+nodes and rest data is exactly the value of the typed group expression. -/
+theorem CosseratSO3DiscreteEdgeKinematics.relativeMatrix_eq_group
+    (edge : CosseratSO3DiscreteEdgeKinematics)
+    (left right : CosseratSO3NodeConfiguration) :
+    cosseratRelativeEdgeRotation edge.toMatrix
+        (cosseratSO3NodeConfigurationToMatrix left)
+        (cosseratSO3NodeConfigurationToMatrix right) =
+      (cosseratSO3RelativeEdgeRotation left.orientation right.orientation
+        edge.restRelativeRotation).val := by
+  simpa [cosseratRelativeEdgeRotation,
+    CosseratSO3DiscreteEdgeKinematics.toMatrix,
+    cosseratSO3NodeConfigurationToMatrix] using
+      cosseratSO3RelativeEdgeRotation_matrix_eq
+        left.orientation right.orientation edge.restRelativeRotation
+
+/-- The explicit matrix-level relative rotation is always in SO(3) when
+its node frames and rest-relative frame are proof-carrying SO(3) elements. -/
+theorem CosseratSO3DiscreteEdgeKinematics.relativeMatrix_mem_SO3
+    (edge : CosseratSO3DiscreteEdgeKinematics)
+    (left right : CosseratSO3NodeConfiguration) :
+    cosseratRelativeEdgeRotation edge.toMatrix
+        (cosseratSO3NodeConfigurationToMatrix left)
+        (cosseratSO3NodeConfigurationToMatrix right) ∈
+      Matrix.specialOrthogonalGroup (Fin 3) ℝ := by
+  rw [edge.relativeMatrix_eq_group left right]
+  exact (cosseratSO3RelativeEdgeRotation left.orientation right.orientation
+    edge.restRelativeRotation).property
+
+/-- On the principal-log domain, the legacy explicit curvature strain is
+exactly the typed SO(3) curvature strain, with no off-domain fallback. -/
+theorem CosseratSO3DiscreteEdgeKinematics.curvatureStrain_eq_typed
+    (edge : CosseratSO3DiscreteEdgeKinematics)
+    (left right : CosseratSO3NodeConfiguration)
+    (hDomain : edge.logarithm.principalDomain
+      (cosseratSO3RelativeEdgeRotation left.orientation right.orientation
+        edge.restRelativeRotation)) :
+    cosseratDiscreteCurvatureStrain edge.toMatrix
+        (cosseratSO3NodeConfigurationToMatrix left)
+        (cosseratSO3NodeConfigurationToMatrix right) =
+      cosseratSO3CurvatureStrain edge.logarithm left.orientation
+        right.orientation edge.restRelativeRotation hDomain edge.restLength := by
+  funext i
+  simp only [cosseratDiscreteCurvatureStrain, cosseratSO3CurvatureStrain,
+    CosseratSO3DiscreteEdgeKinematics.toMatrix]
+  rw [edge.relativeMatrix_eq_group left right]
+  rw [edge.toMatrix_logSO3_eq_value
+    (cosseratSO3RelativeEdgeRotation left.orientation right.orientation
+      edge.restRelativeRotation) hDomain]
+
 end
 
 end MorphoPhysics.Rods
