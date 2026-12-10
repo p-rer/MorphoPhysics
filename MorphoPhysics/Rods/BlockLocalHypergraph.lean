@@ -219,6 +219,135 @@ theorem blockLocalPotential_contactHypergraphSupported
   · exact blockLocalPotential_mixedDerivative_eq_zero_of_remote
       support potential x p.1 p.2 q.1 q.2 (Or.inl hp)
 
+
+/-- One interaction term in a finite contact-energy assembly. Each
+interaction receives only the node states in its own declared support. -/
+def blockContactLocalEnergyTerm {n d : ℕ} {ι : Type*}
+    (supports : ι → Finset (Fin n))
+    (potentials : ∀ interaction, (supports interaction → (Fin d → ℝ)) → ℝ)
+    (interaction : ι) (x : BlockState n d) : ℝ :=
+  blockLocalPotential (supports interaction) (potentials interaction) x
+
+/-- Total energy assembled from a finite family of contact interactions,
+each with its own finite node support. -/
+def blockContactLocalEnergySum {n d : ℕ} {ι : Type*}
+    (terms : Finset ι)
+    (supports : ι → Finset (Fin n))
+    (potentials : ∀ interaction, (supports interaction → (Fin d → ℝ)) → ℝ) :
+    BlockState n d → ℝ :=
+  finiteBlockEnergySum terms (blockContactLocalEnergyTerm supports potentials)
+
+/-- Under explicit termwise differentiability assumptions, the mixed
+derivative of a finite contact-energy sum equals the sum of its local
+interaction derivatives. -/
+theorem mixedBlockCoordinateDerivative_blockContactLocalEnergySum
+    {n d : ℕ} {ι : Type*}
+    (terms : Finset ι)
+    (supports : ι → Finset (Fin n))
+    (potentials : ∀ interaction, (supports interaction → (Fin d → ℝ)) → ℝ)
+    (x : BlockState n d)
+    (i : Fin n) (componentI : Fin d)
+    (j : Fin n) (componentJ : Fin d)
+    (hInner : ∀ (s : ℝ) (interaction : ι), interaction ∈ terms →
+      DifferentiableAt ℝ
+        (fun t => blockContactLocalEnergyTerm supports potentials interaction
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x j componentJ s)
+            i componentI t))
+        (blockCoordinateUpdate x j componentJ s i componentI))
+    (hOuter : ∀ (interaction : ι), interaction ∈ terms →
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative
+          (blockContactLocalEnergyTerm supports potentials interaction)
+          (blockCoordinateUpdate x j componentJ s) i componentI)
+        (x j componentJ)) :
+    mixedBlockCoordinateDerivative
+      (blockContactLocalEnergySum terms supports potentials) x
+      i componentI j componentJ =
+    ∑ interaction ∈ terms,
+      mixedBlockCoordinateDerivative
+        (blockContactLocalEnergyTerm supports potentials interaction) x
+        i componentI j componentJ := by
+  exact mixedBlockCoordinateDerivative_finiteBlockEnergySum
+    terms (blockContactLocalEnergyTerm supports potentials)
+    x i componentI j componentJ hInner hOuter
+
+/-- A finite sum of contact energies whose supports are declared contact
+hyperedges has no off-diagonal Hessian blocks outside the contact
+hypergraph. Differentiability is stated explicitly because this theorem
+identifies the derivative of the total energy with the sum of termwise
+derivatives. -/
+theorem blockContactLocalEnergySum_contactHypergraphSupported
+    {n d : ℕ} {ι : Type*}
+    (contacts : Finset (Finset (Fin n)))
+    (terms : Finset ι)
+    (supports : ι → Finset (Fin n))
+    (potentials : ∀ interaction, (supports interaction → (Fin d → ℝ)) → ℝ)
+    (x : BlockState n d)
+    (hSupport : ∀ interaction, interaction ∈ terms →
+      supports interaction ∈ contacts)
+    (i j : Fin n) (componentI componentJ : Fin d)
+    (hInner : ∀ (s : ℝ) (interaction : ι), interaction ∈ terms →
+      DifferentiableAt ℝ
+        (fun t => blockContactLocalEnergyTerm supports potentials interaction
+          (blockCoordinateUpdate
+            (blockCoordinateUpdate x j componentJ s)
+            i componentI t))
+        (blockCoordinateUpdate x j componentJ s i componentI))
+    (hOuter : ∀ (interaction : ι), interaction ∈ terms →
+      DifferentiableAt ℝ
+        (fun s => firstBlockCoordinateDerivative
+          (blockContactLocalEnergyTerm supports potentials interaction)
+          (blockCoordinateUpdate x j componentJ s) i componentI) 
+        (x j componentJ)) :
+    BlockContactHypergraphSupported contacts
+      (fun p q => mixedBlockCoordinateDerivative
+        (blockContactLocalEnergySum terms supports potentials) x
+        p.1 p.2 q.1 q.2) := by
+  intro p q hpq hNoCommonSupport
+  rw [mixedBlockCoordinateDerivative_blockContactLocalEnergySum
+    terms supports potentials x p.1 p.2 q.1 q.2
+    (by
+      intro s interaction hInteraction
+      exact hInner s interaction hInteraction)
+    (by
+      intro interaction hInteraction
+      exact hOuter interaction hInteraction)]
+  apply Finset.sum_eq_zero
+  intro interaction hInteraction
+  exact blockLocalPotential_contactHypergraphSupported
+    contacts (supports interaction) (potentials interaction) x
+    (hSupport interaction hInteraction) p q hpq hNoCommonSupport
+
+/-- Combined sparsity of a path-local rod Hessian and a contact-hypergraph
+Hessian. Off-diagonal blocks may occur on adjacent rod nodes or when both
+nodes belong to a declared contact support. -/
+def BlockPathContactHypergraphSupported {n d : ℕ}
+    (contacts : Finset (Finset (Fin n)))
+    (A : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ) : Prop :=
+  ∀ p q,
+    (p.1.val + 1 < q.1.val ∨ q.1.val + 1 < p.1.val) →
+    (∀ support, support ∈ contacts →
+      ¬ (p.1 ∈ support ∧ q.1 ∈ support)) →
+    A p q = 0
+
+/-- Adding a path-banded rod contribution to a contact-hypergraph-supported
+contribution yields precisely the union of their allowed block patterns. -/
+theorem blockPathBanded_add_blockContactHypergraphSupported
+    {n d : ℕ}
+    (contacts : Finset (Finset (Fin n)))
+    {A B : Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ}
+    (hRod : BlockPathBanded A)
+    (hContact : BlockContactHypergraphSupported contacts B) :
+    BlockPathContactHypergraphSupported contacts (A + B) := by
+  intro p q hFar hNoCommonSupport
+  have hDistinct : p.1 ≠ q.1 := by
+    intro hSame
+    have hSameVal := congrArg Fin.val hSame
+    rcases hFar with h | h <;> omega
+  simp [hRod p q hFar,
+    hContact p q hFar hNoCommonSupport]
+
 end
 
 end MorphoPhysics.Rods
