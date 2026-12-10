@@ -230,10 +230,11 @@ structure CosseratSO3PrincipalLog where
 as the principal logarithm only on the explicitly declared open domain. The
 zero value outside the domain is solely an extension for compatibility with
 the total matrix-level energy interface. -/
-def CosseratSO3PrincipalLog.totalizedValue
+noncomputable def CosseratSO3PrincipalLog.totalizedValue
     (logarithm : CosseratSO3PrincipalLog)
-    (rotation : CosseratSO3) : CosseratSO3Vector :=
-  if h : logarithm.principalDomain rotation then
+    (rotation : CosseratSO3) : CosseratSO3Vector := by
+  classical
+  exact if h : logarithm.principalDomain rotation then
     logarithm.value rotation h
   else 0
 
@@ -244,15 +245,17 @@ theorem CosseratSO3PrincipalLog.totalizedValue_eq
     (rotation : CosseratSO3)
     (hDomain : logarithm.principalDomain rotation) :
     logarithm.totalizedValue rotation = logarithm.value rotation hDomain := by
-  simp [totalizedValue, hDomain]
+  unfold CosseratSO3PrincipalLog.totalizedValue
+  rw [dif_pos hDomain]
 
 /-- Matrix-level adapter for the principal logarithm. Non-SO(3) matrices and
 SO(3) matrices outside the declared branch domain are assigned zero only to
 make the legacy energy interface total. -/
-def CosseratSO3PrincipalLog.matrixExtension
+noncomputable def CosseratSO3PrincipalLog.matrixExtension
     (logarithm : CosseratSO3PrincipalLog)
-    (matrix : CosseratConstitutiveMatrix3) : CosseratSO3Vector :=
-  if h : matrix ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ then
+    (matrix : CosseratConstitutiveMatrix3) : CosseratSO3Vector := by
+  classical
+  exact if h : matrix ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ then
     logarithm.totalizedValue ⟨matrix, h⟩
   else 0
 
@@ -265,7 +268,9 @@ theorem CosseratSO3PrincipalLog.matrixExtension_eq_value
     (hDomain : logarithm.principalDomain ⟨matrix, hSO3⟩) :
     logarithm.matrixExtension matrix =
       logarithm.value ⟨matrix, hSO3⟩ hDomain := by
-  simp [matrixExtension, totalizedValue, hSO3, hDomain]
+  unfold CosseratSO3PrincipalLog.matrixExtension
+  rw [dif_pos hSO3]
+  exact logarithm.totalizedValue_eq ⟨matrix, hSO3⟩ hDomain
 
 /-- Curvature strain is only constructed when the relative rotation lies in
 the declared principal-logarithm domain. -/
