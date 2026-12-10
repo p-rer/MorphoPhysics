@@ -222,8 +222,55 @@ the branch/cut-locus convention cannot be silently widened.  This structure
 does not yet assert a differential formula. -/
 structure CosseratSO3PrincipalLog where
   principalDomain : CosseratSO3 → Prop
+  domain_isOpen : IsOpen {rotation | principalDomain rotation}
   value : (rotation : CosseratSO3) → principalDomain rotation →
     CosseratSO3Vector
+
+/-- A total extension of the principal logarithm. Its value is meaningful
+as the principal logarithm only on the explicitly declared open domain. The
+zero value outside the domain is solely an extension for compatibility with
+the total matrix-level energy interface. -/
+noncomputable def CosseratSO3PrincipalLog.totalizedValue
+    (logarithm : CosseratSO3PrincipalLog)
+    (rotation : CosseratSO3) : CosseratSO3Vector := by
+  classical
+  exact if h : logarithm.principalDomain rotation then
+    logarithm.value rotation h
+  else 0
+
+/-- On the declared principal domain, totalization agrees exactly with the
+proof-carrying principal logarithm. -/
+theorem CosseratSO3PrincipalLog.totalizedValue_eq
+    (logarithm : CosseratSO3PrincipalLog)
+    (rotation : CosseratSO3)
+    (hDomain : logarithm.principalDomain rotation) :
+    logarithm.totalizedValue rotation = logarithm.value rotation hDomain := by
+  unfold CosseratSO3PrincipalLog.totalizedValue
+  rw [dif_pos hDomain]
+
+/-- Matrix-level adapter for the principal logarithm. Non-SO(3) matrices and
+SO(3) matrices outside the declared branch domain are assigned zero only to
+make the legacy energy interface total. -/
+noncomputable def CosseratSO3PrincipalLog.matrixExtension
+    (logarithm : CosseratSO3PrincipalLog)
+    (matrix : CosseratConstitutiveMatrix3) : CosseratSO3Vector := by
+  classical
+  exact if h : matrix ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ then
+    logarithm.totalizedValue ⟨matrix, h⟩
+  else 0
+
+/-- The matrix adapter agrees with the principal logarithm on SO(3) and
+inside the explicitly declared open branch domain. -/
+theorem CosseratSO3PrincipalLog.matrixExtension_eq_value
+    (logarithm : CosseratSO3PrincipalLog)
+    (matrix : CosseratConstitutiveMatrix3)
+    (hSO3 : matrix ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ)
+    (hDomain : logarithm.principalDomain ⟨matrix, hSO3⟩) :
+    logarithm.matrixExtension matrix =
+      logarithm.value ⟨matrix, hSO3⟩ hDomain := by
+  unfold CosseratSO3PrincipalLog.matrixExtension
+  rw [dif_pos hSO3]
+  exact logarithm.totalizedValue_eq ⟨matrix, hSO3⟩ hDomain
 
 /-- Curvature strain is only constructed when the relative rotation lies in
 the declared principal-logarithm domain. -/
