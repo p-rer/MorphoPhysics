@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows:
       - Python tests
-      - C++ solver tests and rod phase benchmark
+      - cpp-nightly.yml
       - Block-banded LDLT solver research
       - Rod material-phase LDLT study
     types: [completed]
