@@ -286,8 +286,8 @@ theorem blockContactLocalEnergySum_contactHypergraphSupported
     (x : BlockState n d)
     (hSupport : ∀ interaction, interaction ∈ terms →
       supports interaction ∈ contacts)
-    (i j : Fin n) (componentI componentJ : Fin d)
-    (hInner : ∀ (s : ℝ) (i j : Fin n) (interaction : ι),
+    (hInner : ∀ (s : ℝ) (i j : Fin n)
+      (componentI componentJ : Fin d) (interaction : ι),
       interaction ∈ terms →
       DifferentiableAt ℝ
         (fun t => blockContactLocalEnergyTerm supports potentials interaction
@@ -295,7 +295,8 @@ theorem blockContactLocalEnergySum_contactHypergraphSupported
             (blockCoordinateUpdate x j componentJ s)
             i componentI t))
         (blockCoordinateUpdate x j componentJ s i componentI))
-    (hOuter : ∀ (i j : Fin n) (interaction : ι),
+    (hOuter : ∀ (i j : Fin n)
+      (componentI componentJ : Fin d) (interaction : ι),
       interaction ∈ terms →
       DifferentiableAt ℝ
         (fun s => firstBlockCoordinateDerivative
@@ -314,10 +315,10 @@ theorem blockContactLocalEnergySum_contactHypergraphSupported
     terms supports potentials x p.1 p.2 q.1 q.2
     (by
       intro s interaction hInteraction
-      exact hInner s p.1 q.1 interaction hInteraction)
+      exact hInner s p.1 q.1 p.2 q.2 interaction hInteraction)
     (by
       intro interaction hInteraction
-      exact hOuter p.1 q.1 interaction hInteraction)]
+      exact hOuter p.1 q.1 p.2 q.2 interaction hInteraction)]
   apply Finset.sum_eq_zero
   intro interaction hInteraction
   exact blockLocalPotential_contactHypergraphSupported
