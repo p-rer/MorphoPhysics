@@ -473,3 +473,21 @@ not yet wired into that energy constructor. The logarithm's local
 differentiability and its derivative formula remain unproved; therefore
 the structural Hessian support result must not be read as a proof that the
 physical principal-log energy is twice differentiable at every state.
+
+## Open principal-log domain and typed edge adapter (2026-12-10)
+
+`CosseratSO3PrincipalLog` now carries an explicit open-domain proof. Its
+matrix adapter agrees with the proof-carrying principal value on SO(3)
+rotations inside that domain and uses zero only as a total extension outside
+it. `CosseratSO3DiscreteEdgeKinematics` stores the rest-relative rotation as
+an SO(3) element and retains the typed logarithm object; its conversion to
+the existing matrix-level edge energy preserves the principal-log value
+whenever the relative matrix is in the declared domain.
+
+The adapter is a compatibility layer, not a proof of smoothness across the
+domain boundary. The physical curvature energy is only represented by the
+principal-log formula where the relative rotation is SO(3) and lies in the
+declared domain. A remaining proof obligation is to show that the existing
+matrix relative-rotation expression agrees with the typed SO(3) group
+expression, and to derive local differentiability and the inverse-left-
+Jacobian formula there.
