@@ -372,3 +372,36 @@ assumptions, `nodeChartedCosseratDiscretePathEnergySum_hessian_eq_assembled`
 identifies its mixed coordinate derivative with the corresponding entry of
 the assembled edge Hessian. This separates the energy-to-assembly calculus
 obligation from the independent edge-support theorem.
+
+
+## SO(3) node-chart domain (2026-12-10)
+
+`MorphoPhysics/Rods/CosseratSO3Geometry.lean` introduces the real
+three-dimensional matrix special orthogonal group using Mathlib's
+`Matrix.specialOrthogonalGroup (Fin 3) ℝ`. A Cosserat node orientation is
+now representable as an element of this subtype, whose invariant includes
+orthogonality and determinant one.
+
+The `CosseratSO3Retraction` interface maps a three-component rotation
+coordinate to an SO(3) element and records the zero-increment identity.
+`cosseratWorldLeftRotationUpdate` multiplies this increment on the left of
+the base orientation. Its matrix representation and preservation of
+orthogonality/determinant one are proved directly from the group structure.
+The six-coordinate node chart combines world translation with this
+node-specific left rotation update; its zero-coordinate identity and
+proper-rotation output are formalized.
+
+The relative edge rotation is also constructed within SO(3), including the
+rest-relative rotation inverse. The principal logarithm is now typed as a
+partial mathematical operation over an explicit admissible subset of SO(3),
+rather than an unconstrained function on arbitrary 3x3 matrices. The domain
+predicate remains model-supplied: this increment does not yet prove a
+numerical angle bound, construct the matrix exponential, or establish the
+logarithm's differential. In particular, the inverse-left-Jacobian formula
+used by Python and C++ remains a separate analytic correspondence task.
+
+This formalization is an exact-real algebraic domain guarantee. It does not
+verify floating-point orthogonality tolerances, the Rodrigues implementation,
+or runtime branch rejection. The Python/C++ references use finite-value and
+orthogonality/determinant checks and reject inputs within 1e-6 radians of the
+pi cut locus; these numerical policies remain implementation-level evidence.

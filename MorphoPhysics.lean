@@ -10,3 +10,4 @@ import MorphoPhysics.Rods.BlockLocalCharts
 import MorphoPhysics.Rods.BlockLocalHypergraph
 import MorphoPhysics.Rods.CosseratConstitutiveEnergy
 import MorphoPhysics.Rods.CosseratStrainMaps
+import MorphoPhysics.Rods.CosseratSO3Geometry
