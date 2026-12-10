@@ -106,13 +106,6 @@ theorem cosseratSO3RelativeEdgeRotation_isProper
       Matrix.specialOrthogonalGroup (Fin 3) ℝ :=
   (cosseratSO3RelativeEdgeRotation left right restRelative).property
 
-/-- The relative edge rotation has the matrix order used by the discrete
-Cosserat curvature strain. -/
-@[simp] theorem cosseratSO3RelativeEdgeRotation_val
-    (left right restRelative : CosseratSO3) :
-    (cosseratSO3RelativeEdgeRotation left right restRelative).val =
-      left.val⁻¹ * right.val * restRelative.val⁻¹ := rfl
-
 /-- A principal logarithm is defined only on an explicit admissible subset
 of SO(3).  The predicate is intentionally supplied by the model so that
 the branch/cut-locus convention cannot be silently widened.  This structure
