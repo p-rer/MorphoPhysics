@@ -1,5 +1,6 @@
 import MorphoPhysics.Rods.CosseratStrainMaps
 import Mathlib.LinearAlgebra.UnitaryGroup
+import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 
 namespace MorphoPhysics.Rods
 
@@ -25,6 +26,96 @@ separate obligations. -/
 structure CosseratSO3Retraction where
   increment : CosseratSO3Vector → CosseratSO3
   increment_zero : increment 0 = 1
+
+section ConcreteSO3Exponential
+
+open scoped Matrix Matrix.Norms.Operator
+
+attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedRing
+attribute [local instance] Matrix.instCompleteSpace
+
+theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
+    (A : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : Aᵀ = -A) :
+    NormedSpace.exp A ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ := by
+  have htranspose (t : ℝ) :
+      (t • A)ᵀ = -(t • A) := by
+    simp [Matrix.transpose_smul, hA, smul_neg]
+  have horth (t : ℝ) :
+      NormedSpace.exp (t • A) *
+          (NormedSpace.exp (t • A))ᵀ = 1 := by
+    rw [← Matrix.exp_transpose, htranspose t, Matrix.exp_neg,
+      Matrix.nonsing_inv_eq_ringInverse]
+    exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp (t • A))
+  let f : ℝ → ℝ := fun t => (NormedSpace.exp (t • A)).det
+  have hfcont : Continuous f := by
+    fun_prop
+  have hdetSq (t : ℝ) : f t ^ 2 = 1 := by
+    have h := congrArg Matrix.det (horth t)
+    simpa [f, Matrix.det_mul, Matrix.det_transpose, pow_two] using h
+  have hfzero : f 0 = 1 := by
+    simp [f]
+  have hfOne : f 1 = 1 := by
+    have hcases : f 1 = 1 ∨ f 1 = -1 := by
+      apply (mul_self_eq_one_iff).mp
+      simpa [pow_two] using hdetSq 1
+    rcases hcases with h | h
+    · exact h
+    · exfalso
+      have hzero : (0 : ℝ) ∈ Set.Icc (f 1) (f 0) := by
+        rw [h, hfzero]
+        norm_num
+      have himage :
+          (0 : ℝ) ∈ f '' Set.Icc (0 : ℝ) 1 :=
+        intermediate_value_Icc' (by norm_num) hfcont.continuousOn hzero
+      change ∃ t ∈ Set.Icc (0 : ℝ) 1, f t = 0 at himage
+      obtain ⟨t, ht, hft⟩ := himage
+      have hsq := hdetSq t
+      rw [hft] at hsq
+      norm_num at hsq
+  have hdet : (NormedSpace.exp A).det = 1 := by
+    simpa [f] using hfOne
+  have horthOne :
+      NormedSpace.exp A ∈ Matrix.orthogonalGroup (Fin 3) ℝ := by
+    rw [Matrix.mem_orthogonalGroup_iff]
+    simpa using horth 1
+  exact Matrix.mem_specialOrthogonalGroup_iff.mpr ⟨horthOne, hdet⟩
+
+/-- The skew matrix associated with a three-component rotation vector. -/
+def cosseratSO3Hat (v : CosseratSO3Vector) :
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  !![0, -v 2, v 1; v 2, 0, -v 0; -v 1, v 0, 0]
+
+/-- The hat map takes rotation vectors into the Lie algebra so(3). -/
+theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
+    (cosseratSO3Hat v)ᵀ = -cosseratSO3Hat v := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+
+/-- The concrete SO(3) exponential, defined by the matrix exponential of
+the skew matrix associated with the rotation vector. -/
+def cosseratSO3Exponential (v : CosseratSO3Vector) : CosseratSO3 :=
+  ⟨NormedSpace.exp (cosseratSO3Hat v),
+    matrixExponential_mem_specialOrthogonalGroup_of_skew
+      (cosseratSO3Hat v) (cosseratSO3Hat_skew v)⟩
+
+@[simp] theorem cosseratSO3Exponential_zero :
+    cosseratSO3Exponential (0 : CosseratSO3Vector) = 1 := by
+  apply Subtype.ext
+  have hzero : cosseratSO3Hat (0 : CosseratSO3Vector) =
+      (0 : Matrix (Fin 3) (Fin 3) ℝ) := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+  change NormedSpace.exp (cosseratSO3Hat 0) = 1
+  rw [hzero, NormedSpace.exp_zero]
+
+/-- A concrete world-frame SO(3) retraction given by Exp(δθ). -/
+def cosseratSO3ExponentialRetraction : CosseratSO3Retraction where
+  increment := cosseratSO3Exponential
+  increment_zero := cosseratSO3Exponential_zero
+
+end ConcreteSO3Exponential
 
 /-- World-frame left multiplication of a base orientation by a
 rotation-valued increment. -/

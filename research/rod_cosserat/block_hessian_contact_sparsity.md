@@ -438,3 +438,20 @@ The remaining formal obligation is to define the exponential/retraction
 differential and derive the principal logarithm differential on an explicit
 open domain excluding the π cut locus. Runtime validation tolerances and
 native assembly correspondence remain implementation-level checks.
+
+## Concrete SO(3) exponential retraction (2026-12-10)
+
+`CosseratSO3Geometry.lean` now defines the hat map from a rotation vector to
+a skew-symmetric 3x3 matrix and defines the node increment by the matrix
+exponential of that skew matrix. The proof that the result lies in SO(3)
+uses two separate arguments: transpose/negation of the exponential proves
+orthogonality, while continuity of `det(exp(t A))` along `t ∈ [0,1]`
+selects determinant +1 from the two possible orthogonal determinant values.
+The zero-increment identity is then derived from `exp(0) = I`; the chart no
+longer needs an arbitrary user-supplied increment function for its standard
+concrete instance.
+
+This establishes the exact-real matrix-exponential retraction and its
+SO(3) codomain. It does not yet identify the matrix exponential with the
+Rodrigues closed form used by Python/C++, nor derive the Fréchet derivative
+of the exponential or the principal-logarithm differential.
