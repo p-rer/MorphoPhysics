@@ -305,6 +305,9 @@ theorem blockContactLocalEnergySum_contactHypergraphSupported
         (blockContactLocalEnergySum terms supports potentials) x
         p.1 p.2 q.1 q.2) := by
   intro p q hpq hNoCommonSupport
+  change mixedBlockCoordinateDerivative
+    (blockContactLocalEnergySum terms supports potentials) x
+    p.1 p.2 q.1 q.2 = 0
   rw [mixedBlockCoordinateDerivative_blockContactLocalEnergySum
     terms supports potentials x p.1 p.2 q.1 q.2
     (by
