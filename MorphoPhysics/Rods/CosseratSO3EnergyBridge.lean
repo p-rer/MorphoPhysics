@@ -69,6 +69,53 @@ theorem cosseratSO3ChartedDiscretePathHessian_pathBanded
   exact nodeChartedCosseratDiscretePathHessian_pathBanded
     (cosseratSO3NodeChartFamily retractions bases) edges x
 
+/-- Node-indexed chart family using the concrete matrix-exponential
+retraction at every node. This is the standard SO(3) chart family for the
+explicit discrete Cosserat energy bridge. -/
+def cosseratSO3ExponentialNodeChartFamily
+    {n : ℕ}
+    (bases : Fin n → CosseratSO3NodeConfiguration) :
+    CosseratNodeChartFamily n CosseratNodeConfiguration :=
+  cosseratSO3NodeChartFamily
+    (fun _ => cosseratSO3ExponentialRetraction) bases
+
+/-- The concrete exponential chart has the expected base configuration at
+zero local coordinates. -/
+theorem cosseratSO3ExponentialNodeChartFamily_zero
+    {n : ℕ}
+    (bases : Fin n → CosseratSO3NodeConfiguration)
+    (node : Fin n) :
+    cosseratSO3ExponentialNodeChartFamily bases node 0 =
+      cosseratSO3NodeConfigurationToMatrix (bases node) :=
+  cosseratSO3NodeChartFamily_zero
+    (fun _ => cosseratSO3ExponentialRetraction) bases node
+
+/-- Explicit discrete Cosserat edge Hessians have endpoint support under
+the concrete matrix-exponential SO(3) charts. -/
+theorem cosseratSO3ExponentialChartedDiscreteEdgeHessian_edgeSupported
+    {n : ℕ}
+    (bases : Fin n → CosseratSO3NodeConfiguration)
+    (edges : CosseratDiscreteEdgeFamily n)
+    (x : CosseratRodBlockState n) (edge : Fin (n - 1)) :
+    BlockEdgeSupported edge
+      (nodeChartedCosseratDiscreteEdgeHessian
+        (cosseratSO3ExponentialNodeChartFamily bases) edges x edge) :=
+  cosseratSO3ChartedDiscreteEdgeHessian_edgeSupported
+    (fun _ => cosseratSO3ExponentialRetraction) bases edges x edge
+
+/-- The assembled explicit discrete Cosserat Hessian is block-tridiagonal
+under the concrete matrix-exponential SO(3) charts. -/
+theorem cosseratSO3ExponentialChartedDiscretePathHessian_pathBanded
+    {n : ℕ}
+    (bases : Fin n → CosseratSO3NodeConfiguration)
+    (edges : CosseratDiscreteEdgeFamily n)
+    (x : CosseratRodBlockState n) :
+    BlockPathBanded
+      (nodeChartedCosseratDiscretePathHessianSum
+        (cosseratSO3ExponentialNodeChartFamily bases) edges x) :=
+  cosseratSO3ChartedDiscretePathHessian_pathBanded
+    (fun _ => cosseratSO3ExponentialRetraction) bases edges x
+
 end
 
 end MorphoPhysics.Rods
