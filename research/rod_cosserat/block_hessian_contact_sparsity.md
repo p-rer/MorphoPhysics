@@ -491,3 +491,19 @@ declared domain. A remaining proof obligation is to show that the existing
 matrix relative-rotation expression agrees with the typed SO(3) group
 expression, and to derive local differentiability and the inverse-left-
 Jacobian formula there.
+
+## Typed/matrix relative-rotation identity (2026-12-10)
+
+The SO(3) energy bridge now proves that the legacy matrix-level relative
+rotation `R_i^T R_{i+1} (R_i^0{}^T R_{i+1}^0)^T` is exactly the matrix
+representation of the typed group expression
+`R_i^{-1} R_{i+1} (R_i^0{}^{-1} R_{i+1}^0)^{-1}` for SO(3)-typed node
+orientations and rest-relative rotations. Consequently, the matrix relative
+rotation is itself in SO(3), so the principal-log adapter does not take its
+non-SO(3) fallback on these typed states.
+
+On the declared principal-log domain, a further theorem equates the
+legacy explicit curvature strain to the typed SO(3) curvature strain.
+This closes the representation-conversion gap for the relative rotation
+and the value of the curvature strain. It does not yet establish the
+differentiability of that strain or the inverse-left-Jacobian formula.
