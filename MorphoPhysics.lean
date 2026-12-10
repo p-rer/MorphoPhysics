@@ -6,3 +6,4 @@ import MorphoPhysics.Solvers.RodPhaseBatch
 import MorphoPhysics.Rods.LocalSparsity
 import MorphoPhysics.Rods.LocalEnergyDerivatives
 import MorphoPhysics.Rods.BlockLocalEnergyDerivatives
+import MorphoPhysics.Rods.BlockLocalCharts
