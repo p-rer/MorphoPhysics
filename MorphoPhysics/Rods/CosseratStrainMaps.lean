@@ -125,6 +125,28 @@ theorem nodeChartedCosseratDiscreteEdgeHessian_edgeSupported
   exact nodeChartedCosseratPathEdgeHessian_edgeSupported
     charts (cosseratDiscretePathPotentials edges) x edge
 
+/-- The explicit edge potentials after applying the node-specific local
+charts at the two path endpoints. -/
+def nodeChartedCosseratDiscretePathPotentials
+    {n : ℕ}
+    (charts : CosseratNodeChartFamily n CosseratNodeConfiguration)
+    (edges : CosseratDiscreteEdgeFamily n) :
+    Fin (n - 1) → (Fin 6 → ℝ) → (Fin 6 → ℝ) → ℝ :=
+  fun edge left right => cosseratDiscreteEdgeEnergy (edges edge)
+    (charts (pathEdgeSource edge) left)
+    (charts (pathEdgeTarget edge) right)
+
+/-- The assembled Hessian of the explicit node-charted discrete Cosserat
+edge energies. -/
+def nodeChartedCosseratDiscretePathHessianSum
+    {n : ℕ}
+    (charts : CosseratNodeChartFamily n CosseratNodeConfiguration)
+    (edges : CosseratDiscreteEdgeFamily n)
+    (x : CosseratRodBlockState n) :
+    Matrix (Fin n × Fin 6) (Fin n × Fin 6) ℝ :=
+  blockPathEdgeHessianSum
+    (nodeChartedCosseratDiscretePathPotentials charts edges) x
+
 /-- The assembled Hessian of the explicit discrete Cosserat edge energies
 has the block-tridiagonal path stencil under node-indexed charts. -/
 theorem nodeChartedCosseratDiscretePathHessian_pathBanded
@@ -133,17 +155,9 @@ theorem nodeChartedCosseratDiscretePathHessian_pathBanded
     (edges : CosseratDiscreteEdgeFamily n)
     (x : CosseratRodBlockState n) :
     BlockPathBanded
-      (blockPathEdgeHessianSum
-        (cosseratDiscretePathPotentials
-          (fun edge =>
-            { restLength := (edges edge).restLength
-              restShear := (edges edge).restShear
-              restRelativeRotation := (edges edge).restRelativeRotation
-              logSO3 := (edges edge).logSO3
-              shearStiffness := (edges edge).shearStiffness
-              curvatureStiffness := (edges edge).curvatureStiffness })) x) := by
+      (nodeChartedCosseratDiscretePathHessianSum charts edges x) := by
   exact blockPathEdgeHessianSum_pathBanded
-    (cosseratDiscretePathPotentials edges) x
+    (nodeChartedCosseratDiscretePathPotentials charts edges) x
 
 end
 
