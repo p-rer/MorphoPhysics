@@ -116,6 +116,67 @@ theorem cosseratSO3ExponentialChartedDiscretePathHessian_pathBanded
   cosseratSO3ChartedDiscretePathHessian_pathBanded
     (fun _ => cosseratSO3ExponentialRetraction) bases edges x
 
+/-- SO(3)-typed edge kinematics. The rest-relative frame and principal-log
+domain are proof-carrying SO(3) objects; the matrix adapter below exists only
+to reuse the established explicit strain-map and energy definitions. -/
+structure CosseratSO3DiscreteEdgeKinematics where
+  restLength : ℝ
+  restShear : CosseratStrain3
+  restRelativeRotation : CosseratSO3
+  logarithm : CosseratSO3PrincipalLog
+  shearStiffness : CosseratConstitutiveMatrix3
+  curvatureStiffness : CosseratConstitutiveMatrix3
+
+/-- Adapt SO(3)-typed edge data to the existing matrix-level edge interface.
+The logarithm adapter agrees with the principal value on its declared open
+domain and is totalized elsewhere solely for the legacy total function type. -/
+def CosseratSO3DiscreteEdgeKinematics.toMatrix
+    (edge : CosseratSO3DiscreteEdgeKinematics) :
+    CosseratDiscreteEdgeKinematics where
+  restLength := edge.restLength
+  restShear := edge.restShear
+  restRelativeRotation := edge.restRelativeRotation.val
+  logSO3 := edge.logarithm.matrixExtension
+  shearStiffness := edge.shearStiffness
+  curvatureStiffness := edge.curvatureStiffness
+
+/-- On an admissible SO(3) rotation, the matrix-level edge adapter returns
+the proof-carrying principal logarithm, not the off-domain extension. -/
+theorem CosseratSO3DiscreteEdgeKinematics.toMatrix_logSO3_eq_value
+    (edge : CosseratSO3DiscreteEdgeKinematics)
+    (rotation : CosseratSO3)
+    (hDomain : edge.logarithm.principalDomain rotation) :
+    edge.toMatrix.logSO3 rotation.val =
+      edge.logarithm.value rotation hDomain :=
+  edge.logarithm.matrixExtension_eq_value
+    rotation.val rotation.property hDomain
+
+/-- A finite family of SO(3)-typed edge models. -/
+abbrev CosseratSO3DiscreteEdgeFamily (n : ℕ) :=
+  Fin (n - 1) → CosseratSO3DiscreteEdgeKinematics
+
+/-- Convert a finite SO(3)-typed edge family to the established matrix
+energy interface without erasing the typed logarithm domain from the
+source model. -/
+def cosseratSO3DiscreteEdgeFamilyToMatrix
+    {n : ℕ} (edges : CosseratSO3DiscreteEdgeFamily n) :
+    CosseratDiscreteEdgeFamily n :=
+  fun edge => (edges edge).toMatrix
+
+/-- The concrete exponential chart retains the structural path-banded
+Hessian theorem for SO(3)-typed edge data. -/
+theorem cosseratSO3TypedExponentialChartedPathHessian_pathBanded
+    {n : ℕ}
+    (bases : Fin n → CosseratSO3NodeConfiguration)
+    (edges : CosseratSO3DiscreteEdgeFamily n)
+    (x : CosseratRodBlockState n) :
+    BlockPathBanded
+      (nodeChartedCosseratDiscretePathHessianSum
+        (cosseratSO3ExponentialNodeChartFamily bases)
+        (cosseratSO3DiscreteEdgeFamilyToMatrix edges) x) :=
+  cosseratSO3ExponentialChartedDiscretePathHessian_pathBanded
+    bases (cosseratSO3DiscreteEdgeFamilyToMatrix edges) x
+
 end
 
 end MorphoPhysics.Rods
