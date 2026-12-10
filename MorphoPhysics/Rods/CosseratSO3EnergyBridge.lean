@@ -2,6 +2,8 @@ import MorphoPhysics.Rods.CosseratSO3Geometry
 
 namespace MorphoPhysics.Rods
 
+open scoped Matrix
+
 noncomputable section
 
 /-- Forget the proof-carrying SO(3) subtype while retaining its matrix
@@ -260,8 +262,7 @@ theorem CosseratSO3DiscreteEdgeKinematics.curvatureStrain_eq_typed
       cosseratSO3CurvatureStrain edge.logarithm left.orientation
         right.orientation edge.restRelativeRotation hDomain edge.restLength := by
   funext i
-  simp only [cosseratDiscreteCurvatureStrain, cosseratSO3CurvatureStrain,
-    CosseratSO3DiscreteEdgeKinematics.toMatrix]
+  simp only [cosseratDiscreteCurvatureStrain, cosseratSO3CurvatureStrain]
   rw [edge.relativeMatrix_eq_group left right]
   rw [edge.toMatrix_logSO3_eq_value
     (cosseratSO3RelativeEdgeRotation left.orientation right.orientation
