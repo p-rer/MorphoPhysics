@@ -12,3 +12,4 @@ import MorphoPhysics.Rods.CosseratConstitutiveEnergy
 import MorphoPhysics.Rods.CosseratStrainMaps
 import MorphoPhysics.Rods.CosseratSO3Geometry
 import MorphoPhysics.Rods.CosseratSO3EnergyBridge
+import MorphoPhysics.Rods.BlockSegmentContactClique
