@@ -507,3 +507,16 @@ legacy explicit curvature strain to the typed SO(3) curvature strain.
 This closes the representation-conversion gap for the relative rotation
 and the value of the curvature strain. It does not yet establish the
 differentiability of that strain or the inverse-left-Jacobian formula.
+
+## Matrix-exponential derivative at the identity (2026-12-10)
+
+`CosseratSO3Geometry.lean` now imports the matrix-exponential differential
+theory and proves that the Fréchet derivative of the matrix exponential at
+the zero matrix is the identity continuous-linear map. This is the exact
+ambient-matrix base-point derivative needed for the SO(3) left-Jacobian
+development.
+
+This result is only at the identity/zero algebra element. It does not yet
+derive the derivative at a general rotation vector, restrict the derivative
+to the three-dimensional skew subspace, or establish the principal-log
+differential away from the identity.
