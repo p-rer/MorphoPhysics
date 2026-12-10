@@ -217,7 +217,6 @@ theorem cosseratSO3RelativeEdgeRotation_matrix_eq
     ((left⁻¹).val * right.val) * (restRelative⁻¹).val
   rw [cosseratSO3_inv_val_transpose left,
     cosseratSO3_inv_val_transpose restRelative]
-  rfl
 
 /-- The legacy matrix-level relative-rotation expression for SO(3)-typed
 nodes and rest data is exactly the value of the typed group expression. -/
