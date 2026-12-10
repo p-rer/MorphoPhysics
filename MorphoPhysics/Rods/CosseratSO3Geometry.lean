@@ -46,7 +46,7 @@ theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
       NormedSpace.exp (t • A) *
           (NormedSpace.exp (t • A))ᵀ = 1 := by
     rw [← Matrix.exp_transpose, htranspose t, Matrix.exp_neg,
-      nonsing_inv_eq_ringInverse]
+      Matrix.nonsing_inv_eq_ringInverse]
     exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp (t • A))
   let f : ℝ → ℝ := fun t => (NormedSpace.exp (t • A)).det
   have hfcont : Continuous f := by
