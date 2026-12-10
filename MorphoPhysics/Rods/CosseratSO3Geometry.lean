@@ -10,6 +10,29 @@ noncomputable section
 proper rotation. Orthogonality follows from transpose/negation of the
 exponential. The determinant-one branch is selected by continuity along
 the path t ↦ exp(t A), starting at the identity. -/
+
+
+/-- A rotation vector in the Lie algebra coordinates used by the rod model. -/
+abbrev CosseratSO3Vector := Fin 3 → ℝ
+
+/-- The matrix special orthogonal group over the real numbers.  Its subtype
+invariant carries both orthogonality and determinant-one constraints. -/
+abbrev CosseratSO3 := Matrix.specialOrthogonalGroup (Fin 3) ℝ
+
+/-- A node configuration whose orientation is a proper rotation by
+construction, rather than an unconstrained real matrix. -/
+structure CosseratSO3NodeConfiguration where
+  position : CosseratStrain3
+  orientation : CosseratSO3
+
+/-- A rotation-valued local increment map.  The codomain enforces that every
+increment is a proper rotation.  The zero-coordinate law is stated
+explicitly; analyticity and equality with the matrix exponential remain
+separate obligations. -/
+structure CosseratSO3Retraction where
+  increment : CosseratSO3Vector → CosseratSO3
+  increment_zero : increment 0 = 1
+
 section ConcreteSO3Exponential
 
 open scoped Matrix.Norms.Operator
@@ -91,27 +114,6 @@ def cosseratSO3ExponentialRetraction : CosseratSO3Retraction where
   increment_zero := cosseratSO3Exponential_zero
 
 end ConcreteSO3Exponential
-
-/-- A rotation vector in the Lie algebra coordinates used by the rod model. -/
-abbrev CosseratSO3Vector := Fin 3 → ℝ
-
-/-- The matrix special orthogonal group over the real numbers.  Its subtype
-invariant carries both orthogonality and determinant-one constraints. -/
-abbrev CosseratSO3 := Matrix.specialOrthogonalGroup (Fin 3) ℝ
-
-/-- A node configuration whose orientation is a proper rotation by
-construction, rather than an unconstrained real matrix. -/
-structure CosseratSO3NodeConfiguration where
-  position : CosseratStrain3
-  orientation : CosseratSO3
-
-/-- A rotation-valued local increment map.  The codomain enforces that every
-increment is a proper rotation.  The zero-coordinate law is stated
-explicitly; analyticity and equality with the matrix exponential remain
-separate obligations. -/
-structure CosseratSO3Retraction where
-  increment : CosseratSO3Vector → CosseratSO3
-  increment_zero : increment 0 = 1
 
 /-- World-frame left multiplication of a base orientation by a
 rotation-valued increment. -/
