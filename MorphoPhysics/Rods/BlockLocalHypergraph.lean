@@ -18,7 +18,6 @@ physical state unchanged. -/
 theorem blockLocalPotential_projection_update_eq
     {n d : ℕ}
     (support : Finset (Fin n))
-    (potential : (support → (Fin d → ℝ)) → ℝ)
     (x : BlockState n d)
     (i : Fin n) (component : Fin d) (value : ℝ)
     (hRemote : i ∉ support) :
@@ -30,7 +29,7 @@ theorem blockLocalPotential_projection_update_eq
     (by
       intro h
       apply hRemote
-      simpa [h] using k.2)
+      simp [h])
 
 /-- A block-local potential is invariant under updates outside its declared
 node support. -/
@@ -47,7 +46,7 @@ theorem blockLocalPotential_update_eq_of_remote
   unfold blockLocalPotential
   congr 1
   exact blockLocalPotential_projection_update_eq
-    support potential x i component value hRemote
+    support x i component value hRemote
 
 /-- The first derivative of a block-local potential vanishes for a node
 outside its declared support. -/
@@ -112,7 +111,7 @@ theorem blockLocalPotential_firstDerivative_update_remote
       (by
         intro h
         apply hRemote
-        simpa [h] using k.2)
+        simp [h])
   unfold firstBlockCoordinateDerivative
   rw [hpoint, hfun]
 
