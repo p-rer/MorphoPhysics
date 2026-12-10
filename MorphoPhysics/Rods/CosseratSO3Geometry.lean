@@ -43,9 +43,8 @@ theorem matrixExponential_hasFDerivAt_zero :
       (fun A : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp A)
       (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)
       0 := by
-  apply hasFDerivAt_exp_zero_of_radius_pos
-  rw [expSeries_radius_eq_top]
-  exact ENNReal.top_pos
+  exact hasFDerivAt_exp_zero_of_radius_pos
+    (NormedSpace.expSeries_radius_pos ℝ (Matrix (Fin 3) (Fin 3) ℝ))
 
 theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     (A : Matrix (Fin 3) (Fin 3) ℝ)
