@@ -98,6 +98,103 @@ theorem chartedCosseratPairHessian_contactGraph
     hContact
     (chartedCosseratPairHessian_pairSupported chart potential x a b)
 
+
+/-- A family of node-local charts permits each node to use its own reference
+configuration or local frame. Each chart may close over node-specific data
+such as the current base orientation in a retraction update. -/
+abbrev NodeLocalChartFamily (n d : ℕ) (Node : Type*) :=
+  Fin n → NodeLocalChart d Node
+
+/-- A node-indexed family of six-coordinate charts for a Cosserat rod. -/
+abbrev CosseratNodeChartFamily (n : ℕ) (Node : Type*) :=
+  NodeLocalChartFamily n 6 Node
+
+/-- A pair potential evaluated with the chart associated with each endpoint.
+Unlike a single shared chart, the two endpoint charts may have different
+reference frames. -/
+def nodeChartedBlockPairPotential {n d : ℕ} {Node : Type*}
+    (charts : NodeLocalChartFamily n d Node)
+    (potential : Node → Node → ℝ)
+    (a b : Fin n) (x : BlockState n d) : ℝ :=
+  blockPairPotential
+    (fun u v => potential (charts a u) (charts b v)) a b x
+
+/-- The block Hessian of a pair energy composed with endpoint-specific
+node-local charts. -/
+def nodeChartedBlockPairPotentialHessian {n d : ℕ} {Node : Type*}
+    (charts : NodeLocalChartFamily n d Node)
+    (potential : Node → Node → ℝ)
+    (x : BlockState n d) (a b : Fin n) :
+    Matrix (Fin n × Fin d) (Fin n × Fin d) ℝ :=
+  blockPairPotentialHessian
+    (fun u v => potential (charts a u) (charts b v)) x a b
+
+/-- Endpoint-specific charts preserve the two-node support of a pair-local
+energy, regardless of the reference frame selected at either endpoint. -/
+theorem nodeChartedBlockPairPotentialHessian_pairSupported
+    {n d : ℕ} {Node : Type*}
+    (charts : NodeLocalChartFamily n d Node)
+    (potential : Node → Node → ℝ)
+    (x : BlockState n d) (a b : Fin n) :
+    BlockPairSupported a b
+      (nodeChartedBlockPairPotentialHessian charts potential x a b) := by
+  exact blockPairPotentialHessian_pairSupported
+    (fun u v => potential (charts a u) (charts b v)) x a b
+
+/-- A Cosserat pair energy with endpoint-specific six-coordinate charts
+retains pair support. This is a support theorem, not a proof of the
+SO(3) retraction differential. -/
+theorem nodeChartedCosseratPairHessian_pairSupported
+    {n : ℕ} {Node : Type*}
+    (charts : CosseratNodeChartFamily n Node)
+    (potential : Node → Node → ℝ)
+    (x : CosseratRodBlockState n) (a b : Fin n) :
+    BlockPairSupported a b
+      (nodeChartedBlockPairPotentialHessian charts potential x a b) :=
+  nodeChartedBlockPairPotentialHessian_pairSupported
+    charts potential x a b
+
+/-- A Cosserat path-edge Hessian using a distinct chart at each endpoint. -/
+def nodeChartedCosseratPathEdgeHessian {n : ℕ} {Node : Type*}
+    (charts : CosseratNodeChartFamily n Node)
+    (potentials : Fin (n - 1) → Node → Node → ℝ)
+    (x : CosseratRodBlockState n) (edge : Fin (n - 1)) :
+    Matrix (Fin n × Fin 6) (Fin n × Fin 6) ℝ :=
+  blockPathEdgePotentialHessian
+    (fun e u v => potentials e
+      (charts (pathEdgeSource e) u)
+      (charts (pathEdgeTarget e) v)) x edge
+
+/-- Node-indexed Cosserat charts preserve nearest-neighbor path support. -/
+theorem nodeChartedCosseratPathEdgeHessian_edgeSupported
+    {n : ℕ} {Node : Type*}
+    (charts : CosseratNodeChartFamily n Node)
+    (potentials : Fin (n - 1) → Node → Node → ℝ)
+    (x : CosseratRodBlockState n) (edge : Fin (n - 1)) :
+    BlockEdgeSupported edge
+      (nodeChartedCosseratPathEdgeHessian charts potentials x edge) := by
+  exact blockPathEdgePotentialHessian_edgeSupported
+    (fun e u v => potentials e
+      (charts (pathEdgeSource e) u)
+      (charts (pathEdgeTarget e) v)) x edge
+
+/-- A node-indexed charted pair-contact Hessian is contained in its declared
+contact graph, independently of endpoint-specific chart choices. -/
+theorem nodeChartedCosseratPairHessian_contactGraph
+    {n : ℕ} {Node : Type*}
+    (contacts : Finset (Fin n × Fin n))
+    (charts : CosseratNodeChartFamily n Node)
+    (potential : Node → Node → ℝ)
+    (x : CosseratRodBlockState n) (a b : Fin n)
+    (hContact : (a, b) ∈ contacts ∨ (b, a) ∈ contacts) :
+    BlockContactGraphSupported contacts
+      (nodeChartedBlockPairPotentialHessian charts potential x a b) := by
+  exact blockPairSupported_contactGraph contacts a b
+    (nodeChartedBlockPairPotentialHessian charts potential x a b)
+    hContact
+    (nodeChartedCosseratPairHessian_pairSupported
+      charts potential x a b)
+
 end
 
 end MorphoPhysics.Rods
