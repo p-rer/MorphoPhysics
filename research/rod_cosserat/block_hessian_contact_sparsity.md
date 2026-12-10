@@ -334,3 +334,41 @@ finite-difference tests provide the implementation correspondence evidence;
 the next formalization increment must encode those maps and prove their
 coordinate convention, while retaining the explicit branch exclusion near
 the logarithm cut locus.
+
+
+## Explicit matrix-level Cosserat strain maps (2026-12-10)
+
+`MorphoPhysics/Rods/CosseratStrainMaps.lean` now defines the node
+configuration as a world position and a 3x3 orientation matrix, and writes
+the current edge strain formulas explicitly. The shear/stretch strain is
+
+`gamma_i = R_iᵀ (x_{i+1} - x_i) / L_i - gamma_i⁰`,
+
+and the curvature/twist strain is
+
+`kappa_i = Log(R_iᵀ R_{i+1} (R_i⁰ᵀ R_{i+1}⁰)ᵀ) / L_i`.
+
+The file defines the transpose, matrix multiplication, and matrix-vector
+products used by these expressions, then evaluates the same quadratic
+constitutive energy with the edge material tensors. It composes the formulas
+with the node-indexed chart family and proves the resulting edge Hessian is
+supported on its two endpoint node blocks; the assembled path Hessian remains
+block tridiagonal.
+
+The matrix-level formalization intentionally does not assert that arbitrary
+orientation matrices are elements of SO(3). The `logSO3` map is still an
+explicit parameter, and its principal-domain restrictions and differential
+are not yet formalized. This is the next mathematical boundary: prove that
+the chart outputs are proper rotations, encode the selected world-frame left
+retraction, and establish the differential of the relative-rotation logarithm
+with the repository's left-Jacobian convention. Near the pi cut locus, the
+current implementation rejects ill-conditioned inputs; the formal domain
+must reflect that restriction rather than silently extending the logarithm.
+
+
+The module also defines the total node-charted constitutive path energy as the
+finite sum of edge terms. Under explicit termwise differentiability
+assumptions, `nodeChartedCosseratDiscretePathEnergySum_hessian_eq_assembled`
+identifies its mixed coordinate derivative with the corresponding entry of
+the assembled edge Hessian. This separates the energy-to-assembly calculus
+obligation from the independent edge-support theorem.
