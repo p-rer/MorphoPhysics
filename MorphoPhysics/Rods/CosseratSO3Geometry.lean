@@ -46,7 +46,7 @@ theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
       NormedSpace.exp (t • A) *
           (NormedSpace.exp (t • A))ᵀ = 1 := by
     rw [← Matrix.exp_transpose, htranspose t, Matrix.exp_neg]
-    exact IsUnit.mul_inv_cancel (Matrix.isUnit_exp (t • A))
+    exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp (t • A))
   let f : ℝ → ℝ := fun t => (NormedSpace.exp (t • A)).det
   have hfcont : Continuous f := by
     fun_prop
@@ -57,7 +57,8 @@ theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     simp [f]
   have hfOne : f 1 = 1 := by
     have hcases : f 1 = 1 ∨ f 1 = -1 := by
-      nlinarith [hdetSq 1]
+      apply (mul_self_eq_one_iff).mp
+      simpa [pow_two] using hdetSq 1
     rcases hcases with h | h
     · exact h
     · exfalso
@@ -75,7 +76,7 @@ theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     simpa [f] using hfOne
   have horthOne :
       NormedSpace.exp A ∈ Matrix.orthogonalGroup (Fin 3) ℝ := by
-    apply Matrix.mem_orthogonalGroup_iff.mpr
+    rw [Matrix.mem_orthogonalGroup_iff]
     simpa using horth 1
   exact Matrix.mem_specialOrthogonalGroup_iff.mpr ⟨horthOne, hdet⟩
 
