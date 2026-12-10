@@ -2,7 +2,7 @@ name: C++ solver tests and rod phase benchmark
 
 on:
   schedule:
-    - cron: "0 17 * * *"
+    - cron: "27 16 * * *"
   workflow_dispatch:
 
 jobs:
