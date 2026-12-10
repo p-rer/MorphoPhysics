@@ -32,9 +32,9 @@ def so3_log(rotation: np.ndarray) -> np.ndarray:
     matrix = np.asarray(rotation, dtype=np.float64)
     if matrix.shape != (3, 3) or not np.all(np.isfinite(matrix)):
         raise ValueError("rotation must be a finite 3x3 matrix")
-    if not np.allclose(matrix.T @ matrix, np.eye(3), atol=2e-9, rtol=2e-9):
+    if not np.allclose(matrix.T @ matrix, np.eye(3), atol=2e-9, rtol=0.0):
         raise ValueError("rotation must be orthogonal")
-    if not math.isclose(float(np.linalg.det(matrix)), 1.0, abs_tol=2e-9):
+    if not math.isclose(float(np.linalg.det(matrix)), 1.0, rel_tol=0.0, abs_tol=2e-9):
         raise ValueError("rotation must have determinant +1")
 
     cosine = float(np.clip((np.trace(matrix) - 1.0) * 0.5, -1.0, 1.0))
@@ -57,9 +57,9 @@ def _validate_rotations(rotations: np.ndarray, count: int, name: str) -> np.ndar
     if values.shape != (count, 3, 3) or not np.all(np.isfinite(values)):
         raise ValueError(f"{name} must have shape ({count}, 3, 3) and finite values")
     identity = np.broadcast_to(np.eye(3), values.shape)
-    if not np.allclose(np.swapaxes(values, 1, 2) @ values, identity, atol=2e-9, rtol=2e-9):
+    if not np.allclose(np.swapaxes(values, 1, 2) @ values, identity, atol=2e-9, rtol=0.0):
         raise ValueError(f"{name} must contain orthogonal matrices")
-    if not np.allclose(np.linalg.det(values), 1.0, atol=2e-9, rtol=2e-9):
+    if not np.allclose(np.linalg.det(values), 1.0, atol=2e-9, rtol=0.0):
         raise ValueError(f"{name} must contain proper rotations")
     return values.copy()
 

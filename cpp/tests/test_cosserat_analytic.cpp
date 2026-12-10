@@ -160,6 +160,19 @@ void test_inverse_jacobian_directional_derivative() {
   }
 }
 
+void test_so3_validation_uses_absolute_tolerance() {
+  const Mat3 near_invalid = {1.0 + 1.5e-9,0,0, 0,1,0, 0,0,1};
+  require(!geometry::is_rotation(near_invalid),
+          "rotation validation accepted a matrix outside the absolute tolerance");
+  bool rejected = false;
+  try {
+    (void)geometry::log_so3(near_invalid);
+  } catch (const std::invalid_argument&) {
+    rejected = true;
+  }
+  require(rejected, "SO(3) logarithm accepted a matrix outside the absolute tolerance");
+}
+
 }  // namespace
 
 int main() {
@@ -167,6 +180,7 @@ int main() {
     test_strain_jacobian();
     test_energy_gradient_and_gauss_newton();
     test_inverse_jacobian_directional_derivative();
+    test_so3_validation_uses_absolute_tolerance();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';
     return 1;

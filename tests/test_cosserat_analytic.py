@@ -40,6 +40,19 @@ class CosseratAnalyticDerivativeTests(unittest.TestCase):
         shear, curvature = self.rod.segment_strains(positions, rotations)
         return np.concatenate((shear, curvature), axis=1)
 
+    def test_so3_validation_uses_cpp_absolute_tolerance(self):
+        from experiments.strand_dynamics.cosserat_rod import so3_log
+
+        near_invalid = np.diag((1.0 + 1.5e-9, 1.0, 1.0))
+        with self.assertRaises(ValueError):
+            so3_log(near_invalid)
+
+        rotations = np.broadcast_to(
+            near_invalid, (len(self.rest_positions), 3, 3)
+        ).copy()
+        with self.assertRaises(ValueError):
+            DiscreteCosseratRod(self.rest_positions, rotations)
+
     def test_left_jacobian_inverse_matches_exp_log_differential(self):
         phi = np.array((0.31, -0.22, 0.17))
         direction = np.array((-0.3, 0.7, 0.2))
