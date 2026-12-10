@@ -35,6 +35,18 @@ attribute [local instance] Matrix.linftyOpNormedAlgebra
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
 
+/-- The Fréchet derivative of the matrix exponential at the zero
+matrix is the identity linear map. This is the analytic base point for
+deriving the SO(3) left-Jacobian differential. -/
+theorem matrixExponential_hasFDerivAt_zero :
+    HasFDerivAt
+      (fun A : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp A)
+      (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)
+      0 := by
+  apply hasFDerivAt_exp_zero_of_radius_pos
+  rw [expSeries_radius_eq_top]
+  exact ENNReal.top_pos
+
 theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     (A : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) :
