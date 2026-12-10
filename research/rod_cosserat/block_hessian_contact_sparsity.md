@@ -364,3 +364,11 @@ retraction, and establish the differential of the relative-rotation logarithm
 with the repository's left-Jacobian convention. Near the pi cut locus, the
 current implementation rejects ill-conditioned inputs; the formal domain
 must reflect that restriction rather than silently extending the logarithm.
+
+
+The module also defines the total node-charted constitutive path energy as the
+finite sum of edge terms. Under explicit termwise differentiability
+assumptions, `nodeChartedCosseratDiscretePathEnergySum_hessian_eq_assembled`
+identifies its mixed coordinate derivative with the corresponding entry of
+the assembled edge Hessian. This separates the energy-to-assembly calculus
+obligation from the independent edge-support theorem.
