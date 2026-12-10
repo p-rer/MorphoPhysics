@@ -152,7 +152,7 @@ theorem blockLocalPotential_mixedDerivative_eq_zero_of_remote
           (blockLocalPotential support potential) x i componentI := by
           funext s
           exact blockLocalPotential_firstDerivative_update_remote
-            support potential x i j componentI componentJ s hi hJ
+            support potential x i j componentI componentJ s hI hJ
       rw [hconst]
       simp
     · have hconst :
