@@ -114,7 +114,7 @@ def _render_video(
 
     writer = FFMpegWriter(
         fps=fps,
-        codec="h264",
+        codec="libx264",
         bitrate=2400,
         metadata={"title": "MorphoPhysics dynamic Cosserat rod"},
     )
