@@ -204,3 +204,44 @@ activation transitions and under a unique stable closest feature. The exact
 penalty Hessian may be indefinite; the PSD property tested for the Gauss-Newton
 tangent belongs to that approximation, not to the exact contact Hessian.
 Neither numerical fixture is a universal proof of the support theorem.
+
+
+## Finite-support contact energy theorem (2026-12-10)
+
+`MorphoPhysics/Rods/BlockLocalHypergraph.lean` strengthens the abstract
+interaction-support premise with an energy-level construction.
+`blockLocalPotential` accepts its state only as a function on the declared
+finite node support. Consequently, dependence on nodes outside that support
+is excluded by construction rather than supplied as a separate Hessian
+assumption.
+
+The theorem
+`blockLocalPotential_mixedDerivative_eq_zero_of_remote` proves that a mixed
+node-component derivative vanishes whenever either differentiated node is
+outside the declared support. The resulting Hessian satisfies
+`BlockLocalSupported`. The theorem
+`blockLocalPotential_contactHypergraphSupported` then places every possible
+off-diagonal block coupling inside the clique of a declared contact hyperedge.
+This gives a direct formal chain:
+
+`finite-support energy -> remote derivative zero -> Hessian support -> contact hypergraph clique`.
+
+For a segment-segment contact, the declared support can contain the four
+segment endpoint nodes. The theorem therefore allows all six undirected
+off-diagonal node pairs among four distinct endpoints, while diagonal blocks
+remain unrestricted. It does not assert that all six couplings are nonzero;
+it establishes a conservative upper bound on possible nonzero blocks.
+
+The existing `BlockInteractionHessianSupported` and
+`blockInteractionHessianSupported_contactGraph` remain useful for
+interactions whose support is established by another derivation. The new
+energy-level theorem supplies one such derivation for a potential represented
+as a function of only its support-restricted state.
+
+This is still an abstract contact-energy model. It does not prove that a
+particular closest-point segment distance, activation function, friction law,
+or contact persistence state is differentiable. At closest-feature changes,
+activation boundaries, or nonsmooth friction transitions, a classical Hessian
+may fail to exist. The theorem also does not verify the support metadata used
+by a runtime broad/narrow-phase implementation, nor the correctness of a
+native C++ assembly.
