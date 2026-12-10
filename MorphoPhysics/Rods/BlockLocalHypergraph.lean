@@ -143,7 +143,7 @@ theorem blockLocalPotential_mixedDerivative_eq_zero_of_remote
           i componentI hI
     rw [hconst]
     simp
-  · by_cases hi : i ∈ support
+  · by_cases hI : i ∈ support
     · have hconst :
         (fun s => firstBlockCoordinateDerivative
           (blockLocalPotential support potential)
