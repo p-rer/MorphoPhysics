@@ -156,13 +156,25 @@ def main() -> None:
         raise SystemExit("fps and dpi must be positive integers")
     if not np.isfinite(args.slowdown) or args.slowdown <= 1.0:
         raise SystemExit("slowdown must be finite and greater than one")
+    if not FFMpegWriter.isAvailable():
+        raise SystemExit("FFmpeg is required to write MP4 output")
+
+    realtime_steps_per_frame = 1.0 / (args.fps * args.dt)
+    slow_steps_per_frame = realtime_steps_per_frame / args.slowdown
+    realtime_stride = int(round(realtime_steps_per_frame))
+    slow_stride = int(round(slow_steps_per_frame))
+    if (
+        realtime_stride < 1
+        or slow_stride < 1
+        or not np.isclose(realtime_steps_per_frame, realtime_stride, rtol=1e-8, atol=1e-8)
+        or not np.isclose(slow_steps_per_frame, slow_stride, rtol=1e-8, atol=1e-8)
+    ):
+        raise SystemExit(
+            "dt, fps, and slowdown must produce integer solver steps per video frame"
+        )
 
     trajectory = _capture_trajectory(args.nodes, args.dt, args.final_time)
     step_count = len(trajectory) - 1
-    slow_stride = max(
-        1, int(round(1.0 / (args.fps * args.dt * args.slowdown)))
-    )
-    realtime_stride = max(1, int(round(1.0 / (args.fps * args.dt))))
 
     slow_indices = list(range(0, step_count + 1, slow_stride))
     realtime_indices = list(range(0, step_count + 1, realtime_stride))
