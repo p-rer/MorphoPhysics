@@ -89,11 +89,17 @@ theorem cosseratSO3NodeChart_zero
     cosseratSO3NodeChart retraction base (0 : Fin 6 → ℝ) = base := by
   cases base with
   | mk position orientation =>
-    have hinc :
-        retraction.increment (fun _ : Fin 3 => (0 : ℝ)) = 1 := by
-      change retraction.increment (0 : CosseratSO3Vector) = 1
-      exact retraction.increment_zero
-    simp [cosseratSO3NodeChart, cosseratWorldLeftRotationUpdate, hinc]
+    apply CosseratSO3NodeConfiguration.ext
+    · funext i
+      simp [cosseratSO3NodeChart]
+    · apply Subtype.ext
+      change
+        (retraction.increment (fun _ : Fin 3 => (0 : ℝ))).val *
+          orientation.val = orientation.val
+      rw [show (fun _ : Fin 3 => (0 : ℝ)) =
+        (0 : CosseratSO3Vector) by rfl]
+      rw [retraction.increment_zero]
+      simp
 
 /-- Relative edge rotation, formed entirely inside SO(3).  The rest-relative
 rotation is also an SO(3) element, so inverse and multiplication preserve
