@@ -245,3 +245,27 @@ activation boundaries, or nonsmooth friction transitions, a classical Hessian
 may fail to exist. The theorem also does not verify the support metadata used
 by a runtime broad/narrow-phase implementation, nor the correctness of a
 native C++ assembly.
+
+
+## Node-indexed Cosserat chart family (2026-12-10)
+
+The shared `NodeLocalChart` abstraction is sufficient for proving that one
+common node-local map cannot introduce remote couplings. A Cosserat retraction,
+however, normally uses a node-specific base orientation. A single shared map
+does not make that reference-frame dependence explicit.
+
+The follow-up `NodeLocalChartFamily` abstraction therefore assigns a chart to
+each node. Each chart may close over node-specific reference data, including
+the base orientation used by a local update such as
+`R_i(δθ_i) = Exp(δθ_i) R_i`. The theorems
+`nodeChartedCosseratPairHessian_pairSupported` and
+`nodeChartedCosseratPathEdgeHessian_edgeSupported` prove that different
+endpoint charts preserve pair and nearest-neighbor support. The corresponding
+contact-graph theorem preserves the declared pair support as well.
+
+This closes the structural gap between a shared abstract chart and a family
+of per-node local frames. It still does not prove the differential of the
+SO(3) exponential, logarithm, or retraction, nor establish the correctness of
+the left/right Jacobian convention or its floating-point implementation.
+Those require a separate analytic correspondence proof and implementation
+tests against the chosen C++ convention.
