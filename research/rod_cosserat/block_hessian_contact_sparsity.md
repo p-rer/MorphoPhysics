@@ -154,3 +154,94 @@ identities. The Python finite-difference oracle is a numerical diagnostic. The C
 check implementation-level assembly and linear residuals for the current
 contact-free model. These are complementary but distinct levels of evidence;
 none should be reported as a proof of the others.
+
+
+## Node-local chart support theorem (2026-12-10)
+
+`MorphoPhysics/Rods/BlockLocalCharts.lean` introduces
+`NodeLocalChart` and `CosseratNodeChart`. A chart is a map applied
+independently to each node's local scalar coordinates. Its codomain is abstract,
+so it can represent a physical node configuration containing both a position
+and an orientation without imposing a particular matrix or manifold encoding.
+
+The theorem
+`chartedBlockPairPotentialHessian_pairSupported` proves that composing a
+pair-local physical potential with any node-local chart preserves the
+two-endpoint Hessian support. The specialized theorem
+`chartedCosseratPathEdgeHessian_edgeSupported` therefore preserves the
+nearest-neighbor path stencil for six-coordinate Cosserat nodes. The contact
+variant `chartedCosseratPairHessian_contactGraph` connects the same
+property to the declared contact graph.
+
+The proof uses exact invariance: perturbing a node outside the pair leaves both
+charted endpoint values unchanged, so the physical pair energy is constant
+along that coordinate line. Consequently, the corresponding remote iterated
+derivative is zero. This argument does not require differentiability or
+invertibility of the chart to establish remote zero entries. Differentiability
+is still required when interpreting all entries as a classical Hessian rather
+than Lean's totalized derivative operator.
+
+This is a support-preservation theorem for arbitrary node-local maps. It is
+applicable to the local update `R_i(δθ_i) = Exp(δθ_i) R_i` because that
+update is node-local, but it does not prove the SO(3) exponential's analytic
+Jacobian, the inverse-left-Jacobian formulas, their branch behavior near angle
+pi, or equality with the C++ implementation. Those remain separate
+differential-correctness obligations.
+
+## Segment-contact numerical support oracle
+
+PR #72 adds `segment_contact_support_edges`, which returns the conservative
+six-edge clique over four distinct segment endpoints. The contact tests compare
+the dense centered finite-difference Hessian against this support: every block
+with a row or column outside the four endpoint nodes is exactly zero in the
+tested fixture. The Gauss-Newton contact tangent is also checked for symmetry,
+positive semidefiniteness within numerical tolerance, and four-node support.
+The tests exercise the translational contact energy only; they do not establish
+a six-DOF rotational contact model or verify a native C++ contact assembly.
+
+The finite-difference oracle is valid only away from closest-feature and
+activation transitions and under a unique stable closest feature. The exact
+penalty Hessian may be indefinite; the PSD property tested for the Gauss-Newton
+tangent belongs to that approximation, not to the exact contact Hessian.
+Neither numerical fixture is a universal proof of the support theorem.
+
+
+## Finite-support contact energy theorem (2026-12-10)
+
+`MorphoPhysics/Rods/BlockLocalHypergraph.lean` strengthens the abstract
+interaction-support premise with an energy-level construction.
+`blockLocalPotential` accepts its state only as a function on the declared
+finite node support. Consequently, dependence on nodes outside that support
+is excluded by construction rather than supplied as a separate Hessian
+assumption.
+
+The theorem
+`blockLocalPotential_mixedDerivative_eq_zero_of_remote` proves that a mixed
+node-component derivative vanishes whenever either differentiated node is
+outside the declared support. The resulting Hessian satisfies
+`BlockLocalSupported`. The theorem
+`blockLocalPotential_contactHypergraphSupported` then places every possible
+off-diagonal block coupling inside the clique of a declared contact hyperedge.
+This gives a direct formal chain:
+
+`finite-support energy -> remote derivative zero -> Hessian support -> contact hypergraph clique`.
+
+For a segment-segment contact, the declared support can contain the four
+segment endpoint nodes. The theorem therefore allows all six undirected
+off-diagonal node pairs among four distinct endpoints, while diagonal blocks
+remain unrestricted. It does not assert that all six couplings are nonzero;
+it establishes a conservative upper bound on possible nonzero blocks.
+
+The existing `BlockInteractionHessianSupported` and
+`blockInteractionHessianSupported_contactGraph` remain useful for
+interactions whose support is established by another derivation. The new
+energy-level theorem supplies one such derivation for a potential represented
+as a function of only its support-restricted state.
+
+This is still an abstract contact-energy model. It does not prove that a
+particular closest-point segment distance, activation function, friction law,
+or contact persistence state is differentiable. At closest-feature changes,
+activation boundaries, or nonsmooth friction transitions, a classical Hessian
+may fail to exist. The theorem also does not verify the support metadata used
+by a runtime broad/narrow-phase implementation, nor the correctness of a
+native C++ assembly.
