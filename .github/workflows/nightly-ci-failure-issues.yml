@@ -7,6 +7,7 @@ on:
       - cpp-nightly.yml
       - Block-banded LDLT solver research
       - Rod material-phase LDLT study
+      - Spatial anisotropy research sweep
     types: [completed]
 
 permissions:
