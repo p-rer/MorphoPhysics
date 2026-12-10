@@ -405,3 +405,36 @@ verify floating-point orthogonality tolerances, the Rodrigues implementation,
 or runtime branch rejection. The Python/C++ references use finite-value and
 orthogonality/determinant checks and reject inputs within 1e-6 radians of the
 pi cut locus; these numerical policies remain implementation-level evidence.
+
+## World-frame left-perturbation convention (2026-12-10)
+
+The SO(3) geometry module now proves the group identity for the relative edge
+rotation under independent world-frame left increments. With
+`R_i' = Δ_i R_i` and `R_{i+1}' = Δ_{i+1} R_{i+1}`, the relative rotation
+used by the discrete strain map becomes
+
+\[
+Q' = R_i^{-1} Δ_i^{-1} Δ_{i+1} R_{i+1}
+     (R_i^0{}^{-1} R_{i+1}^0)^{-1}.
+\]
+
+This is an exact group identity and fixes the multiplication order of the
+left-increment convention. It does not differentiate the logarithm or
+identify `Δ` with the matrix exponential.
+
+The Python and C++ analytic implementations both use the same convention:
+`R_i(δθ_i) = Exp(δθ_i) R_i`, and both form the rotational strain Jacobian
+with `J_l(φ)^{-1} R_i^T` (with opposite signs for the two endpoints).
+The Python test
+`test_left_jacobian_inverse_matches_exp_log_differential` checks the
+directional differential of `Log(Exp(εv) Exp(φ))` against
+`J_l(φ)^{-1}v`; its element-Jacobian test compares all endpoint
+coordinates against centered differences. The C++ analytic test independently
+checks element strain Jacobians and the inverse-left-Jacobian directional
+derivative against centered differences. These are numerical correspondence
+tests, not formal proofs of the analytic identities.
+
+The remaining formal obligation is to define the exponential/retraction
+differential and derive the principal logarithm differential on an explicit
+open domain excluding the π cut locus. Runtime validation tolerances and
+native assembly correspondence remain implementation-level checks.
