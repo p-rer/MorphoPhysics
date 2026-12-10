@@ -198,7 +198,7 @@ theorem cosseratSO3_inv_val_transpose
     (rotation : CosseratSO3) :
     (rotation⁻¹).val = rotation.valᵀ := by
   change star rotation.val = rotation.valᵀ
-  simp [star_eq_conjTranspose]
+  simp [Matrix.star_eq_conjTranspose]
 
 /-- The group-level relative rotation and the explicit matrix-level
 relative-rotation formula have exactly the same matrix representation. -/
@@ -214,7 +214,7 @@ theorem cosseratSO3RelativeEdgeRotation_matrix_eq
     cosseratTranspose3_eq_matrixTranspose,
     cosseratTranspose3_eq_matrixTranspose]
   change left.valᵀ * right.val * restRelative.valᵀ =
-    ((left⁻¹ * right) * restRelative⁻¹).val
+    ((left⁻¹).val * right.val) * (restRelative⁻¹).val
   rw [cosseratSO3_inv_val_transpose left,
     cosseratSO3_inv_val_transpose restRelative]
   rfl
@@ -267,6 +267,7 @@ theorem CosseratSO3DiscreteEdgeKinematics.curvatureStrain_eq_typed
   rw [edge.toMatrix_logSO3_eq_value
     (cosseratSO3RelativeEdgeRotation left.orientation right.orientation
       edge.restRelativeRotation) hDomain]
+  simp [CosseratSO3DiscreteEdgeKinematics.toMatrix]
 
 end
 
