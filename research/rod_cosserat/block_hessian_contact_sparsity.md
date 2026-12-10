@@ -269,3 +269,34 @@ SO(3) exponential, logarithm, or retraction, nor establish the correctness of
 the left/right Jacobian convention or its floating-point implementation.
 Those require a separate analytic correspondence proof and implementation
 tests against the chosen C++ convention.
+
+
+## Finite contact-energy assembly and path/contact union (2026-12-10)
+
+The single-interaction theorem is now extended to a finite family of
+interactions with independent supports. `blockContactLocalEnergySum` defines
+the total contact energy as a finite sum of support-restricted potentials.
+Under explicit termwise differentiability assumptions,
+`mixedBlockCoordinateDerivative_blockContactLocalEnergySum` identifies the
+Hessian entries of the total energy with the sum of local interaction
+Hessian entries.
+
+If every interaction support is a member of the declared contact hypergraph,
+`blockContactLocalEnergySum_contactHypergraphSupported` proves that the
+assembled contact Hessian has no off-diagonal node block unless both nodes
+occur together in at least one declared contact support. This is the
+energy-level assembly result; it does not require reducing each multi-node
+interaction to an arbitrary list of pairwise forces.
+
+The theorem `blockPathBanded_add_blockContactHypergraphSupported` then
+combines this contact result with the path-banded rod Hessian. The total
+Hessian can couple adjacent rod nodes and nodes co-occurring in a contact
+support, while all other off-diagonal node blocks vanish. This is the
+hypergraph form of the path-plus-contact sparsity union.
+
+The differentiability assumptions are sufficient conditions for exchanging
+the finite sum and iterated coordinate derivatives. They do not prove that a
+specific contact energy is smooth across closest-feature switches, activation
+boundaries, or friction transitions. The resulting support theorem does not
+imply symmetry, positive definiteness, solver convergence, or a sparse
+factorization fill bound.
