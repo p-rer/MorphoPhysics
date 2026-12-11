@@ -115,13 +115,18 @@ def cosseratSO3HatCLM :
       map_add' := by
         intro x y
         ext i j
-        fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+        fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> ring
       map_smul' := by
         intro c x
         ext i j
         fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] }
   cont := by
-    fun_prop
+    change Continuous (fun v : CosseratSO3Vector => cosseratSO3Hat v)
+    apply continuous_pi
+    intro i
+    apply continuous_pi
+    intro j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> continuity
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
@@ -136,7 +141,10 @@ theorem cosseratSO3Exponential_matrix_hasFDerivAt_zero :
   have hHat :
       HasFDerivAt cosseratSO3Hat cosseratSO3HatCLM 0 :=
     cosseratSO3HatCLM.hasFDerivAt
-  simpa using hExp.comp 0 hHat
+  have hHat_zero : cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+  simpa [hHat_zero] using hExp.comp 0 hHat
 
 /-- The concrete SO(3) exponential, defined by the matrix exponential of
 the skew matrix associated with the rotation vector. -/
