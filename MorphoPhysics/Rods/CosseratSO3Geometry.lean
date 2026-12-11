@@ -436,7 +436,7 @@ theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
     T.hasFDerivAt
   have hExp := cosseratSO3Exponential_matrix_hasFDerivAt v
   have hComp := hT.comp v hExp
-  simpa [T, cosseratSO3LeftTrivializedExponentialDerivative] using hComp
+  simpa only [T, cosseratSO3LeftTrivializedExponentialDerivative] using hComp
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
