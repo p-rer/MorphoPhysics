@@ -78,6 +78,7 @@ theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
     matrixExponentialTaylorPartialSumDerivative 1
       (0 : Matrix (Fin 3) (Fin 3) ℝ) =
         (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) := by
+  ext X
   simp [matrixExponentialTaylorPartialSumDerivative, Finset.sum_range_succ]
 
 /-- The Fréchet derivative of the matrix exponential at the zero
