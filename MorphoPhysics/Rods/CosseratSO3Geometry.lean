@@ -92,9 +92,17 @@ operator-norm ingredient needed for uniform convergence of the derivative
 series on bounded operator-norm balls. -/
 theorem matrixPowerDerivativeTerm_norm_le
     (A : Matrix (Fin 3) (Fin 3) ℝ) (n i : ℕ) :
-    ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
-        (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
-      ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
+    (by
+      letI : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+        Matrix.linftyOpSeminormedAddCommGroup
+      letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+        Matrix.linftyOpNormedSpace
+      exact
+        ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
+          (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
+          ‖A‖ ^ i * ‖A‖ ^ (n.pred - i)) := by
+  letI : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpSeminormedAddCommGroup
   letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedSpace
   calc
