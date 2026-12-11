@@ -36,8 +36,8 @@ attribute [local instance] Matrix.linftyOpNormedAlgebra
 attribute [local instance] Matrix.linftyOpNormedAddCommGroup
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
-local instance : NormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpNormedAddCommGroup
+local instance : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup
 local instance : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
 
@@ -95,8 +95,6 @@ theorem matrixPowerDerivativeTerm_norm_le
     ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
         (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
       ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
-  letI : NormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpNormedAddCommGroup
   letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedSpace
   calc
