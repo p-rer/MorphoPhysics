@@ -4,6 +4,8 @@ import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.Calculus.FDeriv.Pow
 import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
+import Mathlib.Analysis.Convex.Topology
+import Mathlib.Analysis.Normed.Module.Convex
 
 namespace MorphoPhysics.Rods
 
@@ -222,6 +224,69 @@ theorem matrixExponentialSeriesTerm_hasFDerivAt
       (matrixExponentialDerivativeSeriesTerm A n) A := by
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
     ((Nat.factorial n : ℝ)⁻¹)
+
+/-- The infinite matrix-exponential series is Fréchet differentiable
+at every real 3×3 matrix. The proof applies the uniform derivative
+majorant on an open norm ball and differentiates the exponential series
+term by term. -/
+theorem matrixExponential_hasFDerivAt
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt
+      (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
+      (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n)
+      A := by
+  let R : ℝ := ‖A‖ + 1
+  have hR : 0 < R := by
+    dsimp [R]
+    positivity
+  have hR_nonneg : 0 ≤ R := le_of_lt hR
+  let s : Set (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Metric.ball 0 R
+  have hs_open : IsOpen s := by
+    exact Metric.isOpen_ball
+  have hs_preconnected : IsPreconnected s := by
+    exact (convex_ball (0 : Matrix (Fin 3) (Fin 3) ℝ) R).isPreconnected
+  have hA_mem : A ∈ s := by
+    dsimp [s, R]
+    apply Metric.mem_ball.mpr
+    simpa using (lt_add_one ‖A‖)
+  have hzero_mem : (0 : Matrix (Fin 3) (Fin 3) ℝ) ∈ s := by
+    exact Metric.mem_ball_self hR
+  have hmajorant :
+      Summable (matrixExponentialDerivativeMajorant R) :=
+    matrixExponentialDerivativeMajorant_summable R
+  have hbase :
+      Summable (fun n : ℕ =>
+        ((Nat.factorial n : ℝ)⁻¹) •
+          (0 : Matrix (Fin 3) (Fin 3) ℝ) ^ n) := by
+    rw [← summable_nat_add_iff 1]
+    simpa using
+      (summable_zero :
+        Summable (fun _ : ℕ => (0 : Matrix (Fin 3) (Fin 3) ℝ)))
+  have hseries :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          ∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • X ^ n)
+        (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n)
+        A := by
+    exact hasFDerivAt_tsum_of_isPreconnected
+      (u := matrixExponentialDerivativeMajorant R)
+      (f := fun n X =>
+        ((Nat.factorial n : ℝ)⁻¹) • X ^ n)
+      (f' := fun n X =>
+        matrixExponentialDerivativeSeriesTerm X n)
+      (s := s) (x₀ := 0) (x := A)
+      hmajorant hs_open hs_preconnected
+      (fun n X _ => matrixExponentialSeriesTerm_hasFDerivAt n X)
+      (fun n X hX => by
+        apply matrixExponentialDerivativeSeriesTerm_norm_le R hR_nonneg X
+        have hnorm : ‖X‖ < R := by
+          have hdist : dist X (0 : Matrix (Fin 3) (Fin 3) ℝ) < R :=
+            Metric.mem_ball.mp hX
+          simpa using hdist
+        exact le_of_lt hnorm)
+      hzero_mem hbase hA_mem
+  simpa [NormedSpace.exp_eq_tsum ℝ] using hseries
 
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
