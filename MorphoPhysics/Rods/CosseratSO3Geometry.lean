@@ -135,10 +135,8 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
       matrixExponentialDerivativeMajorant R n := by
   cases n with
   | zero =>
-      simpa [matrixExponentialDerivativeSeriesTerm,
-        matrixExponentialDerivativeMajorant] using
-          (le_of_eq (norm_zero : ‖(0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-            Matrix (Fin 3) (Fin 3) ℝ)‖ = 0))
+      simp [matrixExponentialDerivativeSeriesTerm,
+        matrixExponentialDerivativeMajorant]
   | succ n =>
       have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
           ‖ContinuousLinearMap.mulLeftRight ℝ
@@ -184,7 +182,12 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
                   ContinuousLinearMap.mulLeftRight ℝ
                     (Matrix (Fin 3) (Fin 3) ℝ)
                     (A ^ (n - i)) (A ^ i)‖ := by
-              simp [matrixExponentialDerivativeSeriesTerm, norm_smul]
+              change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
+                (∑ i ∈ Finset.range (n + 1),
+                  ContinuousLinearMap.mulLeftRight ℝ
+                    (Matrix (Fin 3) (Fin 3) ℝ)
+                    (A ^ (n - i)) (A ^ i))‖ = _
+              rw [norm_smul]
         _ = ((Nat.factorial (n + 1) : ℝ)⁻¹) *
               ‖∑ i ∈ Finset.range (n + 1),
                 ContinuousLinearMap.mulLeftRight ℝ
