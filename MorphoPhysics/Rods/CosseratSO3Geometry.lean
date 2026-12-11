@@ -58,8 +58,8 @@ def matrixExponentialTaylorPartialSumDerivative (N : ℕ)
   ∑ n ∈ Finset.range (N + 1),
     ((Nat.factorial n : ℝ)⁻¹) •
       (∑ i ∈ Finset.range n,
-        MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
-          ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))
+        ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i))
 
 /-- Every finite Taylor polynomial of the matrix exponential has the
 noncommutative power-series derivative. The theorem is valid at arbitrary
@@ -88,45 +88,19 @@ theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
   simp [matrixExponentialTaylorPartialSumDerivative, Finset.sum_range_succ]
 
 /-- Each noncommutative power-derivative summand is bounded by the
-product of the corresponding scalar power bounds. This estimate is the
-operator-norm ingredient needed for uniform convergence of the derivative
-series on bounded operator-norm balls. -/
+product of the corresponding scalar power bounds. -/
 theorem matrixPowerDerivativeTerm_norm_le
     (A : Matrix (Fin 3) (Fin 3) ℝ) (n i : ℕ) :
-    (by
-      letI : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-        Matrix.linftyOpSeminormedAddCommGroup
-      letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
-        Matrix.linftyOpNormedSpace
-      letI : NormedAddCommGroup
-          (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-        ContinuousLinearMap.toNormedAddCommGroup
-      exact
-        ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
-          (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
-          ‖A‖ ^ i * ‖A‖ ^ (n.pred - i)) := by
-  letI : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpSeminormedAddCommGroup
-  letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpNormedSpace
-  letI : NormedAddCommGroup
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-    ContinuousLinearMap.toNormedAddCommGroup
+    ‖ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i)‖ ≤
+      ‖A‖ ^ (n.pred - i) * ‖A‖ ^ i := by
   calc
-    ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
-        (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖
-      ≤ ‖MulOpposite.op (A ^ i)‖ *
-          (‖A ^ (n.pred - i)‖ *
-            ‖(ContinuousLinearMap.id ℝ
-              (Matrix (Fin 3) (Fin 3) ℝ))‖) := by
-        calc
-          _ ≤ ‖MulOpposite.op (A ^ i)‖ *
-              ‖A ^ (n.pred - i) •
-                (ContinuousLinearMap.id ℝ
-                  (Matrix (Fin 3) (Fin 3) ℝ))‖ := norm_smul_le _ _
-          _ ≤ _ := by gcongr; exact norm_smul_le _ _
-    _ = ‖A ^ i‖ * ‖A ^ (n.pred - i)‖ := by simp
-    _ ≤ ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
+    ‖ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i)‖
+      ≤ ‖A ^ (n.pred - i)‖ * ‖A ^ i‖ :=
+        ContinuousLinearMap.opNorm_mulLeftRight_apply_apply_le ℝ
+          (Matrix (Fin 3) (Fin 3) ℝ) _ _
+    _ ≤ ‖A‖ ^ (n.pred - i) * ‖A‖ ^ i := by
       exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
         (pow_nonneg (norm_nonneg _) _) (norm_nonneg _)
 
