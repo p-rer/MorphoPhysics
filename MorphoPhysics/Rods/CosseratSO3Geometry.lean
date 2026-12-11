@@ -81,6 +81,33 @@ theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
   ext X
   simp [matrixExponentialTaylorPartialSumDerivative, Finset.sum_range_succ]
 
+/-- Each noncommutative power-derivative summand is bounded by the
+product of the corresponding scalar power bounds. This estimate is the
+operator-norm ingredient needed for uniform convergence of the derivative
+series on bounded operator-norm balls. -/
+theorem matrixPowerDerivativeTerm_norm_le
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n i : ℕ) :
+    ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
+        (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
+      ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
+  calc
+    ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
+        (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖
+      ≤ ‖MulOpposite.op (A ^ i)‖ *
+          (‖A ^ (n.pred - i)‖ *
+            ‖(ContinuousLinearMap.id ℝ
+              (Matrix (Fin 3) (Fin 3) ℝ))‖) := by
+        calc
+          _ ≤ ‖MulOpposite.op (A ^ i)‖ *
+              ‖A ^ (n.pred - i) •
+                (ContinuousLinearMap.id ℝ
+                  (Matrix (Fin 3) (Fin 3) ℝ))‖ := norm_smul_le _ _
+          _ ≤ _ := by gcongr; exact norm_smul_le _ _
+    _ = ‖A ^ i‖ * ‖A ^ (n.pred - i)‖ := by simp
+    _ ≤ ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
+      exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
+        (norm_nonneg _) (norm_nonneg _)
+
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
