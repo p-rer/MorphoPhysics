@@ -84,8 +84,9 @@ theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
     matrixExponentialTaylorPartialSumDerivative 1
       (0 : Matrix (Fin 3) (Fin 3) ℝ) =
         (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) := by
-  ext X
-  simp [matrixExponentialTaylorPartialSumDerivative, Finset.sum_range_succ]
+  ext X i j
+  simp [matrixExponentialTaylorPartialSumDerivative,
+    ContinuousLinearMap.mulLeftRight_apply, Finset.sum_range_succ]
 
 /-- Each noncommutative power-derivative summand is bounded by the
 product of the corresponding scalar power bounds. -/
