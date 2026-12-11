@@ -1,8 +1,6 @@
 name: Python tests
 
 on:
-  schedule:
-    - cron: "27 16 * * *"
   workflow_dispatch:
 
 jobs:

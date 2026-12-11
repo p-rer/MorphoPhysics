@@ -10,8 +10,6 @@ on:
       - "MorphoPhysics/Solvers/BandedLDLT.lean"
       - "MorphoPhysics.lean"
       - ".github/workflows/banded-ldlt-study.yml"
-  schedule:
-    - cron: "0 17 * * *"
   workflow_dispatch:
 
 permissions:
