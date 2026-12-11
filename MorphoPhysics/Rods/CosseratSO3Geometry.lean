@@ -36,6 +36,10 @@ attribute [local instance] Matrix.linftyOpNormedAlgebra
 attribute [local instance] Matrix.linftyOpNormedAddCommGroup
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
+local instance : NormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedAddCommGroup
+local instance : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace
 
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
