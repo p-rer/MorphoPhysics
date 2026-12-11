@@ -150,7 +150,8 @@ theorem cosseratSO3Exponential_matrix_hasFDerivAt_zero :
         (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)
         (cosseratSO3Hat 0) := by
     simpa [hHat_zero] using hExp
-  simpa using hExp_at_hat_zero.comp 0 hHat
+  have hComp := hExp_at_hat_zero.comp 0 hHat
+  convert hComp using 1 <;> rfl
 
 /-- The concrete SO(3) exponential, defined by the matrix exponential of
 the skew matrix associated with the rotation vector. -/
