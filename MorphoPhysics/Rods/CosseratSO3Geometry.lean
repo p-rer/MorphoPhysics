@@ -92,7 +92,7 @@ theorem matrixPowerDerivativeTerm_norm_le
           (Matrix (Fin 3) (Fin 3) ℝ) _ _
     _ ≤ ‖A‖ ^ (n.pred - i) * ‖A‖ ^ i := by
       exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
-        (pow_nonneg (norm_nonneg A) _) (norm_nonneg (A ^ i))
+        (norm_nonneg (A ^ i)) (pow_nonneg (norm_nonneg A) (n.pred - i))
 
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
