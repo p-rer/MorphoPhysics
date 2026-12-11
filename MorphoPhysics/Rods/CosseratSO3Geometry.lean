@@ -1,6 +1,7 @@
 import MorphoPhysics.Rods.CosseratStrainMaps
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
+import Mathlib.Analysis.Calculus.FDeriv.Pow
 
 namespace MorphoPhysics.Rods
 
@@ -35,9 +36,45 @@ attribute [local instance] Matrix.linftyOpNormedAlgebra
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
 
+/-- The degree-N Taylor polynomial of the matrix exponential. The
+finite truncation is kept explicit so its derivative can be proved using
+Mathlib's noncommutative power rule before passing to the infinite series. -/
+def matrixExponentialTaylorPartialSum (N : ℕ)
+    (A : Matrix (Fin 3) (Fin 3) ℝ) : Matrix (Fin 3) (Fin 3) ℝ :=
+  ∑ n ∈ Finset.range (N + 1),
+    ((Nat.factorial n : ℝ)⁻¹) • A ^ n
+
+/-- Candidate Fréchet derivative of the finite matrix-exponential Taylor
+polynomial, expressed as the finite sum of noncommutative power derivatives. -/
+def matrixExponentialTaylorPartialSumDerivative (N : ℕ)
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  ∑ n ∈ Finset.range (N + 1),
+    ((Nat.factorial n : ℝ)⁻¹) •
+      (∑ i ∈ Finset.range n,
+        MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
+          ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))
+
+/-- Every finite Taylor polynomial of the matrix exponential has the
+noncommutative power-series derivative. The theorem is valid at arbitrary
+matrices, not only at skew-symmetric matrices or at the identity. -/
+theorem matrixExponentialTaylorPartialSum_hasFDerivAt
+    (N : ℕ) (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt
+      (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+        matrixExponentialTaylorPartialSum N X)
+      (matrixExponentialTaylorPartialSumDerivative N A)
+      A := by
+  unfold matrixExponentialTaylorPartialSum matrixExponentialTaylorPartialSumDerivative
+  apply HasFDerivAt.fun_sum
+  intro n hn
+  exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
+    ((Nat.factorial n : ℝ)⁻¹)
+
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
+
 theorem matrixExponential_hasFDerivAt_zero :
     HasFDerivAt
       (fun A : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp A)
