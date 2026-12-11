@@ -128,6 +128,7 @@ theorem matrixExponentialDerivativeMajorant_summable (R : ℝ) :
 /-- On an operator-norm ball, the n-th derivative-series term is bounded
 by the summable factorial majorant. The estimate counts the n noncommutative
 product-rule summands and cancels the leading factor against n!. -/
+set_option maxHeartbeats 1000000 in
 theorem matrixExponentialDerivativeSeriesTerm_norm_le
     (R : ℝ) (hR : 0 ≤ R) (A : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : ‖A‖ ≤ R) (n : ℕ) :
