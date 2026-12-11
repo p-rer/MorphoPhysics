@@ -440,57 +440,6 @@ theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
   have hComp := hT.comp v hExp
   convert hComp using 1 <;> rfl
 
-/-- At zero rotation, the world-left-trivialized exponential
-differential reduces exactly to the hat map. Thus its vector-coordinate
-Jacobian is the identity at the origin. -/
-theorem cosseratSO3LeftTrivializedExponentialDerivative_zero :
-    cosseratSO3LeftTrivializedExponentialDerivative 0 =
-      cosseratSO3HatCLM := by
-  have hsum :
-      (∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm
-          (0 : Matrix (Fin 3) (Fin 3) ℝ) n) =
-        (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-          Matrix (Fin 3) (Fin 3) ℝ) :=
-    (matrixExponential_hasFDerivAt
-      (0 : Matrix (Fin 3) (Fin 3) ℝ)).unique
-      matrixExponential_hasFDerivAt_zero
-  have hhatzero :
-      cosseratSO3Hat (0 : CosseratSO3Vector) =
-        (0 : Matrix (Fin 3) (Fin 3) ℝ) := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
-  have hderiv :
-      (∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat 0) n) =
-        (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-          Matrix (Fin 3) (Fin 3) ℝ) := by
-    rw [hhatzero]
-    exact hsum
-  have hmul :
-      ContinuousLinearMap.mulLeftRight ℝ
-        (Matrix (Fin 3) (Fin 3) ℝ) 1 1 = 1 := by
-    ext X i j
-    simp [ContinuousLinearMap.mulLeftRight]
-  change
-    (cosseratSO3WorldLeftTrivialization 0).comp
-      ((∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat 0) n).comp
-        cosseratSO3HatCLM) = cosseratSO3HatCLM
-  rw [hderiv]
-  have hTzero : cosseratSO3WorldLeftTrivialization 0 = 1 := by
-    simp [cosseratSO3WorldLeftTrivialization, hhatzero,
-      NormedSpace.exp_zero, hmul]
-  rw [hTzero]
-  change
-    (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-      Matrix (Fin 3) (Fin 3) ℝ).comp
-      ((1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-        Matrix (Fin 3) (Fin 3) ℝ).comp cosseratSO3HatCLM) =
-      cosseratSO3HatCLM
-  ext x i j
-  simp
-
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
 zero-rotation base case for the general left-Jacobian differential. -/
