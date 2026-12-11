@@ -138,6 +138,8 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
   | zero =>
       simp [matrixExponentialDerivativeSeriesTerm,
         matrixExponentialDerivativeMajorant]
+      change ‖(0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+        Matrix (Fin 3) (Fin 3) ℝ)‖ ≤ 0
       rw [norm_zero]
   | succ n =>
       have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
