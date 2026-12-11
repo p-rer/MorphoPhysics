@@ -136,9 +136,8 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
       matrixExponentialDerivativeMajorant R n := by
   cases n with
   | zero =>
-      change ‖(0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-        Matrix (Fin 3) (Fin 3) ℝ)‖ ≤ 0
-      rw [norm_zero]
+      simp [matrixExponentialDerivativeSeriesTerm,
+        matrixExponentialDerivativeMajorant]
   | succ n =>
       have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
           ‖ContinuousLinearMap.mulLeftRight ℝ
