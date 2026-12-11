@@ -71,6 +71,15 @@ theorem matrixExponentialTaylorPartialSum_hasFDerivAt
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
     ((Nat.factorial n : ℝ)⁻¹)
 
+/-- The first-order Taylor polynomial has the exact identity
+Fréchet derivative at the zero matrix. This finite-order identity is the
+base-point consistency check for the later uniform-series argument. -/
+theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
+    matrixExponentialTaylorPartialSumDerivative 1
+      (0 : Matrix (Fin 3) (Fin 3) ℝ) =
+        (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) := by
+  simp [matrixExponentialTaylorPartialSumDerivative]
+
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
