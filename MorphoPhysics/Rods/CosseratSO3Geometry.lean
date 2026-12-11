@@ -118,6 +118,17 @@ theorem matrixExponentialDerivativeMajorant_summable (R : ℝ) :
   simpa [matrixExponentialDerivativeMajorant] using
     Real.summable_pow_div_factorial R
 
+/-- Each factorial-scaled matrix-power term is Fréchet differentiable,
+with derivative given by its corresponding left-right multiplication sum. -/
+theorem matrixExponentialSeriesTerm_hasFDerivAt
+    (n : ℕ) (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt
+      (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+        ((Nat.factorial n : ℝ)⁻¹) • X ^ n)
+      (matrixExponentialDerivativeSeriesTerm A n) A := by
+  exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
+    ((Nat.factorial n : ℝ)⁻¹)
+
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
