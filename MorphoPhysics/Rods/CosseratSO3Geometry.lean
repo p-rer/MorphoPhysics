@@ -98,6 +98,9 @@ theorem matrixPowerDerivativeTerm_norm_le
         Matrix.linftyOpSeminormedAddCommGroup
       letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
         Matrix.linftyOpNormedSpace
+      letI : NormedAddCommGroup
+          (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+        ContinuousLinearMap.toNormedAddCommGroup
       exact
         ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
           (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
@@ -106,6 +109,9 @@ theorem matrixPowerDerivativeTerm_norm_le
     Matrix.linftyOpSeminormedAddCommGroup
   letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedSpace
+  letI : NormedAddCommGroup
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    ContinuousLinearMap.toNormedAddCommGroup
   calc
     ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
         (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖
