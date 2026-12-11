@@ -440,6 +440,51 @@ theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
   have hComp := hT.comp v hExp
   convert hComp using 1 <;> rfl
 
+/-- Coordinate extraction inverse to the hat map on its image.
+For an arbitrary matrix this reads the three independent skew entries;
+the proof that the world-left-trivialized derivative has skew image is
+a separate tangent-space obligation. -/
+def cosseratSO3VeeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector where
+  toLinearMap :=
+    { toFun := fun A => ![A 2 1, A 0 2, A 1 0]
+      map_add' := by
+        intro A B
+        ext i
+        fin_cases i <;> simp
+      map_smul' := by
+        intro c A
+        ext i
+        fin_cases i <;> simp }
+  cont := by
+    apply continuous_pi
+    intro i
+    fin_cases i <;> simp <;> fun_prop
+
+/-- The vee map is a left inverse of the hat map. -/
+theorem cosseratSO3Vee_hat (v : CosseratSO3Vector) :
+    cosseratSO3VeeCLM (cosseratSO3Hat v) = v := by
+  ext i
+  fin_cases i <;> simp [cosseratSO3VeeCLM, cosseratSO3Hat]
+
+/-- Three-dimensional coordinate operator induced by the exact
+world-left-trivialized exponential differential. Its convention is fixed
+by right multiplication with Exp(hat(v))⁻¹. Once skew-image preservation
+is proved, this operator is exactly the repository's SO(3) left Jacobian. -/
+def cosseratSO3LeftJacobian
+    (v : CosseratSO3Vector) :
+    CosseratSO3Vector →L[ℝ] CosseratSO3Vector :=
+  cosseratSO3VeeCLM.comp
+    (cosseratSO3LeftTrivializedExponentialDerivative v)
+
+/-- The coordinate Jacobian is the vee extraction of the
+world-left-trivialized tangent matrix. -/
+theorem cosseratSO3LeftJacobian_apply
+    (v δ : CosseratSO3Vector) :
+    cosseratSO3LeftJacobian v δ =
+      cosseratSO3VeeCLM
+        (cosseratSO3LeftTrivializedExponentialDerivative v δ) := rfl
+
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
 zero-rotation base case for the general left-Jacobian differential. -/
