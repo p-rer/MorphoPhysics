@@ -77,17 +77,6 @@ theorem matrixExponentialTaylorPartialSum_hasFDerivAt
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
     ((Nat.factorial n : ℝ)⁻¹)
 
-/-- The first-order Taylor polynomial has the exact identity
-Fréchet derivative at the zero matrix. This finite-order identity is the
-base-point consistency check for the later uniform-series argument. -/
-theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
-    matrixExponentialTaylorPartialSumDerivative 1
-      (0 : Matrix (Fin 3) (Fin 3) ℝ) =
-        (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) := by
-  ext X i j
-  simp [matrixExponentialTaylorPartialSumDerivative,
-    ContinuousLinearMap.mulLeftRight_apply, Finset.sum_range_succ]
-
 /-- Each noncommutative power-derivative summand is bounded by the
 product of the corresponding scalar power bounds. -/
 theorem matrixPowerDerivativeTerm_norm_le
@@ -103,7 +92,7 @@ theorem matrixPowerDerivativeTerm_norm_le
           (Matrix (Fin 3) (Fin 3) ℝ) _ _
     _ ≤ ‖A‖ ^ (n.pred - i) * ‖A‖ ^ i := by
       exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
-        (pow_nonneg (norm_nonneg _) _) (norm_nonneg _)
+        (pow_nonneg (norm_nonneg A) _) (norm_nonneg (A ^ i))
 
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
