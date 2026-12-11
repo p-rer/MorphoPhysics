@@ -45,6 +45,9 @@ local instance : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
 local instance : NormedAddCommGroup
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
   ContinuousLinearMap.toNormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  ContinuousLinearMap.toNormedSpace
 
 /-- The degree-n term in the Fréchet derivative series of the matrix
 exponential, written using the left-right multiplication operators. -/
@@ -132,8 +135,10 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
       matrixExponentialDerivativeMajorant R n := by
   cases n with
   | zero =>
-      simp [matrixExponentialDerivativeSeriesTerm,
-        matrixExponentialDerivativeMajorant]
+      simpa [matrixExponentialDerivativeSeriesTerm,
+        matrixExponentialDerivativeMajorant] using
+          (le_of_eq (norm_zero : ‖(0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+            Matrix (Fin 3) (Fin 3) ℝ)‖ = 0))
   | succ n =>
       have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
           ‖ContinuousLinearMap.mulLeftRight ℝ
