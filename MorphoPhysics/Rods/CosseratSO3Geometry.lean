@@ -104,6 +104,55 @@ theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
   ext i j
   fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
 
+/-- The hat map is linear and continuous in the finite-dimensional
+rotation-vector coordinates. Keeping it as a continuous linear map makes
+the chain rule for the exponential available without introducing a
+coordinate-wise derivative assumption. -/
+def cosseratSO3HatCLM :
+    CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
+  toLinearMap :=
+    { toFun := cosseratSO3Hat
+      map_add' := by
+        intro x y
+        ext i j
+        fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> ring
+      map_smul' := by
+        intro c x
+        ext i j
+        fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] }
+  cont := by
+    change Continuous (fun v : CosseratSO3Vector => cosseratSO3Hat v)
+    apply continuous_pi
+    intro i
+    apply continuous_pi
+    intro j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> continuity
+
+/-- At the identity rotation, the Fréchet derivative of the concrete
+matrix-exponential SO(3) chart is exactly the hat map. This is the
+zero-rotation base case for the general left-Jacobian differential. -/
+theorem cosseratSO3Exponential_matrix_hasFDerivAt_zero :
+    HasFDerivAt
+      (fun v : CosseratSO3Vector =>
+        NormedSpace.exp (cosseratSO3Hat v))
+      cosseratSO3HatCLM
+      0 := by
+  have hExp := matrixExponential_hasFDerivAt_zero
+  have hHat :
+      HasFDerivAt cosseratSO3Hat cosseratSO3HatCLM 0 :=
+    cosseratSO3HatCLM.hasFDerivAt
+  have hHat_zero : cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+  have hExp_at_hat_zero :
+      HasFDerivAt
+        (fun A : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp A)
+        (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)
+        (cosseratSO3Hat 0) := by
+    simpa [hHat_zero] using hExp
+  have hComp := hExp_at_hat_zero.comp 0 hHat
+  convert hComp using 1 <;> rfl
+
 /-- The concrete SO(3) exponential, defined by the matrix exponential of
 the skew matrix associated with the rotation vector. -/
 def cosseratSO3Exponential (v : CosseratSO3Vector) : CosseratSO3 :=
