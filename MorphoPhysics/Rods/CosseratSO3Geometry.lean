@@ -66,10 +66,7 @@ def matrixExponentialTaylorPartialSumDerivative (N : ℕ)
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
   ∑ n ∈ Finset.range (N + 1),
-    ((Nat.factorial n : ℝ)⁻¹) •
-      (∑ i ∈ Finset.range n,
-        ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
-        (A ^ (n.pred - i)) (A ^ i))
+    matrixExponentialDerivativeSeriesTerm A n
 
 /-- Every finite Taylor polynomial of the matrix exponential has the
 noncommutative power-series derivative. The theorem is valid at arbitrary
@@ -82,6 +79,7 @@ theorem matrixExponentialTaylorPartialSum_hasFDerivAt
       (matrixExponentialTaylorPartialSumDerivative N A)
       A := by
   unfold matrixExponentialTaylorPartialSum matrixExponentialTaylorPartialSumDerivative
+    matrixExponentialDerivativeSeriesTerm
   apply HasFDerivAt.fun_sum
   intro n hn
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
