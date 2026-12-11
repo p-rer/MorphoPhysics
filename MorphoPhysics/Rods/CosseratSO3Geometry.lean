@@ -474,24 +474,15 @@ theorem cosseratSO3Hat_vee_of_skew
     (A : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) :
     cosseratSO3Hat (cosseratSO3VeeCLM A) = A := by
+  have hentry (i j : Fin 3) : A i j = -A j i := by
+    have h := congrArg (fun M : Matrix (Fin 3) (Fin 3) ℝ => M j i) hA
+    simpa [Matrix.transpose_apply] using h
   ext i j
   fin_cases i <;> fin_cases j <;>
-    simp_all [cosseratSO3Hat, cosseratSO3VeeCLM,
-      Matrix.transpose_apply]
-
-/-- Conditional matrix representation of the vector-coordinate left
-Jacobian. The only additional hypothesis is that the exact
-world-left-trivialized derivative lies in so(3). -/
-theorem cosseratSO3LeftJacobian_matrix_representation
-    (v δ : CosseratSO3Vector)
-    (hskew :
-      (cosseratSO3LeftTrivializedExponentialDerivative v δ)ᵀ =
-        -cosseratSO3LeftTrivializedExponentialDerivative v δ) :
-    cosseratSO3Hat (cosseratSO3LeftJacobian v δ) =
-      cosseratSO3LeftTrivializedExponentialDerivative v δ := by
-  rw [cosseratSO3LeftJacobian_apply]
-  exact cosseratSO3Hat_vee_of_skew
-    (cosseratSO3LeftTrivializedExponentialDerivative v δ) hskew
+    simp [cosseratSO3Hat, cosseratSO3VeeCLM] <;>
+    linarith [hentry 0 0, hentry 0 1, hentry 0 2,
+      hentry 1 0, hentry 1 1, hentry 1 2,
+      hentry 2 0, hentry 2 1, hentry 2 2]
 
 /-- Three-dimensional coordinate operator induced by the exact
 world-left-trivialized exponential differential. Its convention is fixed
@@ -510,6 +501,20 @@ theorem cosseratSO3LeftJacobian_apply
     cosseratSO3LeftJacobian v δ =
       cosseratSO3VeeCLM
         (cosseratSO3LeftTrivializedExponentialDerivative v δ) := rfl
+
+/-- Conditional matrix representation of the vector-coordinate left
+Jacobian. The only additional hypothesis is that the exact
+world-left-trivialized derivative lies in so(3). -/
+theorem cosseratSO3LeftJacobian_matrix_representation
+    (v δ : CosseratSO3Vector)
+    (hskew :
+      (cosseratSO3LeftTrivializedExponentialDerivative v δ)ᵀ =
+        -cosseratSO3LeftTrivializedExponentialDerivative v δ) :
+    cosseratSO3Hat (cosseratSO3LeftJacobian v δ) =
+      cosseratSO3LeftTrivializedExponentialDerivative v δ := by
+  rw [cosseratSO3LeftJacobian_apply]
+  exact cosseratSO3Hat_vee_of_skew
+    (cosseratSO3LeftTrivializedExponentialDerivative v δ) hskew
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
