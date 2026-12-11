@@ -33,6 +33,7 @@ section ConcreteSO3Exponential
 open scoped Matrix Matrix.Norms.Operator
 
 attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedAddCommGroup
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
 
@@ -106,7 +107,7 @@ theorem matrixPowerDerivativeTerm_norm_le
     _ = ‖A ^ i‖ * ‖A ^ (n.pred - i)‖ := by simp
     _ ≤ ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
       exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
-        (norm_nonneg _) (norm_nonneg _)
+        (pow_nonneg (norm_nonneg _) _) (norm_nonneg _)
 
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
