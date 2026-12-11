@@ -3,6 +3,7 @@ import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.Calculus.FDeriv.Pow
 import Mathlib.Analysis.Normed.Operator.NormedSpace
+import Mathlib.Analysis.Calculus.SmoothSeries
 
 namespace MorphoPhysics.Rods
 
@@ -115,6 +116,86 @@ theorem matrixExponentialDerivativeMajorant_summable (R : ℝ) :
   rw [← summable_nat_add_iff 1]
   simpa [matrixExponentialDerivativeMajorant] using
     Real.summable_pow_div_factorial R
+
+
+
+/-- On an operator-norm ball, the n-th derivative-series term is bounded
+by the summable factorial majorant. The estimate counts the n noncommutative
+product-rule summands and cancels the leading factor against n!. -/
+theorem matrixExponentialDerivativeSeriesTerm_norm_le
+    (R : ℝ) (hR : 0 ≤ R) (A : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : ‖A‖ ≤ R) (n : ℕ) :
+    ‖matrixExponentialDerivativeSeriesTerm A n‖ ≤
+      matrixExponentialDerivativeMajorant R n := by
+  cases n with
+  | zero =>
+      simp [matrixExponentialDerivativeSeriesTerm,
+        matrixExponentialDerivativeMajorant]
+  | succ n =>
+      have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
+          ‖ContinuousLinearMap.mulLeftRight ℝ
+              (Matrix (Fin 3) (Fin 3) ℝ)
+              (A ^ (n - i)) (A ^ i)‖ ≤ R ^ n := by
+        have hi' : i ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+        calc
+          ‖ContinuousLinearMap.mulLeftRight ℝ
+              (Matrix (Fin 3) (Fin 3) ℝ)
+              (A ^ (n - i)) (A ^ i)‖
+              ≤ ‖A‖ ^ (n - i) * ‖A‖ ^ i :=
+                matrixPowerDerivativeTerm_norm_le A (n + 1) i
+          _ ≤ R ^ (n - i) * R ^ i := by
+            exact mul_le_mul
+              (pow_le_pow_left₀ (norm_nonneg A) hA (n - i))
+              (pow_le_pow_left₀ (norm_nonneg A) hA i)
+              (pow_nonneg (norm_nonneg A) i)
+              (pow_nonneg hR (n - i))
+          _ = R ^ n := by
+            rw [← pow_add, Nat.sub_add_cancel hi']
+      have hsum :
+          ‖∑ i ∈ Finset.range (n + 1),
+              ContinuousLinearMap.mulLeftRight ℝ
+                (Matrix (Fin 3) (Fin 3) ℝ)
+                (A ^ (n - i)) (A ^ i)‖ ≤
+            ((n + 1 : ℕ) : ℝ) * R ^ n := by
+        calc
+          ‖∑ i ∈ Finset.range (n + 1),
+              ContinuousLinearMap.mulLeftRight ℝ
+                (Matrix (Fin 3) (Fin 3) ℝ)
+                (A ^ (n - i)) (A ^ i)‖
+              ≤ ∑ i ∈ Finset.range (n + 1),
+                  ‖ContinuousLinearMap.mulLeftRight ℝ
+                    (Matrix (Fin 3) (Fin 3) ℝ)
+                    (A ^ (n - i)) (A ^ i)‖ := norm_sum_le _ _
+          _ ≤ ∑ i ∈ Finset.range (n + 1), R ^ n :=
+                Finset.sum_le_sum hterm
+          _ = ((n + 1 : ℕ) : ℝ) * R ^ n := by simp
+      calc
+        ‖matrixExponentialDerivativeSeriesTerm A (n + 1)‖
+            = |((Nat.factorial (n + 1) : ℝ)⁻¹)| *
+                ‖∑ i ∈ Finset.range (n + 1),
+                  ContinuousLinearMap.mulLeftRight ℝ
+                    (Matrix (Fin 3) (Fin 3) ℝ)
+                    (A ^ (n - i)) (A ^ i)‖ := by
+              simp [matrixExponentialDerivativeSeriesTerm, norm_smul]
+        _ = ((Nat.factorial (n + 1) : ℝ)⁻¹) *
+              ‖∑ i ∈ Finset.range (n + 1),
+                ContinuousLinearMap.mulLeftRight ℝ
+                  (Matrix (Fin 3) (Fin 3) ℝ)
+                  (A ^ (n - i)) (A ^ i)‖ := by
+              congr 1
+              exact abs_of_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
+        _ ≤ ((Nat.factorial (n + 1) : ℝ)⁻¹) *
+              (((n + 1 : ℕ) : ℝ) * R ^ n) := by
+              exact mul_le_mul_of_nonneg_left hsum
+                (inv_nonneg.mpr (Nat.cast_nonneg _))
+        _ = R ^ n / (Nat.factorial n : ℝ) := by
+              rw [Nat.factorial_succ]
+              push_cast
+              have hn : (Nat.factorial n : ℝ) ≠ 0 := by positivity
+              field_simp
+              <;> ring
+        _ = matrixExponentialDerivativeMajorant R (n + 1) := by
+              simp [matrixExponentialDerivativeMajorant]
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
