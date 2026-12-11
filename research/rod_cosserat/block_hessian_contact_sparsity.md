@@ -520,3 +520,63 @@ This result is only at the identity/zero algebra element. It does not yet
 derive the derivative at a general rotation vector, restrict the derivative
 to the three-dimensional skew subspace, or establish the principal-log
 differential away from the identity.
+
+## SO(3) left-trivialized logarithm differential and implementation convention (2026-12-11)
+
+The world-frame rotational retraction used by the Python and C++ rod implementations is
+
+`R_i(\delta_i)=\operatorname{Exp}(\widehat{\delta_i})R_i`.
+
+For one edge, define the relative rotation and its principal rotation vector by
+
+`Q=R_i^T R_{i+1}(R_i^0{}^T R_{i+1}^0)^T`, `\phi=\operatorname{Log}(Q)`.
+
+To first order in simultaneous world-frame increments `\delta_i,\delta_{i+1}`,
+
+`Q(\epsilon)=\operatorname{Exp}(\epsilon R_i^T(\delta_{i+1}-\delta_i))Q+O(\epsilon^2)`.
+
+The perturbation is therefore a **left** perturbation of the relative rotation, expressed in the body coordinates of node `i`. With the convention
+
+`\operatorname{Exp}(\phi+\epsilon\dot\phi)=\operatorname{Exp}(\epsilon\eta)\operatorname{Exp}(\phi)+O(\epsilon^2)`
+
+the differential is
+
+`\dot\phi=J_l(\phi)^{-1}\eta
+=J_l(\phi)^{-1}R_i^T(\delta_{i+1}-\delta_i)`.
+
+Consequently the two rotational endpoint blocks of the curvature-strain Jacobian are
+
+`D_{\theta_i}\kappa_i=-J_l(\phi)^{-1}R_i^T/L_i`,
+`D_{\theta_{i+1}}\kappa_i=+J_l(\phi)^{-1}R_i^T/L_i`.
+
+This establishes the sign and multiplication order used in
+`experiments/strand_dynamics/cosserat_analytic.py` and
+`cpp/include/morphophysics/rod/cosserat_analytic.hpp`. The inverse left
+Jacobian used by both implementations is
+
+`J_l(\phi)^{-1}=I-\tfrac12\widehat\phi+c(\theta)\widehat\phi^2`,
+`c(\theta)=\theta^{-2}-\frac{1+\cos\theta}{2\theta\sin\theta}
+=\theta^{-2}-\frac{\cot(\theta/2)}{2\theta}`,
+`\theta=\|\phi\|`.
+
+At the removable singularity `\theta=0`, the coefficient has the series
+
+`c(\theta)=\tfrac1{12}+\tfrac{\theta^2}{720}
++\tfrac{\theta^4}{30240}+O(\theta^6)`.
+
+The production reference code uses this series for small angles and rejects a
+neighborhood of the principal-log cut locus near `\theta=\pi`; the current
+numerical rejection threshold is `\pi-\theta<10^{-6}`. The mathematical
+principal chart excludes the cut locus itself, while this finite-width guard
+is an implementation conditioning policy, not a redefinition of the exact
+analytic domain.
+
+Evidence in the repository is complementary:
+- `tests/test_cosserat_analytic.py::test_left_jacobian_inverse_matches_exp_log_differential` checks the left-perturbation logarithm differential against centered differences at a representative nonzero rotation.
+- `test_element_strain_jacobians_match_centered_differences` checks every endpoint degree of freedom for a curved four-node fixture.
+- `test_inverse_left_jacobian_directional_derivative_matches_centered_difference` checks 102 seeded directions spanning small and moderate rotation magnitudes.
+- `tests/test_cosserat_so3_edge_cases.py` checks multiple rotation scales and the small-angle limit.
+- The C++ implementation uses the same half-angle coefficient and the same `-1/2 [phi]` sign.
+
+These tests support the implemented convention numerically; they are not an exact-real proof. The Lean development now proves only the exponential-chart derivative at zero (PR #105). The next analytic formalization must prove the general derivative with this precise left-trivialized convention, then derive the inverse-left-Jacobian differential on an explicit branch domain. A right-trivialized derivation must not be substituted without also changing the multiplication order and Jacobian sign convention.
+
