@@ -467,9 +467,14 @@ theorem cosseratSO3LeftTrivializedExponentialDerivative_zero :
           Matrix (Fin 3) (Fin 3) ℝ) := by
     rw [hhatzero]
     exact hsum
+  have hmul :
+      ContinuousLinearMap.mulLeftRight ℝ
+        (Matrix (Fin 3) (Fin 3) ℝ) 1 1 = 1 := by
+    ext X i j
+    simp [ContinuousLinearMap.mulLeftRight]
   ext x i j
   simp [cosseratSO3LeftTrivializedExponentialDerivative,
-    cosseratSO3WorldLeftTrivialization, hhatzero, hderiv,
+    cosseratSO3WorldLeftTrivialization, hhatzero, hderiv, hmul,
     NormedSpace.exp_zero]
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
