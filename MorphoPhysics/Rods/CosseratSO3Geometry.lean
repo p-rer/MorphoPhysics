@@ -42,6 +42,9 @@ local instance : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpSeminormedAddCommGroup
 local instance : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
+local instance : NormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  ContinuousLinearMap.toNormedAddCommGroup
 
 /-- The degree-n term in the Fréchet derivative series of the matrix
 exponential, written using the left-right multiplication operators. -/
