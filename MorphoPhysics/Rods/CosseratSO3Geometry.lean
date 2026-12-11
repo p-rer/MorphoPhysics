@@ -478,8 +478,18 @@ theorem cosseratSO3LeftTrivializedExponentialDerivative_zero :
         matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat 0) n).comp
         cosseratSO3HatCLM) = cosseratSO3HatCLM
   rw [hderiv]
-  simp [cosseratSO3WorldLeftTrivialization, hhatzero,
-    NormedSpace.exp_zero, hmul]
+  have hTzero : cosseratSO3WorldLeftTrivialization 0 = 1 := by
+    simp [cosseratSO3WorldLeftTrivialization, hhatzero,
+      NormedSpace.exp_zero, hmul]
+  rw [hTzero]
+  change
+    (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+      Matrix (Fin 3) (Fin 3) ℝ).comp
+      ((1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+        Matrix (Fin 3) (Fin 3) ℝ).comp cosseratSO3HatCLM) =
+      cosseratSO3HatCLM
+  ext x i j
+  rfl
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
