@@ -138,6 +138,7 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
   | zero =>
       simp [matrixExponentialDerivativeSeriesTerm,
         matrixExponentialDerivativeMajorant]
+      rw [norm_zero]
   | succ n =>
       have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
           ‖ContinuousLinearMap.mulLeftRight ℝ
