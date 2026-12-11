@@ -91,6 +91,10 @@ theorem matrixPowerDerivativeTerm_norm_le
     ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
         (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖ ≤
       ‖A‖ ^ i * ‖A‖ ^ (n.pred - i) := by
+  letI : NormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedAddCommGroup
+  letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedSpace
   calc
     ‖MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
         (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))‖
