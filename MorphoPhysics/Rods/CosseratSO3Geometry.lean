@@ -397,17 +397,23 @@ theorem cosseratSO3Exponential_matrix_hasFDerivAt
   exact (matrixExponential_hasFDerivAt (cosseratSO3Hat v)).comp v
     cosseratSO3HatCLM.hasFDerivAt
 
+/-- Right multiplication by the inverse of Exp(hat(v)) is the
+world-left trivialization from the ambient matrix space to the identity
+tangent space. -/
+def cosseratSO3WorldLeftTrivialization
+    (v : CosseratSO3Vector) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  ContinuousLinearMap.mulLeftRight ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) 1
+    (NormedSpace.exp (cosseratSO3Hat v))⁻¹
+
 /-- World-left trivialization of the exponential-chart differential.
-Right multiplication by the inverse of Exp(hat(v)) converts the ambient
-matrix derivative into the tangent representation at the identity. This is
-the matrix-valued linear operator whose three-dimensional coordinate
-representation is the SO(3) left Jacobian. -/
+This is the matrix-valued linear operator whose three-dimensional
+coordinate representation is the SO(3) left Jacobian. -/
 def cosseratSO3LeftTrivializedExponentialDerivative
     (v : CosseratSO3Vector) :
     CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
-  (ContinuousLinearMap.mulLeftRight ℝ
-    (Matrix (Fin 3) (Fin 3) ℝ) 1
-    (NormedSpace.exp (cosseratSO3Hat v))⁻¹).comp
+  (cosseratSO3WorldLeftTrivialization v).comp
     ((∑' n : ℕ,
         matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
       cosseratSO3HatCLM)
@@ -419,24 +425,20 @@ theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
     (v : CosseratSO3Vector) :
     HasFDerivAt
       (fun w : CosseratSO3Vector =>
-        ContinuousLinearMap.mulLeftRight ℝ
-          (Matrix (Fin 3) (Fin 3) ℝ) 1
-          (NormedSpace.exp (cosseratSO3Hat v))⁻¹
+        cosseratSO3WorldLeftTrivialization v
           (NormedSpace.exp (cosseratSO3Hat w)))
       (cosseratSO3LeftTrivializedExponentialDerivative v)
       v := by
-  let T : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-      Matrix (Fin 3) (Fin 3) ℝ :=
-    ContinuousLinearMap.mulLeftRight ℝ
-      (Matrix (Fin 3) (Fin 3) ℝ) 1
-      (NormedSpace.exp (cosseratSO3Hat v))⁻¹
   have hT :
-      HasFDerivAt (fun X : Matrix (Fin 3) (Fin 3) ℝ => T X) T
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          cosseratSO3WorldLeftTrivialization v X)
+        (cosseratSO3WorldLeftTrivialization v)
         (NormedSpace.exp (cosseratSO3Hat v)) :=
-    T.hasFDerivAt
+    (cosseratSO3WorldLeftTrivialization v).hasFDerivAt
   have hExp := cosseratSO3Exponential_matrix_hasFDerivAt v
   have hComp := hT.comp v hExp
-  simpa only [T, cosseratSO3LeftTrivializedExponentialDerivative] using hComp
+  simpa only [cosseratSO3LeftTrivializedExponentialDerivative] using hComp
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
