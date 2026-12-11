@@ -2,6 +2,7 @@ import MorphoPhysics.Rods.CosseratStrainMaps
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.Calculus.FDeriv.Pow
+import Mathlib.Analysis.Normed.Operator.NormedSpace
 
 namespace MorphoPhysics.Rods
 
