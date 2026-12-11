@@ -467,6 +467,32 @@ theorem cosseratSO3Vee_hat (v : CosseratSO3Vector) :
   ext i
   fin_cases i <;> simp [cosseratSO3VeeCLM, cosseratSO3Hat]
 
+/-- On skew-symmetric matrices, hat and vee are inverse coordinate
+maps. This isolates the algebraic coordinate identification from the
+analytic obligation that the left-trivialized derivative has skew image. -/
+theorem cosseratSO3Hat_vee_of_skew
+    (A : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : Aᵀ = -A) :
+    cosseratSO3Hat (cosseratSO3VeeCLM A) = A := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp_all [cosseratSO3Hat, cosseratSO3VeeCLM,
+      Matrix.transpose_apply]
+
+/-- Conditional matrix representation of the vector-coordinate left
+Jacobian. The only additional hypothesis is that the exact
+world-left-trivialized derivative lies in so(3). -/
+theorem cosseratSO3LeftJacobian_matrix_representation
+    (v δ : CosseratSO3Vector)
+    (hskew :
+      (cosseratSO3LeftTrivializedExponentialDerivative v δ)ᵀ =
+        -cosseratSO3LeftTrivializedExponentialDerivative v δ) :
+    cosseratSO3Hat (cosseratSO3LeftJacobian v δ) =
+      cosseratSO3LeftTrivializedExponentialDerivative v δ := by
+  rw [cosseratSO3LeftJacobian_apply]
+  exact cosseratSO3Hat_vee_of_skew
+    (cosseratSO3LeftTrivializedExponentialDerivative v δ) hskew
+
 /-- Three-dimensional coordinate operator induced by the exact
 world-left-trivialized exponential differential. Its convention is fixed
 by right multiplication with Exp(hat(v))⁻¹. Once skew-image preservation
