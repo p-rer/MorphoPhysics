@@ -36,10 +36,6 @@ attribute [local instance] Matrix.linftyOpNormedAlgebra
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
 
-/-- The Fréchet derivative of the matrix exponential at the zero
-matrix is the identity linear map. This is the analytic base point for
-deriving the SO(3) left-Jacobian differential. -/
-
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
 Mathlib's noncommutative power rule before passing to the infinite series. -/
@@ -74,6 +70,10 @@ theorem matrixExponentialTaylorPartialSum_hasFDerivAt
   intro n hn
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
     ((Nat.factorial n : ℝ)⁻¹)
+
+/-- The Fréchet derivative of the matrix exponential at the zero
+matrix is the identity linear map. This is the analytic base point for
+deriving the SO(3) left-Jacobian differential. -/
 
 theorem matrixExponential_hasFDerivAt_zero :
     HasFDerivAt
