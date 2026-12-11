@@ -382,6 +382,62 @@ def cosseratSO3HatCLM :
     intro j
     fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> continuity
 
+/-- The concrete SO(3) exponential chart is Fréchet differentiable
+at every rotation vector. Its derivative is obtained by composing the
+general matrix-exponential derivative with the continuous hat map. -/
+theorem cosseratSO3Exponential_matrix_hasFDerivAt
+    (v : CosseratSO3Vector) :
+    HasFDerivAt
+      (fun w : CosseratSO3Vector =>
+        NormedSpace.exp (cosseratSO3Hat w))
+      ((∑' n : ℕ,
+          matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
+        cosseratSO3HatCLM)
+      v := by
+  exact (matrixExponential_hasFDerivAt (cosseratSO3Hat v)).comp v
+    cosseratSO3HatCLM.hasFDerivAt
+
+/-- World-left trivialization of the exponential-chart differential.
+Right multiplication by the inverse of Exp(hat(v)) converts the ambient
+matrix derivative into the tangent representation at the identity. This is
+the matrix-valued linear operator whose three-dimensional coordinate
+representation is the SO(3) left Jacobian. -/
+def cosseratSO3LeftTrivializedExponentialDerivative
+    (v : CosseratSO3Vector) :
+    CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  (ContinuousLinearMap.mulLeftRight ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) 1
+    (NormedSpace.exp (cosseratSO3Hat v))⁻¹).comp
+    ((∑' n : ℕ,
+        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
+      cosseratSO3HatCLM)
+
+/-- The world-left-trivialized exponential chart is differentiable at its
+base point, with derivative given by the exact matrix-valued operator
+above. The right factor fixes the base orientation to the identity. -/
+theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
+    (v : CosseratSO3Vector) :
+    HasFDerivAt
+      (fun w : CosseratSO3Vector =>
+        ContinuousLinearMap.mulLeftRight ℝ
+          (Matrix (Fin 3) (Fin 3) ℝ) 1
+          (NormedSpace.exp (cosseratSO3Hat v))⁻¹
+          (NormedSpace.exp (cosseratSO3Hat w)))
+      (cosseratSO3LeftTrivializedExponentialDerivative v)
+      v := by
+  let T : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+      Matrix (Fin 3) (Fin 3) ℝ :=
+    ContinuousLinearMap.mulLeftRight ℝ
+      (Matrix (Fin 3) (Fin 3) ℝ) 1
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹
+  have hT :
+      HasFDerivAt (fun X : Matrix (Fin 3) (Fin 3) ℝ => T X) T
+        (NormedSpace.exp (cosseratSO3Hat v)) :=
+    T.hasFDerivAt
+  have hExp := cosseratSO3Exponential_matrix_hasFDerivAt v
+  have hComp := hT.comp v hExp
+  simpa [T, cosseratSO3LeftTrivializedExponentialDerivative] using hComp
+
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
 zero-rotation base case for the general left-Jacobian differential. -/
