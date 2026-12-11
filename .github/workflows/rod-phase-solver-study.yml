@@ -11,8 +11,6 @@ on:
       - "tests/test_discrete_rod.py"
       - "tests/test_rod_phase_solver.py"
       - ".github/workflows/rod-phase-solver-study.yml"
-  schedule:
-    - cron: "0 17 * * *"
   workflow_dispatch:
 
 permissions:

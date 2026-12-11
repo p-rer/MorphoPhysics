@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "morphophysics-nightly-dispatch",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-11",
+  "triggers": {
+    "crons": ["27 16 * * *"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
