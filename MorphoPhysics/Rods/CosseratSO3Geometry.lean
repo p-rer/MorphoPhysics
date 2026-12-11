@@ -144,7 +144,13 @@ theorem cosseratSO3Exponential_matrix_hasFDerivAt_zero :
   have hHat_zero : cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
     ext i j
     fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
-  simpa [hHat_zero] using hExp.comp 0 hHat
+  have hExp_at_hat_zero :
+      HasFDerivAt
+        (fun A : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp A)
+        (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)
+        (cosseratSO3Hat 0) := by
+    simpa [hHat_zero] using hExp
+  simpa using hExp_at_hat_zero.comp 0 hHat
 
 /-- The concrete SO(3) exponential, defined by the matrix exponential of
 the skew matrix associated with the rotation vector. -/
