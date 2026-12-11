@@ -94,6 +94,20 @@ theorem matrixPowerDerivativeTerm_norm_le
       exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
         (norm_nonneg (A ^ i)) (pow_nonneg (norm_nonneg A) (n.pred - i))
 
+/-- Scalar majorant for the derivative series. The zero-degree term
+vanishes, while degree n ≥ 1 is bounded by R^(n-1)/(n-1)!. -/
+def matrixExponentialDerivativeMajorant (R : ℝ) (n : ℕ) : ℝ :=
+  if n = 0 then 0 else R ^ (n - 1) / (Nat.factorial (n - 1) : ℝ)
+
+/-- The derivative majorant is summable for every finite real radius.
+After shifting the index, it is exactly the usual exponential factorial
+series, so no radius restriction is needed. -/
+theorem matrixExponentialDerivativeMajorant_summable (R : ℝ) :
+    Summable (matrixExponentialDerivativeMajorant R) := by
+  rw [← summable_nat_add_iff 1]
+  simpa [matrixExponentialDerivativeMajorant] using
+    Real.summable_pow_div_factorial R
+
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
