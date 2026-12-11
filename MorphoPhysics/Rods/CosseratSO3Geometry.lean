@@ -42,6 +42,16 @@ local instance : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
 local instance : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
 
+/-- The degree-n term in the Fréchet derivative series of the matrix
+exponential, written using the left-right multiplication operators. -/
+def matrixExponentialDerivativeSeriesTerm
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  ((Nat.factorial n : ℝ)⁻¹) •
+    ∑ i ∈ Finset.range n,
+      ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i)
+
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
 Mathlib's noncommutative power rule before passing to the infinite series. -/
