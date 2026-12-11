@@ -78,7 +78,7 @@ theorem matrixExponentialTaylorPartialSumDerivative_one_zero :
     matrixExponentialTaylorPartialSumDerivative 1
       (0 : Matrix (Fin 3) (Fin 3) ℝ) =
         (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) := by
-  norm_num [matrixExponentialTaylorPartialSumDerivative]
+  simp [matrixExponentialTaylorPartialSumDerivative, Finset.sum_range_succ]
 
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
