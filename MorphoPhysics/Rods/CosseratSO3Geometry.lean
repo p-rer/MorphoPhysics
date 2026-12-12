@@ -377,8 +377,7 @@ def cosseratSO3TransposeCLM :
     intro i
     apply continuous_pi
     intro j
-    change Continuous (fun A : Matrix (Fin 3) (Fin 3) ℝ => A j i)
-    fun_prop
+    fin_cases i <;> fin_cases j <;> fun_prop
 
 /-- The world-left-trivialized Fréchet derivative of the matrix
 exponential maps skew directions to skew matrices. The proof differentiates
