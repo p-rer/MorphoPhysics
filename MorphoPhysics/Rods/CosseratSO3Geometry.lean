@@ -174,6 +174,51 @@ theorem matrixAdjointSeriesTerm_summable
       rw [div_eq_mul_inv]
       ring
 
+/-- Finite coefficient identity for the Cauchy product of the
+Fréchet derivative series with exp(-A). It is the partial alternating
+binomial identity after converting binomial coefficients to factorials. -/
+theorem matrixAdjointSeriesCoefficient_sum
+    (p r : ℕ) (hr : r ≤ p) :
+    (∑ j ∈ Finset.range (r + 1),
+      ((-1 : ℚ) ^ j /
+        ((Nat.factorial (p + 1 - j) : ℚ) *
+          (Nat.factorial j : ℚ)))) =
+      (-1 : ℚ) ^ r * (p.choose r : ℚ) /
+        (Nat.factorial (p + 1) : ℚ) := by
+  have hsumZ :
+      (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℤ) ^ j * (p + 1).choose j)) =
+        (-1 : ℤ) ^ r * p.choose r :=
+    Int.alternating_sum_range_choose_eq_choose (n := p) (m := r)
+  have hsumQ :
+      (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℚ) ^ j * ((p + 1).choose j : ℚ))) =
+        (-1 : ℚ) ^ r * (p.choose r : ℚ) := by
+    exact_mod_cast hsumZ
+  calc
+    (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℚ) ^ j /
+          ((Nat.factorial (p + 1 - j) : ℚ) *
+            (Nat.factorial j : ℚ)))) =
+      (Nat.factorial (p + 1) : ℚ)⁻¹ *
+        (∑ j ∈ Finset.range (r + 1),
+          ((-1 : ℚ) ^ j * ((p + 1).choose j : ℚ))) := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j hj
+      have hjr : j ≤ r := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
+      have hjp : j ≤ p + 1 := by omega
+      rw [Nat.choose_eq_factorial_div_factorial hjp]
+      rw [Nat.cast_div
+        (Nat.factorial_mul_factorial_dvd_factorial hjp) (by positivity)]
+      push_cast
+      field_simp
+      ring
+    _ = (Nat.factorial (p + 1) : ℚ)⁻¹ *
+        ((-1 : ℚ) ^ r * (p.choose r : ℚ)) := by rw [hsumQ]
+    _ = (-1 : ℚ) ^ r * (p.choose r : ℚ) /
+        (Nat.factorial (p + 1) : ℚ) := by ring
+
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
 Mathlib's noncommutative power rule before passing to the infinite series. -/
