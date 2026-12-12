@@ -423,7 +423,11 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     · simp [path, ht]
   have hLinePath : HasFDerivAt path line 0 := by
     simpa [hPathEq] using hLine
-  have hComposition := hProduct.comp 0 hLinePath
+  have hPathZero : path 0 = A := by
+    simp [path, line]
+  have hProductAt := hProduct
+  rw [← hPathZero] at hProductAt
+  have hComposition := hProductAt.comp 0 hLinePath
   change HasFDerivAt
     (fun t : ℝ => NormedSpace.exp (path t) *
       (NormedSpace.exp (path t))ᵀ) _ 0 at hComposition
