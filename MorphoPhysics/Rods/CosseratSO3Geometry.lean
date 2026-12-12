@@ -486,6 +486,7 @@ Both factors are absolutely summable, so this rearrangement is justified
 by Mathlib's norm-summable Cauchy-product theorem. The subsequent
 identification of each antidiagonal coefficient with an iterated
 commutator remains a separate finite algebraic step. -/
+set_option maxHeartbeats 8000000 in
 theorem matrixExponentialLeftTrivializedProduct_hasSum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     HasSum
