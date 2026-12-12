@@ -60,11 +60,7 @@ def matrixTransposeCLM :
       map_add' := by intro A B; ext i j; simp
       map_smul' := by intro c A; ext i j; simp }
   cont := by
-    apply continuous_pi
-    intro i
-    apply continuous_pi
-    intro j
-    simp
+    fun_prop
 
 /-- The degree-n term in the Fréchet derivative series of the matrix
 exponential, written using the left-right multiplication operators. -/
@@ -399,8 +395,12 @@ theorem matrixExponential_leftTrivialized_skew
   let p : ℝ → Matrix (Fin 3) (Fin 3) ℝ := fun t => A + t • H
   have hp : HasDerivAt p H 0 := by
     simpa [p] using
-      ((hasDerivAt_id (0 : ℝ)).const_smul H).const_add A
-  have hExp := (matrixExponential_hasFDerivAt A).comp_hasDerivAt 0 hp
+      ((hasDerivAt_id (0 : ℝ)).smul_const H).const_add A
+  have hExpAt :
+      HasFDerivAt (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
+        (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) (p 0) := by
+    simpa [p] using matrixExponential_hasFDerivAt A
+  have hExp := hExpAt.comp_hasDerivAt 0 hp
   have hTranspose :=
     matrixTransposeCLM.hasFDerivAt.comp_hasDerivAt 0 hExp
   have hProduct := hExp.mul hTranspose
