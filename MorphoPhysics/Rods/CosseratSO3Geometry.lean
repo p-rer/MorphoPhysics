@@ -464,7 +464,9 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
-    simpa [dExp, cosseratSO3TransposeCLM, ContinuousLinearMap.mulLeftRight] using hZeroApply
+    change NormedSpace.exp A * (dExp H)ᵀ +
+      dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
+    exact hZeroApply
   have hExpTranspose :
       (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg]
