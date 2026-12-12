@@ -441,13 +441,17 @@ theorem cosseratSO3Hat_pow_add_three
     cosseratSO3Hat v ^ (n + 3) =
       (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
         cosseratSO3Hat v ^ (n + 1) := by
+  have hcube :
+      cosseratSO3Hat v ^ 3 =
+        (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v := by
+    simpa [pow_succ, pow_two] using cosseratSO3Hat_cube v
   calc
     cosseratSO3Hat v ^ (n + 3) =
         cosseratSO3Hat v ^ n * cosseratSO3Hat v ^ 3 := by
       rw [pow_add]
     _ = cosseratSO3Hat v ^ n *
         ((-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v) := by
-      rw [cosseratSO3Hat_cube]
+      rw [hcube]
     _ = (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
         (cosseratSO3Hat v ^ n * cosseratSO3Hat v) := by
       rw [mul_smul_comm]
