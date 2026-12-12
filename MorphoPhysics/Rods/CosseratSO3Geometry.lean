@@ -750,6 +750,34 @@ theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
   have hComp := hT.comp v hExp
   convert hComp using 1 <;> rfl
 
+/-- The world-left-trivialized exponential differential preserves
+the SO(3) tangent space at every skew base point, for every skew
+perturbation. This includes nonzero rotation angles. -/
+theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
+    (v w : CosseratSO3Vector) :
+    (cosseratSO3LeftTrivializedExponentialDerivative v w)ᵀ =
+      -(cosseratSO3LeftTrivializedExponentialDerivative v w) := by
+  change
+    ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (cosseratSO3Hat v) n) (cosseratSO3Hat w) *
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹)ᵀ =
+    -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (cosseratSO3Hat v) n) (cosseratSO3Hat w) *
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹)
+  exact matrixExponential_leftTrivializedDerivative_skew
+    (cosseratSO3Hat v) (cosseratSO3Hat w)
+    (cosseratSO3Hat_skew v) (cosseratSO3Hat_skew w)
+
+/-- The SO(3) left Jacobian is now the exact hat-coordinate
+representation of the world-left-trivialized exponential differential,
+not merely an arbitrary vee projection. -/
+theorem cosseratSO3Hat_leftJacobian_eq_world_derivative
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Hat (cosseratSO3LeftJacobian v w) =
+      cosseratSO3LeftTrivializedExponentialDerivative v w := by
+  apply cosseratSO3Hat_vee_of_skew
+  exact cosseratSO3LeftTrivializedExponentialDerivative_skew v w
+
 /-- Coordinate extraction inverse to the hat map on its image.
 For an arbitrary matrix this reads the three independent skew entries;
 the proof that the world-left-trivialized derivative has skew image is
