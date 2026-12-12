@@ -75,7 +75,7 @@ def matrixCommutatorCLM
 @[simp] theorem matrixCommutatorCLM_apply
     (A X : Matrix (Fin 3) (Fin 3) ℝ) :
     matrixCommutatorCLM A X = A * X - X * A := by
-  simp only [matrixCommutatorCLM, ContinuousLinearMap.sub_apply,
+  simp only [matrixCommutatorCLM, sub_apply,
     ContinuousLinearMap.mulLeftRight_apply, one_mul, mul_one]
 
 /-- The commutator operator has norm at most 2‖A‖ on the
