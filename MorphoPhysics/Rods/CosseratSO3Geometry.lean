@@ -6,6 +6,7 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 
 namespace MorphoPhysics.Rods
 
@@ -488,6 +489,31 @@ theorem cosseratSO3Hat_pow_even
 
 
 
+
+
+/-- The sine Taylor tail, reindexed by one, gives the quadratic
+coefficient series in the SO(3) left Jacobian. -/
+set_option maxHeartbeats 2000000 in
+theorem cosseratSO3LeftJacobian_sine_coefficient_series
+    (theta : ℝ) (hθ : theta ≠ 0) :
+    HasSum
+      (fun n : ℕ =>
+        (-1 : ℝ) ^ n * theta ^ (2 * n) /
+          (Nat.factorial (2 * n + 3) : ℝ))
+      ((theta - Real.sin theta) / theta ^ 3) := by
+  have htail :
+      HasSum
+        (fun n : ℕ =>
+          (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1) + 1) /
+            (Nat.factorial (2 * (n + 1) + 1) : ℝ))
+        (Real.sin theta - theta) := by
+    rw [← hasSum_nat_add_iff' 1]
+    simpa using Real.hasSum_sin theta
+  have hscaled := htail.mul_left (-(theta ^ 3)⁻¹)
+  refine HasSum.congr_fun hscaled fun n => ?_
+  simp [pow_add, pow_succ]
+  <;> field_simp [hθ]
+  <;> ring
 
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
