@@ -288,18 +288,6 @@ theorem matrixExponential_hasFDerivAt
       hzero_mem hbase hA_mem
   simpa [NormedSpace.exp_eq_tsum ℝ] using hseries
 
-/-- The general derivative-series representation specializes at the
-zero matrix to the identity operator. This follows by uniqueness of the
-Fréchet derivative, rather than by an unproved manipulation of the
-infinite operator series. -/
-theorem matrixExponentialDerivativeSeries_zero :
-    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
-      (0 : Matrix (Fin 3) (Fin 3) ℝ) n) =
-      (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
-        Matrix (Fin 3) (Fin 3) ℝ) := by
-  exact (matrixExponential_hasFDerivAt 0).unique
-    matrixExponential_hasFDerivAt_zero
-
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
@@ -311,6 +299,18 @@ theorem matrixExponential_hasFDerivAt_zero :
       0 := by
   exact hasFDerivAt_exp_zero_of_radius_pos
     (NormedSpace.expSeries_radius_pos ℝ (Matrix (Fin 3) (Fin 3) ℝ))
+
+/-- The general derivative-series representation specializes at the
+zero matrix to the identity operator. This follows by uniqueness of the
+Fréchet derivative, rather than by an unproved manipulation of the
+infinite operator series. -/
+theorem matrixExponentialDerivativeSeries_zero :
+    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (0 : Matrix (Fin 3) (Fin 3) ℝ) n) =
+      (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+        Matrix (Fin 3) (Fin 3) ℝ) := by
+  exact (matrixExponential_hasFDerivAt 0).unique
+    matrixExponential_hasFDerivAt_zero
 
 theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     (A : Matrix (Fin 3) (Fin 3) ℝ)
