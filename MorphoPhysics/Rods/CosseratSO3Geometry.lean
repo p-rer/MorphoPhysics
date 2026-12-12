@@ -501,8 +501,8 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
       (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n) =
         NormedSpace.exp (-A) := by
     simpa [NormedSpace.exp_eq_tsum ℝ]
-  simpa only [hExp] using
-    (hasSum_sum_range_mul_of_summable_norm hf hg)
+  rw [← hExp]
+  exact hasSum_sum_range_mul_of_summable_norm hf hg
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
