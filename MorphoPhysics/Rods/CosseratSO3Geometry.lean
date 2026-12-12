@@ -147,9 +147,10 @@ theorem matrixAdjointSeriesTerm_summable
         (Nat.factorial n : ℝ)⁻¹ := by
     apply (inv_le_inv₀ (by positivity) (by positivity)).2
     rw [Nat.factorial_succ]
-    have hn : (1 : ℝ) ≤ (n + 1 : ℕ) := by omega
+    push_cast
+    have hn : (1 : ℝ) ≤ (n : ℝ) + 1 := by positivity
     have hfact : 0 < (Nat.factorial n : ℝ) := by positivity
-    nlinarith
+    exact mul_le_mul_of_nonneg_right hn (le_of_lt hfact)
   have hiterate := matrixAdjointIterate_norm_le A H n
   change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
     matrixAdjointIterate A H n‖ ≤ _
