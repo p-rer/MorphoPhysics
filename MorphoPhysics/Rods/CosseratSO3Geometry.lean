@@ -121,6 +121,7 @@ def matrixAdjointSeriesTerm
 /-- The factorial-scaled adjoint iterates form an absolutely convergent
 series for every pair of real matrices A,H. The proof uses the geometric
 commutator bound and the shifted scalar exponential series. -/
+set_option maxHeartbeats 2000000 in
 theorem matrixAdjointSeriesTerm_summable
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixAdjointSeriesTerm A H) := by
