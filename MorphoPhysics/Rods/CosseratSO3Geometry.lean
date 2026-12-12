@@ -494,7 +494,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
       _ = ((NormedSpace.exp A)⁻¹ * NormedSpace.exp A) *
             (NormedSpace.exp A)ᵀ := by rw [Matrix.mul_assoc]
       _ = 1 * (NormedSpace.exp A)ᵀ := by
-            rw [Matrix.nonsing_inv_mul _ hdetUnit]
+            rw [Matrix.nonsing_inv_mul hdetUnit]
       _ = (NormedSpace.exp A)ᵀ := by simp
       _ = NormedSpace.exp (-A) := hExpTranspose.symm
   have hSum :
