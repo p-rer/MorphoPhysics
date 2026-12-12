@@ -413,7 +413,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hLine :
       HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
     exact line.hasFDerivAt.const_add A
-  have hComposition := hProduct.comp 0 hLine
+  have hComposition := hProduct.comp (A + line 0) hLine
   have hOrthogonalLine (t : ℝ) :
       NormedSpace.exp (A + line t) *
         (NormedSpace.exp (A + line t))ᵀ = 1 := by
