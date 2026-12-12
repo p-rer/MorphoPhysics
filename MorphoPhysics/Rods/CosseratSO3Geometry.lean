@@ -479,7 +479,7 @@ theorem cosseratSO3Hat_pow_even
       (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n •
         (cosseratSO3Hat v * cosseratSO3Hat v) := by
   induction n with
-  | zero => simp
+  | zero => simp [pow_two]
   | succ n ih =>
       have hrec := cosseratSO3Hat_pow_add_three v (2 * n + 1)
       rw [show 2 * (n + 1) + 2 = (2 * n + 1) + 3 by omega,
