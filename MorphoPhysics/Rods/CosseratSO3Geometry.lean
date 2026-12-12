@@ -7,7 +7,6 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
-import Mathlib.Algebra.BigOperators.NatAntidiagonal
 
 namespace MorphoPhysics.Rods
 
@@ -481,8 +480,6 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
             ring
   exact hterms.norm
 
-open Finset.Nat
-
 /-- The Cauchy product of the evaluated derivative series with the
 negative-exponential series is represented by its antidiagonal sums.
 Both factors are absolutely summable, so this rearrangement is justified
@@ -493,9 +490,9 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     HasSum
       (fun p : ℕ =>
-        ∑ kl ∈ antidiagonal p,
-          matrixExponentialDerivativeSeriesTerm A kl.1 H *
-            (((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2))
+        ∑ k ∈ Finset.range (p + 1),
+          matrixExponentialDerivativeSeriesTerm A k H *
+            (((Nat.factorial (p - k) : ℝ)⁻¹) • (-A) ^ (p - k)))
       ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
         NormedSpace.exp (-A)) := by
   have hf := matrixExponentialDerivativeSeries_apply_norm_summable A H
@@ -505,8 +502,8 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
         NormedSpace.exp (-A) := by
     simpa [NormedSpace.exp_eq_tsum ℝ]
   rw [← hExp]
-  rw [tsum_mul_tsum_eq_tsum_sum_antidiagonal_of_summable_norm hf hg]
-  exact (summable_norm_sum_mul_antidiagonal_of_summable_norm hf hg).of_norm.hasSum
+  rw [tsum_mul_tsum_eq_tsum_sum_range_of_summable_norm hf hg]
+  exact (summable_norm_sum_mul_range_of_summable_norm hf hg).of_norm.hasSum
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
