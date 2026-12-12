@@ -495,13 +495,13 @@ theorem cosseratSO3LeftJacobian_sine_coefficient_series
     (theta : ℝ) (hθ : theta ≠ 0) :
     HasSum
       (fun n : ℕ =>
-        (-1 : ℝ) ^ n * theta ^ (2 * n) / ((2 * n + 3)! : ℝ))
+        (-1 : ℝ) ^ n * theta ^ (2 * n) / (Nat.factorial (2 * n + 3) : ℝ))
       ((theta - Real.sin theta) / theta ^ 3) := by
   have htail :
       HasSum
         (fun n : ℕ =>
           (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1) + 1) /
-            ((2 * (n + 1) + 1)! : ℝ))
+            (Nat.factorial (2 * (n + 1) + 1) : ℝ))
         (Real.sin theta - theta) := by
     rw [← hasSum_nat_add_iff' 1]
     simpa using Real.hasSum_sin theta
@@ -516,13 +516,13 @@ theorem cosseratSO3LeftJacobian_cosine_coefficient_series
     (theta : ℝ) (hθ : theta ≠ 0) :
     HasSum
       (fun n : ℕ =>
-        (-1 : ℝ) ^ n * theta ^ (2 * n) / ((2 * n + 2)! : ℝ))
+        (-1 : ℝ) ^ n * theta ^ (2 * n) / (Nat.factorial (2 * n + 2) : ℝ))
       ((1 - Real.cos theta) / theta ^ 2) := by
   have htail :
       HasSum
         (fun n : ℕ =>
           (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1)) /
-            ((2 * (n + 1))! : ℝ))
+            (Nat.factorial (2 * (n + 1)) : ℝ))
         (Real.cos theta - 1) := by
     rw [← hasSum_nat_add_iff' 1]
     simpa using Real.hasSum_cos theta
