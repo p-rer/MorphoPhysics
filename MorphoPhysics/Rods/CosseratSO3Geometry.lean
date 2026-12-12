@@ -385,6 +385,58 @@ theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
   ext i j
   fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
 
+
+/-- The world-left-trivialized Fréchet derivative of the matrix
+exponential maps skew directions to skew matrices. The proof differentiates
+the exact orthogonality identity along the affine skew line A + t H. -/
+theorem matrixExponential_leftTrivialized_skew
+    (A H : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
+    (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
+        (NormedSpace.exp A)⁻¹)ᵀ =
+      -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
+        (NormedSpace.exp A)⁻¹) := by
+  let p : ℝ → Matrix (Fin 3) (Fin 3) ℝ := fun t => A + t • H
+  have hp : HasDerivAt p H 0 := by
+    simpa [p] using
+      ((hasDerivAt_id (0 : ℝ)).const_smul H).const_add A
+  have hExp := (matrixExponential_hasFDerivAt A).comp_hasDerivAt 0 hp
+  have hTranspose :=
+    matrixTransposeCLM.hasFDerivAt.comp_hasDerivAt 0 hExp
+  have hProduct := hExp.mul hTranspose
+  have hskew (t : ℝ) : (p t)ᵀ = -p t := by
+    simp [p, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
+  have horth (t : ℝ) :
+      NormedSpace.exp (p t) * (NormedSpace.exp (p t))ᵀ = 1 := by
+    rw [← Matrix.exp_transpose, hskew t, Matrix.exp_neg,
+      Matrix.nonsing_inv_eq_ringInverse]
+    exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp (p t))
+  have hProduct_eq :
+      (fun t : ℝ =>
+        NormedSpace.exp (p t) * (NormedSpace.exp (p t))ᵀ) =
+        fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ) :=
+    funext horth
+  rw [hProduct_eq] at hProduct
+  have hderiv := hProduct.unique
+    (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
+  change
+    ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
+        (NormedSpace.exp A)ᵀ +
+      NormedSpace.exp A *
+        (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H)ᵀ) = 0
+    at hderiv
+  have htransposeExp :
+      (NormedSpace.exp A)ᵀ = (NormedSpace.exp A)⁻¹ := by
+    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
+      Matrix.nonsing_inv_eq_ringInverse]
+  rw [htransposeExp] at hderiv
+  have htransposeInv :
+      ((NormedSpace.exp A)⁻¹)ᵀ = NormedSpace.exp A := by
+    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
+      Matrix.nonsing_inv_eq_ringInverse, Matrix.inv_inv]
+  rw [Matrix.transpose_mul, htransposeInv]
+  linear_combination hderiv
+
 /-- The Euclidean cross product in the rotation-vector coordinates. -/
 def cosseratSO3Cross
     (v w : CosseratSO3Vector) : CosseratSO3Vector :=
