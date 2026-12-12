@@ -432,6 +432,29 @@ theorem cosseratSO3Hat_square_apply
   fin_cases i <;>
     simp [Matrix.mulVec, Matrix.vecHead, Matrix.vecTail, cosseratSO3Hat] <;> ring
 
+
+/-- Higher powers of a skew hat matrix obey the same cubic recurrence.
+This reduces every power of K to the span of K and K², and is the
+algebraic prerequisite for summing the Rodrigues series. -/
+theorem cosseratSO3Hat_pow_add_three
+    (v : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3Hat v ^ (n + 3) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        cosseratSO3Hat v ^ (n + 1) := by
+  calc
+    cosseratSO3Hat v ^ (n + 3) =
+        cosseratSO3Hat v ^ n * cosseratSO3Hat v ^ 3 := by
+      rw [pow_add]
+    _ = cosseratSO3Hat v ^ n *
+        ((-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v) := by
+      rw [cosseratSO3Hat_cube]
+    _ = (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        (cosseratSO3Hat v ^ n * cosseratSO3Hat v) := by
+      rw [mul_smul_comm]
+    _ = (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        cosseratSO3Hat v ^ (n + 1) := by
+      rw [← pow_succ]
+
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
 the chain rule for the exponential available without introducing a
