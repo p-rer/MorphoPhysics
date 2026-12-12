@@ -757,8 +757,14 @@ theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
     (v w : CosseratSO3Vector) :
     (cosseratSO3LeftTrivializedExponentialDerivative v w)ᵀ =
       -(cosseratSO3LeftTrivializedExponentialDerivative v w) := by
-  simpa [cosseratSO3LeftTrivializedExponentialDerivative,
-    cosseratSO3WorldLeftTrivialization] using
+  change
+    ((1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (cosseratSO3Hat v) n) (cosseratSO3Hat w)) *
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹)ᵀ) =
+    -(1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (cosseratSO3Hat v) n) (cosseratSO3Hat w)) *
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹)
+  simpa only [one_mul] using
     (matrixExponential_leftTrivializedDerivative_skew
       (cosseratSO3Hat v) (cosseratSO3Hat w)
       (cosseratSO3Hat_skew v) (cosseratSO3Hat_skew w))
