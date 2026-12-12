@@ -132,41 +132,43 @@ theorem matrixAdjointSeriesTerm_summable
   have hR0 : 0 ≤ R := le_trans (by norm_num) hR1
   have hbase : Summable (fun n : ℕ => R ^ n / (Nat.factorial n : ℝ)) :=
     Real.summable_pow_div_factorial R
-  have hshift :
-      Summable (fun n : ℕ =>
-        R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ)) := by
-    rw [← summable_nat_add_iff 1]
-    exact hbase
   have hmajorant :
       Summable (fun n : ℕ =>
-        ‖H‖ * (R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ))) :=
-    hshift.mul_left ‖H‖
+        ‖H‖ * (R ^ n / (Nat.factorial n : ℝ))) :=
+    hbase.mul_left ‖H‖
   apply Summable.of_norm_bounded hmajorant
   intro n
-  have hpow : (2 * ‖A‖) ^ n ≤ R ^ (n + 1) := by
-    calc
-      (2 * ‖A‖) ^ n ≤ R ^ n :=
-        pow_le_pow_left₀ (by positivity) hRA n
-      _ ≤ R ^ (n + 1) := by
-        rw [pow_succ]
-        exact le_mul_of_one_le_right (pow_nonneg hR0 n) hR1
-  have hinv : 0 ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ :=
+  have hpow : (2 * ‖A‖) ^ n ≤ R ^ n :=
+    pow_le_pow_left₀ (by positivity) hRA n
+  have hinvSucc : 0 ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ :=
     inv_nonneg.mpr (Nat.cast_nonneg _)
+  have hinvLe :
+      (Nat.factorial (n + 1) : ℝ)⁻¹ ≤
+        (Nat.factorial n : ℝ)⁻¹ := by
+    apply inv_le_inv₀
+    · positivity
+    · positivity
+    · rw [Nat.factorial_succ]
+      have hn : (1 : ℝ) ≤ (n + 1 : ℕ) := by omega
+      have hfact : 0 < (Nat.factorial n : ℝ) := by positivity
+      nlinarith
   have hiterate := matrixAdjointIterate_norm_le A H n
   change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
     matrixAdjointIterate A H n‖ ≤ _
-  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hinv]
+  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hinvSucc]
   calc
     (Nat.factorial (n + 1) : ℝ)⁻¹ *
         ‖matrixAdjointIterate A H n‖ ≤
       (Nat.factorial (n + 1) : ℝ)⁻¹ *
         ((2 * ‖A‖) ^ n * ‖H‖) :=
-      mul_le_mul_of_nonneg_left hiterate hinv
+      mul_le_mul_of_nonneg_left hiterate hinvSucc
     _ ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ *
-        (R ^ (n + 1) * ‖H‖) := by
+        (R ^ n * ‖H‖) := by
       gcongr
-    _ = ‖H‖ * (R ^ (n + 1) /
-        (Nat.factorial (n + 1) : ℝ)) := by
+    _ ≤ (Nat.factorial n : ℝ)⁻¹ * (R ^ n * ‖H‖) :=
+      mul_le_mul_of_nonneg_right hinvLe
+        (mul_nonneg (pow_nonneg hR0 n) (norm_nonneg H))
+    _ = ‖H‖ * (R ^ n / (Nat.factorial n : ℝ)) := by
       rw [div_eq_mul_inv]
       ring
 
