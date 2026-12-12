@@ -394,8 +394,9 @@ theorem matrixExponential_leftTrivialized_skew
         (NormedSpace.exp A)⁻¹) := by
   let p : ℝ → Matrix (Fin 3) (Fin 3) ℝ := fun t => A + t • H
   have hp : HasDerivAt p H 0 := by
-    simpa [p] using
-      ((hasDerivAt_id (0 : ℝ)).smul_const H).const_add A
+    convert
+      (((hasDerivAt_id (0 : ℝ)).smul_const H).const_add A) using 1 <;>
+      ext t <;> simp [p, add_comm]
   have hExpAt :
       HasFDerivAt (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
         (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) (p 0) := by
@@ -406,6 +407,7 @@ theorem matrixExponential_leftTrivialized_skew
   have hProduct := hExp.mul hTranspose
   have hskew (t : ℝ) : (p t)ᵀ = -p t := by
     simp [p, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
+    ring
   have horth (t : ℝ) :
       NormedSpace.exp (p t) * (NormedSpace.exp (p t))ᵀ = 1 := by
     rw [← Matrix.exp_transpose, hskew t, Matrix.exp_neg,
@@ -413,12 +415,14 @@ theorem matrixExponential_leftTrivialized_skew
     exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp (p t))
   have hProduct_eq :
       (fun t : ℝ =>
-        NormedSpace.exp (p t) * (NormedSpace.exp (p t))ᵀ) =
-        fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ) :=
-    funext horth
+        NormedSpace.exp (p t) * matrixTransposeCLM (NormedSpace.exp (p t))) =
+        fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
+    funext t
+    simpa [matrixTransposeCLM] using horth t
   rw [hProduct_eq] at hProduct
   have hderiv := hProduct.unique
     (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
+  simp only [matrixTransposeCLM] at hderiv
   change
     ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
         (NormedSpace.exp A)ᵀ +
