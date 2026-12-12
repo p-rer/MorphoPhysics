@@ -2,6 +2,7 @@ import MorphoPhysics.Rods.CosseratStrainMaps
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.Calculus.FDeriv.Pow
+import Mathlib.Analysis.Calculus.FDeriv.Mul
 import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
@@ -372,7 +373,6 @@ def cosseratSO3TransposeCLM :
     intro i
     apply continuous_pi
     intro j
-    simp only [Matrix.transpose_apply]
     fun_prop
 
 /-- The world-left-trivialized Fréchet derivative of the matrix
