@@ -526,6 +526,7 @@ theorem cosseratSO3LeftJacobian_zero :
     fin_cases r <;> fin_cases c <;> simp [cosseratSO3Hat]
   rw [hhat0, matrixExponentialDerivativeSeries_zero]
   simp [cosseratSO3VeeCLM, cosseratSO3Hat]
+  fin_cases i <;> rfl
 
 /-- The coordinate Jacobian is the vee extraction of the
 world-left-trivialized tangent matrix. -/
