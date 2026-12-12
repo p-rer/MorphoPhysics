@@ -388,6 +388,8 @@ theorem matrixExponential_leftTrivialized_skew
         (NormedSpace.exp A)⁻¹) := by
   letI : PseudoMetricSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedAddCommGroup.toPseudoMetricSpace
+  letI : TopologicalSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedAddCommGroup.toPseudoMetricSpace.toUniformSpace.toTopologicalSpace
   letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedAddCommGroup.toAddCommGroup
   letI : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
@@ -422,25 +424,32 @@ theorem matrixExponential_leftTrivialized_skew
     funext t
     simpa [Function.comp_apply, matrixTransposeCLM] using horth t
   rw [hProduct_eq] at hProduct
+  have hderivRaw := hProduct.unique
+    (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
   have hderiv :
       ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
           (NormedSpace.exp A)ᵀ +
         NormedSpace.exp A *
           (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H)ᵀ) = 0 := by
-    simpa [matrixTransposeCLM, p] using
-      hProduct.unique
-        (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
+    change
+      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
+          matrixTransposeCLM (NormedSpace.exp A) +
+        NormedSpace.exp A *
+          matrixTransposeCLM
+            ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) = 0
+      at hderivRaw
+    simpa [matrixTransposeCLM] using hderivRaw
   have htransposeExp :
       (NormedSpace.exp A)ᵀ = (NormedSpace.exp A)⁻¹ := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
       Matrix.nonsing_inv_eq_ringInverse]
   have htransposeInv :
       ((NormedSpace.exp A)⁻¹)ᵀ = NormedSpace.exp A := by
-    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
-      Matrix.nonsing_inv_eq_ringInverse, Matrix.inv_inv]
+    have h := congrArg Matrix.transpose htransposeExp
+    simpa using h.symm
   rw [htransposeExp] at hderiv
   rw [Matrix.transpose_mul, htransposeInv]
-  linear_combination hderiv
+  exact (add_eq_zero_iff_eq_neg.mp hderiv)
 
 /-- The hat map takes rotation vectors into the Lie algebra so(3). -/
 theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
