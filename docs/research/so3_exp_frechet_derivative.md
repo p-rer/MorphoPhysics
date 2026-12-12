@@ -60,7 +60,7 @@ K^3=-\theta^2K,\qquad \theta=\|\phi\|.
 \]
 The additional Lean identities `cosseratSO3Cross_triple_product` and `cosseratSO3Hat_square_apply` establish the vector triple-product action
 \[
-K^2 w=\phi(\phi\cdot w)-\|\phi\|^2w.
+K^2 w=\phi(\phi\cdot w)-(\phi_0^2+\phi_1^2+\phi_2^2)w.
 \]
 The theorem `cosseratSO3Hat_pow_add_three` lifts the cubic minimal polynomial to the recurrence
 \[
