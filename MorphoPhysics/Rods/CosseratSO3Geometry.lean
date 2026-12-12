@@ -486,7 +486,7 @@ Both factors are absolutely summable, so this rearrangement is justified
 by Mathlib's norm-summable Cauchy-product theorem. The subsequent
 identification of each antidiagonal coefficient with an iterated
 commutator remains a separate finite algebraic step. -/
-set_option maxHeartbeats 8000000 in
+set_option maxHeartbeats 8000000
 theorem matrixExponentialLeftTrivializedProduct_hasSum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     HasSum
@@ -504,6 +504,8 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
     simpa [NormedSpace.exp_eq_tsum ℝ]
   rw [← hExp]
   exact hasSum_sum_range_mul_of_summable_norm hf hg
+
+set_option maxHeartbeats 2000000
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
