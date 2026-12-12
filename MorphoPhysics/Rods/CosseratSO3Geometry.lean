@@ -481,6 +481,8 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
             ring
   exact hterms.norm
 
+open Finset.Nat
+
 /-- The Cauchy product of the evaluated derivative series with the
 negative-exponential series is represented by its antidiagonal sums.
 Both factors are absolutely summable, so this rearrangement is justified
@@ -491,7 +493,7 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     HasSum
       (fun p : ℕ =>
-        ∑ kl ∈ Finset.antidiagonal p,
+        ∑ kl ∈ antidiagonal p,
           matrixExponentialDerivativeSeriesTerm A kl.1 H *
             (((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2))
       ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
