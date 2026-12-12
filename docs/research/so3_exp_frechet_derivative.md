@@ -58,6 +58,15 @@ Thus the commutator action on the skew subspace is represented by the cross-prod
 \[
 K^3=-\theta^2K,\qquad \theta=\|\phi\|.
 \]
+The additional Lean identities `cosseratSO3Cross_triple_product` and `cosseratSO3Hat_square_apply` establish the vector triple-product action
+\[
+K^2 w=\phi(\phi\cdot w)-\|\phi\|^2w.
+\]
+The theorem `cosseratSO3Hat_pow_add_three` lifts the cubic minimal polynomial to the recurrence
+\[
+K^{n+3}=-\theta^2K^{n+1},
+\]
+so all positive powers reduce to the span of (K) and (K^2). These are algebraic reductions only; the summation of the derivative series into the trigonometric coefficients remains a separate analytic obligation.
 Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
 \[
 J_l(\phi)
@@ -112,6 +121,6 @@ This is the convention used by the Python and C++ curvature-strain Jacobians. Fo
 
 ## Current verified boundary
 
-At the current PR #108 head, Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, the SO(3) hat/commutator identity, the cubic hat identity, and the zero-angle coordinate-Jacobian normalization. Lean CI run 48911541000 passed on head 42c1780e6ebca469a4751a0c02b0672afe9b9b8c.
+At the current PR #108 head, Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, the SO(3) hat/commutator identity, the cubic hat identity, and the zero-angle coordinate-Jacobian normalization. Lean CI run 48933289392 passed on head 8f48d94aa2bc09ecaa033164bc4b50f3f3fdb06b; the subsequent cubic-power recurrence addition is being validated separately.
 
-The following are not yet proved: skew-image preservation for the nonzero-angle derivative, the adjoint-series identification, the nonzero-angle closed form, the concrete principal logarithm, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface, and the current coordinate cosseratSO3LeftJacobian is only a vee projection until skew-image preservation is established.
+The following are not yet proved: skew-image preservation for the nonzero-angle derivative, the adjoint-series identification, summation of the reduced series into the nonzero-angle closed form, the concrete principal logarithm, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface, and the current coordinate cosseratSO3LeftJacobian is only a vee projection until skew-image preservation is established.
