@@ -472,6 +472,9 @@ theorem matrixExponential_leftTrivializedDerivative_skew
       (NormedSpace.exp (-A))ᵀ = NormedSpace.exp A := by
     rw [← Matrix.exp_transpose]
     simp [hA]
+  have hExpInverse :
+      NormedSpace.exp A⁻¹ = NormedSpace.exp (-A) := by
+    rw [Matrix.exp_neg]
   have hSum :
       dExp H * NormedSpace.exp (-A) +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
@@ -479,8 +482,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   calc
     (dExp H * NormedSpace.exp A⁻¹)ᵀ =
         NormedSpace.exp A * (dExp H)ᵀ := by
-      rw [Matrix.transpose_mul, hExpNegTranspose]
-      simp [Matrix.exp_neg]
+      rw [Matrix.transpose_mul, hExpInverse, hExpNegTranspose]
     _ = -(dExp H * NormedSpace.exp (-A)) := by
       linear_combination hSum
     _ = -(dExp H * NormedSpace.exp A⁻¹) := by
