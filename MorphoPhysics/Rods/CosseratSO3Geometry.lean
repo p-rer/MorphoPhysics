@@ -135,8 +135,8 @@ theorem matrixAdjointSeriesTerm_summable
   have hshift :
       Summable (fun n : ℕ =>
         R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ)) := by
-    simpa only [Function.comp_apply, Nat.add_one] using
-      hbase.comp_injective Nat.succ_injective
+    rw [← summable_nat_add_iff 1]
+    exact hbase
   have hmajorant :
       Summable (fun n : ℕ =>
         ‖H‖ * (R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ))) :=
