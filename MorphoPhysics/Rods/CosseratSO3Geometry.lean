@@ -508,7 +508,7 @@ theorem cosseratSO3LeftJacobian_sine_coefficient_series
     simpa using Real.hasSum_sin theta
   have hscaled := htail.mul_left (-(theta ^ 3)⁻¹)
   convert hscaled using 1 <;> ext n <;>
-    simp [pow_add, pow_succ, Nat.factorial] <;>
+    simp [pow_add, pow_succ] <;>
     field_simp [hθ] <;> ring
 
 set_option maxHeartbeats 2000000 in
@@ -530,7 +530,7 @@ theorem cosseratSO3LeftJacobian_cosine_coefficient_series
     simpa using Real.hasSum_cos theta
   have hscaled := htail.mul_left (-(theta ^ 2)⁻¹)
   convert hscaled using 1 <;> ext n <;>
-    simp [pow_add, pow_succ, Nat.factorial] <;>
+    simp [pow_add, pow_succ] <;>
     field_simp [hθ] <;> ring
 
 /-- The hat map is linear and continuous in the finite-dimensional
