@@ -370,6 +370,27 @@ theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
   ext i j
   fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
 
+/-- The Euclidean cross product in the rotation-vector coordinates. -/
+def cosseratSO3Cross
+    (v w : CosseratSO3Vector) : CosseratSO3Vector :=
+  ![v 1 * w 2 - v 2 * w 1,
+    v 2 * w 0 - v 0 * w 2,
+    v 0 * w 1 - v 1 * w 0]
+
+/-- The Lie bracket on so(3), transported through the hat coordinates,
+is the ordinary three-dimensional cross product. This fixes the adjoint
+operator convention needed to reduce the exponential differential to a
+three-dimensional Jacobian series. -/
+theorem cosseratSO3Hat_cross_eq_commutator
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Hat (cosseratSO3Cross v w) =
+      cosseratSO3Hat v * cosseratSO3Hat w -
+        cosseratSO3Hat w * cosseratSO3Hat v := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [cosseratSO3Cross, cosseratSO3Hat,
+      Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
+
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
 the chain rule for the exponential available without introducing a
