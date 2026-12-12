@@ -52,16 +52,6 @@ local instance : NormedSpace ℝ
   ContinuousLinearMap.toNormedSpace
 
 
-/-- Continuous linear transpose on the operator-norm matrix space. -/
-def matrixTransposeCLM :
-    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
-  toLinearMap :=
-    { toFun := Matrix.transpose
-      map_add' := by intro A B; ext i j; simp
-      map_smul' := by intro c A; ext i j; simp }
-  cont := by
-    fun_prop
-
 /-- The degree-n term in the Fréchet derivative series of the matrix
 exponential, written using the left-right multiplication operators. -/
 def matrixExponentialDerivativeSeriesTerm
@@ -381,74 +371,6 @@ theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
   ext i j
   fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
 
-
-/-- The world-left-trivialized Fréchet derivative of the matrix
-exponential maps skew directions to skew matrices. The proof differentiates
-the exact orthogonality identity along the affine skew line A + t H. -/
-theorem matrixExponential_leftTrivialized_skew
-    (A H : Matrix (Fin 3) (Fin 3) ℝ)
-    (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
-    (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
-        (NormedSpace.exp A)⁻¹)ᵀ =
-      -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        (NormedSpace.exp A)⁻¹) := by
-  letI : NormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpNormedAddCommGroup
-  letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpNormedAddCommGroup.toAddCommGroup
-  letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpNormedSpace
-  letI : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
-    Matrix.linftyOpNormedSpace.toModule
-  let p : ℝ → Matrix (Fin 3) (Fin 3) ℝ := fun t => A + t • H
-  have hp : HasDerivAt p H 0 := by
-    simpa [p] using
-      (hasDerivAt_const (0 : ℝ) A).add
-        ((hasDerivAt_id (0 : ℝ)).smul_const H)
-  have hExpAt :
-      HasFDerivAt (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
-        (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) (p 0) := by
-    simpa [p] using matrixExponential_hasFDerivAt A
-  have hExp := hExpAt.comp_hasDerivAt 0 hp
-  have hTranspose :=
-    matrixTransposeCLM.hasFDerivAt.comp_hasDerivAt 0 hExp
-  have hProduct := hExp.mul hTranspose
-  have hskew (t : ℝ) : (p t)ᵀ = -p t := by
-    rw [Matrix.transpose_add, hA, Matrix.transpose_smul, hH]
-    simp [p, smul_neg, neg_add]
-    abel
-  have horth (t : ℝ) :
-      NormedSpace.exp (p t) * (NormedSpace.exp (p t))ᵀ = 1 := by
-    rw [← Matrix.exp_transpose, hskew t, Matrix.exp_neg,
-      Matrix.nonsing_inv_eq_ringInverse]
-    exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp (p t))
-  have hProduct_eq :
-      ((fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X) ∘ p *
-        (⇑matrixTransposeCLM ∘
-          (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X) ∘ p)) =
-        fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
-    funext t
-    simpa [Function.comp_apply, matrixTransposeCLM] using horth t
-  rw [hProduct_eq] at hProduct
-  have hderiv :
-      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
-          (NormedSpace.exp A)ᵀ +
-        NormedSpace.exp A *
-          (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H)ᵀ) = 0 := by
-    simpa [Function.comp_apply, matrixTransposeCLM, p] using
-      hProduct.unique
-        (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
-  have htransposeExp :
-      (NormedSpace.exp A)ᵀ = (NormedSpace.exp A)⁻¹ := by
-    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
-      Matrix.nonsing_inv_eq_ringInverse]
-  rw [htransposeExp] at hderiv
-  have htransposeInv :
-      ((NormedSpace.exp A)⁻¹)ᵀ = NormedSpace.exp A := by
-    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
-      Matrix.nonsing_inv_eq_ringInverse, Matrix.inv_inv]
-  rw [Matrix.transpose_mul, htransposeInv]
-  linear_combination hderiv
 
 /-- The Euclidean cross product in the rotation-vector coordinates. -/
 def cosseratSO3Cross
