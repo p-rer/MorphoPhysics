@@ -362,6 +362,31 @@ theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
   exact Matrix.mem_specialOrthogonalGroup_iff.mpr ⟨horthOne, hdet⟩
 
 
+/-- For a skew matrix, the exponential is orthogonal, so its transpose
+is its nonsingular inverse. -/
+theorem matrixExponential_transpose_eq_nonsing_inv_of_skew
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (hA : Aᵀ = -A) :
+    (NormedSpace.exp A)ᵀ = (NormedSpace.exp A)⁻¹ := by
+  have hso := matrixExponential_mem_specialOrthogonalGroup_of_skew A hA
+  have hord := (Matrix.mem_specialOrthogonalGroup_iff.mp hso).1
+  have horth : NormedSpace.exp A * (NormedSpace.exp A)ᵀ = 1 := by
+    rw [Matrix.mem_orthogonalGroup_iff] at hord
+    exact hord
+  have hdet : (NormedSpace.exp A).det = 1 :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp hso).2
+  have hdetUnit : IsUnit (NormedSpace.exp A).det := by
+    rw [hdet]
+    exact isUnit_one
+  have hinv : (NormedSpace.exp A)⁻¹ * NormedSpace.exp A = 1 :=
+    Matrix.nonsing_inv_mul hdetUnit
+  calc
+    (NormedSpace.exp A)ᵀ = 1 * (NormedSpace.exp A)ᵀ := by simp
+    _ = ((NormedSpace.exp A)⁻¹ * NormedSpace.exp A) *
+          (NormedSpace.exp A)ᵀ := by rw [hinv]
+    _ = (NormedSpace.exp A)⁻¹ *
+          (NormedSpace.exp A * (NormedSpace.exp A)ᵀ) := by rw [Matrix.mul_assoc]
+    _ = (NormedSpace.exp A)⁻¹ := by rw [horth]; simp
+
 /-- Transpose as a continuous linear map for the operator-norm matrix
 space. Bundling it explicitly keeps the derivative's normed-space
 instances identical to those used by the matrix exponential. -/
@@ -476,20 +501,19 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     have hTransposeEval : cosseratSO3TransposeCLM (dExp H) = (dExp H)ᵀ := rfl
     rw [hTransposeEval] at hCLM
     exact hCLM
-  have hExpTranspose :
-      (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
-    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg]
+  have hInv := matrixExponential_transpose_eq_nonsing_inv_of_skew A hA
   have hSum :
-      dExp H * (NormedSpace.exp A)ᵀ +
+      dExp H * (NormedSpace.exp A)⁻¹ +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
-    simpa [hExpTranspose, add_comm] using hDifferential
+    simpa [hInv, add_comm] using hDifferential
   calc
-    (dExp H * (NormedSpace.exp A)ᵀ)ᵀ =
-        NormedSpace.exp A * (dExp H)ᵀ := by
+    (dExp H * (NormedSpace.exp A)⁻¹)ᵀ =
+        (dExp H * (NormedSpace.exp A)ᵀ)ᵀ := by rw [← hInv]
+    _ = NormedSpace.exp A * (dExp H)ᵀ := by
       rw [Matrix.transpose_mul]
       simp
-    _ = -(dExp H * (NormedSpace.exp A)ᵀ) := by
-      exact (eq_neg_iff_add_eq_zero).2 (by simpa [add_comm] using hSum)
+    _ = -(dExp H * (NormedSpace.exp A)⁻¹) := by
+      exact (eq_neg_iff_add_eq_zero).2 (by simpa [add_comm, hInv] using hSum)
 
 /-- The skew matrix associated with a three-component rotation vector. -/
 def cosseratSO3Hat (v : CosseratSO3Vector) :
