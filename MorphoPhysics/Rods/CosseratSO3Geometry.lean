@@ -390,9 +390,9 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     (A H : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
     ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        NormedSpace.exp A⁻¹)ᵀ =
+        (NormedSpace.exp A)⁻¹)ᵀ =
       -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        NormedSpace.exp A⁻¹) := by
+        (NormedSpace.exp A)⁻¹) := by
   let dExp : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
       Matrix (Fin 3) (Fin 3) ℝ :=
     ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n
@@ -460,7 +460,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
         MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
     have h := congrArg
       (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
-    simpa [line] using h
+    simpa [line, hPathZero] using h
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
@@ -475,22 +475,20 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     rw [← Matrix.exp_transpose]
     simp [hA]
   have hExpInverse :
-      NormedSpace.exp A⁻¹ = NormedSpace.exp (-A) := by
+      (NormedSpace.exp A)⁻¹ = NormedSpace.exp (-A) := by
     rw [Matrix.exp_neg]
   have hSum :
       dExp H * NormedSpace.exp (-A) +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
     simpa [hExpTranspose, add_comm] using hDifferential
   calc
-    (dExp H * NormedSpace.exp A⁻¹)ᵀ =
+    (dExp H * (NormedSpace.exp A)⁻¹)ᵀ =
         NormedSpace.exp A * (dExp H)ᵀ := by
       rw [Matrix.transpose_mul, hExpInverse, hExpNegTranspose]
     _ = -(dExp H * NormedSpace.exp (-A)) := by
       linear_combination hSum
-    _ = -(dExp H * NormedSpace.exp A⁻¹) := by
-      rw [Matrix.exp_neg, Matrix.nonsing_inv_eq_ringInverse,
-        Matrix.nonsing_inv_eq_ringInverse]
-      rfl
+    _ = -(dExp H * (NormedSpace.exp A)⁻¹) := by
+      rw [← hExpInverse]
 
 /-- The skew matrix associated with a three-component rotation vector. -/
 def cosseratSO3Hat (v : CosseratSO3Vector) :
