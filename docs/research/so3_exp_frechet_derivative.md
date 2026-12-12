@@ -118,7 +118,7 @@ This is the convention used by the Python and C++ curvature-strain Jacobians. Fo
 
 1. **Tangent-space preservation — proved.** The world-left-trivialized derivative maps skew directions to skew matrices. The Lean proof differentiates exp(A+tH) exp(A+tH)^T=I along the affine skew line, using an explicit transpose continuous-linear map and the skew-exponential inverse identity. This theorem is compiled and CI-validated on the current PR head.
 2. **Adjoint-series identity.** Prove the conjugation/commutator series and its integral or equivalent absolutely convergent series representation. The current general derivative-series theorem and the hat/commutator identity are prerequisites, but do not alone prove this rearrangement.
-3. **Coordinate Jacobian.** Restrict the ambient derivative to the skew subspace, apply vee, and identify the resulting operator with the adjoint series. Do not identify the current unconditional vee projection with a tangent-space representation until obligation 1 is proved.
+3. **Coordinate Jacobian.** Tangent-space preservation now justifies the exact hat/vee matrix representation. The remaining task is to identify that represented operator with the adjoint series, preserving the established world-left convention.
 4. **Closed form.** Use K³=-theta²K to reduce the adjoint series and prove the sine/cosine coefficient identities, including separately stated zero-angle limits.
 5. **Concrete principal logarithm.** Define the principal chart as the image of the open radius-pi ball under the exponential (or an equivalent explicit open predicate), prove the inverse/value laws, and exclude the cut locus. A model-supplied domain/value structure is only an interface, not a concrete logarithm.
 6. **Inverse differential.** Prove invertibility of J_l on the stated branch and derive the inverse formula and principal-log derivative by the chain rule.
@@ -126,8 +126,29 @@ This is the convention used by the Python and C++ curvature-strain Jacobians. Fo
 
 ## Current verified boundary
 
-At the current PR #108 head, Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, the SO(3) hat/commutator identity, the cubic hat identity, the vector triple-product action of the squared hat matrix, the cubic power recurrence, the odd/even power reductions, and the zero-angle coordinate-Jacobian normalization. Lean CI run 48941639885 passed on exact head 63e2ae262db16f82ba0fee41ca481854445e5ef7. A source scan of the 892-line geometry file finds no `sorry`, `axiom`, or `admit` tokens; this is not a transitive axiom audit.
-
-The tangent-space obligation is now proved for every skew base matrix and skew perturbation: differentiating the exact orthogonality identity along the affine skew line establishes that the world-left-trivialized derivative is skew. The coordinate map therefore has an exact hat/vee matrix representation, not merely an unqualified projection. This proof compiled on PR head 6240a45307fd1b0f5ef9c3846051d1a44d43b67a in Lean workflow run 48971116826.
+The current PR #108 head is `1cdbd887c1f451e807f1027c138f113ff7cd323f`. Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, SO(3) membership of the exponential of a skew matrix, tangent-space preservation of the world-left-trivialized derivative, the exact hat/vee representation of the coordinate Jacobian, the SO(3) hat/commutator identity, the cubic hat identity, the vector triple-product action of the squared hat matrix, the cubic power recurrence, odd/even power reductions, and zero-angle coordinate-Jacobian normalization. Lean CI run 48971386058 passed on this exact head. A source scan found no `sorry`, `axiom`, or `admit` tokens in the geometry file; this is not a transitive axiom audit.
 
 The following remain unproved: the adjoint-series identification, summation of the reduced series into the nonzero-angle Rodrigues/left-Jacobian closed form, a concrete principal logarithm on the open radius-pi branch, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface.
+
+## Analytic convergence bound for the adjoint series
+
+For the operator-norm matrix algebra, submultiplicativity gives
+\[
+\|[A,X]\|=\|AX-XA\|
+\leq 2\|A\|\,\|X\|.
+\]
+Induction therefore yields
+\[
+\|\operatorname{ad}_A^k(H)\|
+\leq (2\|A\|)^k\|H\|.
+\]
+Consequently,
+\[
+\sum_{k=0}^{\infty}
+\left\|\frac{\operatorname{ad}_A^k(H)}{(k+1)!}\right\|
+\leq \|H\|\sum_{k=0}^{\infty}
+\frac{(2\|A\|)^k}{(k+1)!}<\infty.
+\]
+This supplies a direct absolute-convergence majorant for the target adjoint series. It is independent of skew-symmetry and applies to arbitrary real matrices A,H. The existing derivative-series majorant is already available, but this separate bound is needed when formalizing the commutator exponential and justifying its termwise integration/reindexing.
+
+The next Lean decomposition should isolate: (a) a continuous-linear commutator operator `ad_A(X)=AX-XA`; (b) its operator-norm bound by `2 * ‖A‖`; (c) the iterated bound by induction; (d) summability of the factorial-scaled iterates; and only then (e) equality with the left-trivialized derivative series. The equality proof must still establish the conjugation identity or an equivalent coefficient/reindexing theorem; absolute convergence alone does not establish equality.
