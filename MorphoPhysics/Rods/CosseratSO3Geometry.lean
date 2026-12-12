@@ -378,7 +378,7 @@ theorem matrixExponential_transpose_eq_nonsing_inv_of_skew
     rw [hdet]
     exact isUnit_one
   have hinv : (NormedSpace.exp A)⁻¹ * NormedSpace.exp A = 1 :=
-    Matrix.nonsing_inv_mul hdetUnit
+    Matrix.nonsing_inv_mul (NormedSpace.exp A) hdetUnit
   calc
     (NormedSpace.exp A)ᵀ = 1 * (NormedSpace.exp A)ᵀ := by simp
     _ = ((NormedSpace.exp A)⁻¹ * NormedSpace.exp A) *
