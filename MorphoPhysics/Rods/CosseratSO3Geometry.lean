@@ -7,6 +7,7 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
+import Mathlib.Algebra.BigOperators.NatAntidiagonal
 
 namespace MorphoPhysics.Rods
 
@@ -436,17 +437,20 @@ theorem matrixExponentialDerivativeSeries_apply_norm_summable
   have hmajorant :=
     matrixExponentialDerivativeMajorant_summable R
   have hscaled := hmajorant.mul_left ‖H‖
-  apply Summable.of_norm_bounded hscaled
-  intro n
-  calc
-    ‖matrixExponentialDerivativeSeriesTerm A n H‖ ≤
-        ‖matrixExponentialDerivativeSeriesTerm A n‖ * ‖H‖ :=
-      ContinuousLinearMap.le_opNorm _ _
-    _ ≤ matrixExponentialDerivativeMajorant R n * ‖H‖ :=
-      mul_le_mul_of_nonneg_right
-        (matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n)
-        (norm_nonneg H)
-    _ = ‖H‖ * matrixExponentialDerivativeMajorant R n := by ring
+  have hterms : Summable (fun n : ℕ =>
+      matrixExponentialDerivativeSeriesTerm A n H) := by
+    apply Summable.of_norm_bounded hscaled
+    intro n
+    calc
+      ‖matrixExponentialDerivativeSeriesTerm A n H‖ ≤
+          ‖matrixExponentialDerivativeSeriesTerm A n‖ * ‖H‖ :=
+        ContinuousLinearMap.le_opNorm _ _
+      _ ≤ matrixExponentialDerivativeMajorant R n * ‖H‖ :=
+        mul_le_mul_of_nonneg_right
+          (matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n)
+          (norm_nonneg H)
+      _ = ‖H‖ * matrixExponentialDerivativeMajorant R n := by ring
+  exact hterms.norm
 
 /-- The terms of the inverse-exponential series are absolutely summable.
 This is the usual factorial majorant, with the sign absorbed into the
@@ -458,21 +462,24 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
   have hbase : Summable (fun n : ℕ =>
       ‖A‖ ^ n / (Nat.factorial n : ℝ)) :=
     Real.summable_pow_div_factorial ‖A‖
-  apply Summable.of_norm_bounded hbase
-  intro n
-  have hinv : 0 ≤ (Nat.factorial n : ℝ)⁻¹ :=
-    inv_nonneg.mpr (Nat.cast_nonneg _)
-  calc
-    ‖((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n‖ =
-        ‖(Nat.factorial n : ℝ)⁻¹‖ * ‖(-A) ^ n‖ := norm_smul _ _
-    _ = (Nat.factorial n : ℝ)⁻¹ * ‖(-A) ^ n‖ := by
-          rw [Real.norm_eq_abs, abs_of_nonneg hinv]
-    _ ≤ (Nat.factorial n : ℝ)⁻¹ * ‖A‖ ^ n := by
-          gcongr
-          simpa using (norm_pow_le (-A) n)
-    _ = ‖A‖ ^ n / (Nat.factorial n : ℝ) := by
-          rw [div_eq_mul_inv]
-          ring
+  have hterms : Summable (fun n : ℕ =>
+      ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n) := by
+    apply Summable.of_norm_bounded hbase
+    intro n
+    have hinv : 0 ≤ (Nat.factorial n : ℝ)⁻¹ :=
+      inv_nonneg.mpr (Nat.cast_nonneg _)
+    calc
+      ‖((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n‖ =
+          ‖(Nat.factorial n : ℝ)⁻¹‖ * ‖(-A) ^ n‖ := norm_smul _ _
+      _ = (Nat.factorial n : ℝ)⁻¹ * ‖(-A) ^ n‖ := by
+            rw [Real.norm_eq_abs, abs_of_nonneg hinv]
+      _ ≤ (Nat.factorial n : ℝ)⁻¹ * ‖A‖ ^ n := by
+            gcongr
+            simpa using (norm_pow_le (-A) n)
+      _ = ‖A‖ ^ n / (Nat.factorial n : ℝ) := by
+            rw [div_eq_mul_inv]
+            ring
+  exact hterms.norm
 
 /-- The Cauchy product of the evaluated derivative series with the
 negative-exponential series is represented by its antidiagonal sums.
@@ -484,7 +491,7 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     HasSum
       (fun p : ℕ =>
-        ∑ kl ∈ Finset.Nat.antidiagonal p,
+        ∑ kl ∈ Finset.antidiagonal p,
           matrixExponentialDerivativeSeriesTerm A kl.1 H *
             (((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2))
       ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
