@@ -64,9 +64,14 @@ K^2 w=\phi(\phi\cdot w)-\|\phi\|^2w.
 \]
 The theorem `cosseratSO3Hat_pow_add_three` lifts the cubic minimal polynomial to the recurrence
 \[
-K^{n+3}=-\theta^2K^{n+1},
+K^{n+3}=-\theta^2K^{n+1}.
 \]
-so all positive powers reduce to the span of (K) and (K^2). These are algebraic reductions only; the summation of the derivative series into the trigonometric coefficients remains a separate analytic obligation.
+The stronger identities `cosseratSO3Hat_pow_odd` and `cosseratSO3Hat_pow_even` establish
+\[
+K^{2n+1}=(-\theta^2)^nK,\qquad
+K^{2n+2}=(-\theta^2)^nK^2.
+\]
+Thus the positive powers reduce explicitly to the span of (K) and (K^2), while the zeroth power contributes (I). These are algebraic reductions only; summing the derivative series into the trigonometric coefficients remains a separate analytic obligation.
 Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
 \[
 J_l(\phi)
@@ -121,6 +126,6 @@ This is the convention used by the Python and C++ curvature-strain Jacobians. Fo
 
 ## Current verified boundary
 
-At the current PR #108 head, Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, the SO(3) hat/commutator identity, the cubic hat identity, and the zero-angle coordinate-Jacobian normalization. Lean CI run 48933289392 passed on head 8f48d94aa2bc09ecaa033164bc4b50f3f3fdb06b; the subsequent cubic-power recurrence addition is being validated separately.
+At the current PR #108 head, Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, the SO(3) hat/commutator identity, the cubic hat identity, and the zero-angle coordinate-Jacobian normalization. Lean CI run 48934327848 passed on head 56806791ba04111e6db2b461c2ba0d67d9935c3e, including the cubic recurrence and odd/even power reductions.
 
 The following are not yet proved: skew-image preservation for the nonzero-angle derivative, the adjoint-series identification, summation of the reduced series into the nonzero-angle closed form, the concrete principal logarithm, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface, and the current coordinate cosseratSO3LeftJacobian is only a vee projection until skew-image preservation is established.
