@@ -423,21 +423,14 @@ theorem cosseratSO3Cross_triple_product
 v × (v × w) = v (v · w) - ‖v‖² w. -/
 theorem cosseratSO3Hat_square_apply
     (v w : CosseratSO3Vector) :
-    cosseratSO3Hat v * (cosseratSO3Hat v * w) =
+    Matrix.mulVec (cosseratSO3Hat v)
+        (Matrix.mulVec (cosseratSO3Hat v) w) =
       fun i =>
         v i * (v 0 * w 0 + v 1 * w 1 + v 2 * w 2) -
           (v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2) * w i := by
-  have hcross :
-      cosseratSO3Hat (cosseratSO3Cross v w) =
-        cosseratSO3Hat v * cosseratSO3Hat w -
-          cosseratSO3Hat w * cosseratSO3Hat v :=
-    cosseratSO3Hat_cross_eq_commutator v w
-  have hhatw : cosseratSO3Hat w * w = 0 := by
-    ext i
-    fin_cases i <;> simp [cosseratSO3Hat, Matrix.mulVec, dotProduct] <;> ring
   ext i
   fin_cases i <;>
-    simp [cosseratSO3Hat, Matrix.mulVec, dotProduct] <;> ring
+    simp [Matrix.mulVec, cosseratSO3Hat] <;> ring
 
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
