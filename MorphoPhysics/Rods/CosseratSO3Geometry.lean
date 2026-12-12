@@ -464,10 +464,13 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
-    change NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
-      dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
-    change cosseratSO3TransposeCLM (dExp H) = (dExp H)ᵀ
-    · simpa [cosseratSO3TransposeCLM] using hZeroApply
+    have hCLM :
+        NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
+          dExp H * (NormedSpace.exp A)ᵀ = 0 := by
+      change NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
+        dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
+      exact hZeroApply
+    simpa [cosseratSO3TransposeCLM] using hCLM
   have hExpTranspose :
       (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg]
