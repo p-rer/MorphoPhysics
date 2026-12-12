@@ -140,7 +140,9 @@ permits the ordinary binomial theorem to expand powers of ad_A. -/
 theorem matrixLeftRightLinearMaps_commute
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Commute (matrixLeftMulLinearMap A) (matrixRightMulLinearMap A) := by
-  apply Commute.of_eq
+  change
+    matrixLeftMulLinearMap A * matrixRightMulLinearMap A =
+      matrixRightMulLinearMap A * matrixLeftMulLinearMap A
   ext X
   simp [matrixLeftMulLinearMap, matrixRightMulLinearMap,
     LinearMap.mul_apply, mul_assoc]
@@ -149,13 +151,16 @@ theorem matrixLeftRightLinearMaps_commute
 corresponding power of the adjoint endomorphism. -/
 theorem matrixAdjointIterate_eq_linearMap_pow
     (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
-    matrixAdjointIterate A H n = (matrixAdjointLinearMap A) ^ n H := by
+    matrixAdjointIterate A H n = ((matrixAdjointLinearMap A) ^ n) H := by
   induction n with
   | zero =>
       simp [matrixAdjointIterate]
   | succ n ih =>
-      rw [matrixAdjointIterate, ih, pow_succ']
-      simp [matrixAdjointLinearMap_apply]
+      rw [matrixAdjointIterate, ih]
+      change matrixCommutator A (((matrixAdjointLinearMap A) ^ n) H) =
+        ((matrixAdjointLinearMap A) ^ (n + 1)) H
+      rw [← matrixAdjointLinearMap_apply]
+      simp only [pow_succ', LinearMap.mul_apply]
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
