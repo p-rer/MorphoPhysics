@@ -456,17 +456,15 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hZero := hComposition.unique
     (hasFDerivAt_const (1 : Matrix (Fin 3) (Fin 3) ℝ) (0 : ℝ))
   have hZeroApply :
-      (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
-        MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
+      NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
+        dExp H * (NormedSpace.exp A)ᵀ = 0 := by
     have h := congrArg
       (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
-    simpa [line, hPathZero] using h
+    simpa [line, hPathZero, ContinuousLinearMap.mulLeftRight] using h
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
-    change NormedSpace.exp A * (dExp H)ᵀ +
-      dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
-    exact hZeroApply
+    simpa [cosseratSO3TransposeCLM] using hZeroApply
   have hExpTranspose :
       (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg]
@@ -476,7 +474,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     simp [hA]
   have hExpInverse :
       (NormedSpace.exp A)⁻¹ = NormedSpace.exp (-A) := by
-    rw [Matrix.exp_neg]
+    exact (Matrix.exp_neg (A := A)).symm
   have hSum :
       dExp H * NormedSpace.exp (-A) +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
