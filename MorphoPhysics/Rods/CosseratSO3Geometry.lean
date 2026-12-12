@@ -459,6 +459,33 @@ theorem cosseratSO3Hat_pow_add_three
         cosseratSO3Hat v ^ (n + 1) := by
       rw [← pow_succ]
 
+
+/-- Odd powers of a skew hat matrix are scalar multiples of K. -/
+theorem cosseratSO3Hat_pow_odd
+    (v : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3Hat v ^ (2 * n + 1) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n • cosseratSO3Hat v := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      have hrec := cosseratSO3Hat_pow_add_three v (2 * n)
+      rw [show 2 * (n + 1) + 1 = 2 * n + 3 by omega, hrec, ih]
+      simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
+
+/-- Positive even powers of a skew hat matrix are scalar multiples of K². -/
+theorem cosseratSO3Hat_pow_even
+    (v : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3Hat v ^ (2 * n + 2) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n •
+        (cosseratSO3Hat v * cosseratSO3Hat v) := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      have hrec := cosseratSO3Hat_pow_add_three v (2 * n + 1)
+      rw [show 2 * (n + 1) + 2 = (2 * n + 1) + 3 by omega,
+        hrec, ih]
+      simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
+
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
 the chain rule for the exponential available without introducing a
