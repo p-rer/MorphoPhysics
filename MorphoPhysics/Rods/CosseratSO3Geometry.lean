@@ -63,29 +63,20 @@ def matrixExponentialDerivativeSeriesTerm
       ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
         (A ^ (n.pred - i)) (A ^ i)
 
-/-- The adjoint action of a matrix, represented as a continuous
-linear endomorphism of the matrix algebra. Its convention is
-ad_A(X) = A * X - X * A. -/
-def matrixCommutatorCLM
-    (A : Matrix (Fin 3) (Fin 3) ℝ) :
-    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
-  ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ) A 1 -
-    ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ) 1 A
-
-@[simp] theorem matrixCommutatorCLM_apply
+/-- The matrix commutator ad_A(X) = A * X - X * A. -/
+def matrixCommutator
     (A X : Matrix (Fin 3) (Fin 3) ℝ) :
-    matrixCommutatorCLM A X = A * X - X * A := by
-  simp only [matrixCommutatorCLM, sub_apply,
-    ContinuousLinearMap.mulLeftRight_apply, one_mul, mul_one]
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  A * X - X * A
 
-/-- The commutator operator has norm at most 2‖A‖ on the
+/-- The commutator action is bounded by 2‖A‖ on the
 operator-norm matrix algebra. This estimate is the analytic majorant
 needed for the exponential adjoint series. -/
-theorem matrixCommutatorCLM_apply_norm_le
+theorem matrixCommutator_norm_le
     (A X : Matrix (Fin 3) (Fin 3) ℝ) :
-    ‖matrixCommutatorCLM A X‖ ≤
+    ‖matrixCommutator A X‖ ≤
       2 * ‖A‖ * ‖X‖ := by
-  rw [matrixCommutatorCLM_apply]
+  unfold matrixCommutator
   calc
     ‖A * X - X * A‖ ≤ ‖A * X‖ + ‖X * A‖ :=
       norm_sub_le _ _
@@ -98,7 +89,7 @@ iterate equal to H. -/
 def matrixAdjointIterate
     (A H : Matrix (Fin 3) (Fin 3) ℝ) : ℕ → Matrix (Fin 3) (Fin 3) ℝ
   | 0 => H
-  | n + 1 => matrixCommutatorCLM A (matrixAdjointIterate A H n)
+  | n + 1 => matrixCommutator A (matrixAdjointIterate A H n)
 
 /-- Iterated commutators are bounded by the geometric majorant
 (2‖A‖)^k‖H‖. -/
@@ -113,7 +104,7 @@ theorem matrixAdjointIterate_norm_le
       calc
         ‖matrixAdjointIterate A H (n + 1)‖ ≤
             2 * ‖A‖ * ‖matrixAdjointIterate A H n‖ :=
-          matrixCommutatorCLM_apply_norm_le A _
+          matrixCommutator_norm_le A _
         _ ≤ 2 * ‖A‖ * ((2 * ‖A‖) ^ n * ‖H‖) := by
           exact mul_le_mul_of_nonneg_left ih (by positivity)
         _ = (2 * ‖A‖) ^ (n + 1) * ‖H‖ := by
