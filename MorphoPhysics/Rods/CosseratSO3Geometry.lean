@@ -111,6 +111,63 @@ theorem matrixAdjointIterate_norm_le
           rw [pow_succ]
           ring
 
+/-- The k-th term of the left-trivialized adjoint series, with
+coefficient 1/(k+1)!. -/
+def matrixAdjointSeriesTerm
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (k : ℕ) :
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  ((Nat.factorial (k + 1) : ℝ)⁻¹) • matrixAdjointIterate A H k
+
+/-- The factorial-scaled adjoint iterates form an absolutely convergent
+series for every pair of real matrices A,H. The proof uses the geometric
+commutator bound and the shifted scalar exponential series. -/
+theorem matrixAdjointSeriesTerm_summable
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
+    Summable (matrixAdjointSeriesTerm A H) := by
+  let R : ℝ := max 1 (2 * ‖A‖)
+  have hR1 : 1 ≤ R := le_max_left _ _
+  have hRA : 2 * ‖A‖ ≤ R := le_max_right _ _
+  have hR0 : 0 ≤ R := le_trans (by norm_num) hR1
+  have hbase : Summable (fun n : ℕ => R ^ n / (Nat.factorial n : ℝ)) :=
+    Real.summable_pow_div_factorial R
+  have hshift :
+      Summable (fun n : ℕ =>
+        R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ)) := by
+    rw [← summable_nat_add_iff 1]
+    exact hbase
+  have hmajorant :
+      Summable (fun n : ℕ =>
+        ‖H‖ * (R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ))) :=
+    hshift.mul_left ‖H‖
+  apply Summable.of_norm_bounded hmajorant
+  intro n
+  have hpow : (2 * ‖A‖) ^ n ≤ R ^ (n + 1) := by
+    calc
+      (2 * ‖A‖) ^ n ≤ R ^ n :=
+        pow_le_pow_left₀ (by positivity) hRA n
+      _ ≤ R ^ (n + 1) := by
+        rw [pow_succ]
+        exact le_mul_of_one_le_right (pow_nonneg hR0 n) hR1
+  have hinv : 0 ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ :=
+    inv_nonneg.mpr (Nat.cast_nonneg _)
+  have hiterate := matrixAdjointIterate_norm_le A H n
+  change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
+    matrixAdjointIterate A H n‖ ≤ _
+  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hinv]
+  calc
+    (Nat.factorial (n + 1) : ℝ)⁻¹ *
+        ‖matrixAdjointIterate A H n‖ ≤
+      (Nat.factorial (n + 1) : ℝ)⁻¹ *
+        ((2 * ‖A‖) ^ n * ‖H‖) :=
+      mul_le_mul_of_nonneg_left hiterate hinv
+    _ ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ *
+        (R ^ (n + 1) * ‖H‖) := by
+      gcongr
+    _ = ‖H‖ * (R ^ (n + 1) /
+        (Nat.factorial (n + 1) : ℝ)) := by
+      rw [div_eq_mul_inv]
+      ring
+
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
 Mathlib's noncommutative power rule before passing to the infinite series. -/
