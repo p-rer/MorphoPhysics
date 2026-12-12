@@ -213,7 +213,6 @@ theorem matrixAdjointSeriesCoefficient_sum
         (Nat.factorial_mul_factorial_dvd_factorial hjp) (by positivity)]
       push_cast
       field_simp
-      ring
     _ = (Nat.factorial (p + 1) : ℚ)⁻¹ *
         ((-1 : ℚ) ^ r * (p.choose r : ℚ)) := by rw [hsumQ]
     _ = (-1 : ℚ) ^ r * (p.choose r : ℚ) /
