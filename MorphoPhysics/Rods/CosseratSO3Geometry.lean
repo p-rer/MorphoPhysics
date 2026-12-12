@@ -8,9 +8,9 @@ import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
 
-namespace MorphoPhysics.Rods
-
 set_option maxHeartbeats 20000000
+
+namespace MorphoPhysics.Rods
 
 noncomputable section
 
