@@ -111,6 +111,52 @@ theorem matrixAdjointIterate_norm_le
           rw [pow_succ]
           ring
 
+/-- Left multiplication by A as an endomorphism of the matrix algebra. -/
+def matrixLeftMulLinearMap
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →ₗ[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  LinearMap.mulLeftRight ℝ (A, 1)
+
+/-- Right multiplication by A as an endomorphism of the matrix algebra. -/
+def matrixRightMulLinearMap
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →ₗ[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  LinearMap.mulLeftRight ℝ (1, A)
+
+/-- The adjoint action ad_A as an endomorphism of the matrix algebra. -/
+def matrixAdjointLinearMap
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →ₗ[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  matrixLeftMulLinearMap A - matrixRightMulLinearMap A
+
+@[simp] theorem matrixAdjointLinearMap_apply
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) :
+    matrixAdjointLinearMap A X = matrixCommutator A X := by
+  simp [matrixAdjointLinearMap, matrixLeftMulLinearMap,
+    matrixRightMulLinearMap, matrixCommutator]
+
+/-- Left and right multiplication commute as endomorphisms. This
+permits the ordinary binomial theorem to expand powers of ad_A. -/
+theorem matrixLeftRightLinearMaps_commute
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Commute (matrixLeftMulLinearMap A) (matrixRightMulLinearMap A) := by
+  apply Commute.of_eq
+  ext X
+  simp [matrixLeftMulLinearMap, matrixRightMulLinearMap,
+    LinearMap.mul_apply, mul_assoc]
+
+/-- Iterating the pointwise commutator agrees with applying the
+corresponding power of the adjoint endomorphism. -/
+theorem matrixAdjointIterate_eq_linearMap_pow
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixAdjointIterate A H n = (matrixAdjointLinearMap A) ^ n H := by
+  induction n with
+  | zero =>
+      simp [matrixAdjointIterate]
+  | succ n ih =>
+      rw [matrixAdjointIterate, ih, pow_succ']
+      simp [matrixAdjointLinearMap_apply]
+
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
 def matrixAdjointSeriesTerm
