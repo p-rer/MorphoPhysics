@@ -513,11 +513,19 @@ theorem cosseratSO3LeftJacobian_zero :
     cosseratSO3LeftJacobian (0 : CosseratSO3Vector) =
       ContinuousLinearMap.id ℝ CosseratSO3Vector := by
   ext δ i
-  simp [cosseratSO3LeftJacobian,
-    cosseratSO3LeftTrivializedExponentialDerivative,
-    cosseratSO3WorldLeftTrivialization,
-    matrixExponentialDerivativeSeries_zero,
-    cosseratSO3HatCLM, cosseratSO3VeeCLM, cosseratSO3Hat]
+  change cosseratSO3VeeCLM
+    ((ContinuousLinearMap.mulLeftRight ℝ
+      (Matrix (Fin 3) (Fin 3) ℝ) 1
+      (NormedSpace.exp (cosseratSO3Hat (0 : CosseratSO3Vector)))⁻¹)
+      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+        (cosseratSO3Hat (0 : CosseratSO3Vector)) n)
+        (cosseratSO3Hat δ))) i = δ i
+  have hhat0 :
+      cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
+    ext r c
+    fin_cases r <;> fin_cases c <;> simp [cosseratSO3Hat]
+  rw [hhat0, matrixExponentialDerivativeSeries_zero]
+  simp [cosseratSO3VeeCLM, cosseratSO3Hat]
 
 /-- The coordinate Jacobian is the vee extraction of the
 world-left-trivialized tangent matrix. -/
