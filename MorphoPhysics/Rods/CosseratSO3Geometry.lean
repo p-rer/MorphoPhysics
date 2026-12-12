@@ -367,12 +367,17 @@ space. Bundling it explicitly keeps the derivative's normed-space
 instances identical to those used by the matrix exponential. -/
 def cosseratSO3TransposeCLM :
     Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
-  toLinearMap := Matrix.transposeLinearEquiv (Fin 3) (Fin 3) ℝ ℝ
+  toLinearMap := {
+    toFun := Matrix.transpose
+    map_add' := Matrix.transpose_add
+    map_smul' := Matrix.transpose_smul
+  }
   cont := by
     apply continuous_pi
     intro i
     apply continuous_pi
     intro j
+    change Continuous (fun A : Matrix (Fin 3) (Fin 3) ℝ => A j i)
     fun_prop
 
 /-- The world-left-trivialized Fréchet derivative of the matrix
@@ -407,8 +412,12 @@ theorem matrixExponential_leftTrivializedDerivative_skew
       HasFDerivAt
         (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
           NormedSpace.exp X * (NormedSpace.exp X)ᵀ)
-        (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
-          dExp <• (NormedSpace.exp A)ᵀ) A :=
+        (((ContinuousLinearMap.mulLeftRight ℝ
+            (Matrix (Fin 3) (Fin 3) ℝ) (NormedSpace.exp A) 1).comp
+            (cosseratSO3TransposeCLM.comp dExp)) +
+          ((ContinuousLinearMap.mulLeftRight ℝ
+            (Matrix (Fin 3) (Fin 3) ℝ) 1 (NormedSpace.exp A)ᵀ).comp
+            dExp)) A :=
     hExp.mul' hTranspose
   have hLine :
       HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
@@ -437,15 +446,19 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hZero := hComposition.unique
     (hasFDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
   have hZeroApply :
-      (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
-        dExp <• (NormedSpace.exp A)ᵀ) H = 0 := by
+      (((ContinuousLinearMap.mulLeftRight ℝ
+          (Matrix (Fin 3) (Fin 3) ℝ) (NormedSpace.exp A) 1).comp
+          (cosseratSO3TransposeCLM.comp dExp)) +
+        ((ContinuousLinearMap.mulLeftRight ℝ
+          (Matrix (Fin 3) (Fin 3) ℝ) 1 (NormedSpace.exp A)ᵀ).comp
+          dExp)) H = 0 := by
     have h := congrArg
       (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
     simpa [line] using h
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
-    simpa [dExp, cosseratSO3TransposeCLM] using hZeroApply
+    simpa [dExp, cosseratSO3TransposeCLM, ContinuousLinearMap.mulLeftRight] using hZeroApply
   have hExpTranspose :
       (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg]
