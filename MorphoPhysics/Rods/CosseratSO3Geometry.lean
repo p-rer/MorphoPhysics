@@ -390,9 +390,9 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     (A H : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
     ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        (NormedSpace.exp A)⁻¹)ᵀ =
+        (NormedSpace.exp A)ᵀ)ᵀ =
       -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        (NormedSpace.exp A)⁻¹) := by
+        (NormedSpace.exp A)ᵀ) := by
   let dExp : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
       Matrix (Fin 3) (Fin 3) ℝ :=
     ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n
@@ -460,55 +460,32 @@ theorem matrixExponential_leftTrivializedDerivative_skew
         MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
     have h := congrArg
       (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
-    change (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
-      MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) (line 1) = 0 at h
     simpa [line, hPathZero] using h
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
     change NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
       dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
-    simpa [cosseratSO3TransposeCLM] using hZeroApply
+    change cosseratSO3TransposeCLM (dExp H) = (dExp H)ᵀ
+    · simpa [cosseratSO3TransposeCLM] using hZeroApply
   have hExpTranspose :
       (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg]
-  have hExpNegTranspose :
-      (NormedSpace.exp (-A))ᵀ = NormedSpace.exp A := by
-    rw [← Matrix.exp_transpose]
-    simp [hA]
-  have hsoA := matrixExponential_mem_specialOrthogonalGroup_of_skew A hA
-  have hordA := (Matrix.mem_specialOrthogonalGroup_iff.mp hsoA).1
-  have horthA : NormedSpace.exp A * (NormedSpace.exp A)ᵀ = 1 :=
-    Matrix.mem_orthogonalGroup_iff.mp hordA
-  have hdetA : (NormedSpace.exp A).det = 1 :=
-    (Matrix.mem_specialOrthogonalGroup_iff.mp hsoA).2
-  have hdetUnit : IsUnit (NormedSpace.exp A).det := by
-    rw [hdetA]
-    exact isUnit_one
-  have hExpInverse :
-      (NormedSpace.exp A)⁻¹ = NormedSpace.exp (-A) := by
-    calc
-      (NormedSpace.exp A)⁻¹ =
-          (NormedSpace.exp A)⁻¹ *
-            (NormedSpace.exp A * (NormedSpace.exp A)ᵀ) := by rw [horthA]; simp
-      _ = ((NormedSpace.exp A)⁻¹ * NormedSpace.exp A) *
-            (NormedSpace.exp A)ᵀ := by rw [Matrix.mul_assoc]
-      _ = 1 * (NormedSpace.exp A)ᵀ := by
-            rw [Matrix.nonsing_inv_mul hdetUnit]
-      _ = (NormedSpace.exp A)ᵀ := by simp
-      _ = NormedSpace.exp (-A) := hExpTranspose.symm
   have hSum :
       dExp H * NormedSpace.exp (-A) +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
     simpa [hExpTranspose, add_comm] using hDifferential
+  have hSum :
+      dExp H * (NormedSpace.exp A)ᵀ +
+        NormedSpace.exp A * (dExp H)ᵀ = 0 := by
+    simpa [hExpTranspose, add_comm] using hDifferential
   calc
-    (dExp H * (NormedSpace.exp A)⁻¹)ᵀ =
+    (dExp H * (NormedSpace.exp A)ᵀ)ᵀ =
         NormedSpace.exp A * (dExp H)ᵀ := by
-      rw [Matrix.transpose_mul, hExpInverse, hExpNegTranspose]
-    _ = -(dExp H * NormedSpace.exp (-A)) := by
+      rw [Matrix.transpose_mul]
+      simp
+    _ = -(dExp H * (NormedSpace.exp A)ᵀ) := by
       linear_combination hSum
-    _ = -(dExp H * (NormedSpace.exp A)⁻¹) := by
-      rw [← hExpInverse]
 
 /-- The skew matrix associated with a three-component rotation vector. -/
 def cosseratSO3Hat (v : CosseratSO3Vector) :
