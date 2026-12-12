@@ -456,14 +456,18 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hZero := hComposition.unique
     (hasFDerivAt_const (1 : Matrix (Fin 3) (Fin 3) ℝ) (0 : ℝ))
   have hZeroApply :
-      NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
-        dExp H * (NormedSpace.exp A)ᵀ = 0 := by
+      (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
+        MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
     have h := congrArg
       (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
-    simpa [line, hPathZero, ContinuousLinearMap.mulLeftRight] using h
+    change (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
+      MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) (line 1) = 0 at h
+    simpa [line, hPathZero] using h
   have hDifferential :
       NormedSpace.exp A * (dExp H)ᵀ +
         dExp H * (NormedSpace.exp A)ᵀ = 0 := by
+    change NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
+      dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
     simpa [cosseratSO3TransposeCLM] using hZeroApply
   have hExpTranspose :
       (NormedSpace.exp A)ᵀ = NormedSpace.exp (-A) := by
@@ -472,9 +476,27 @@ theorem matrixExponential_leftTrivializedDerivative_skew
       (NormedSpace.exp (-A))ᵀ = NormedSpace.exp A := by
     rw [← Matrix.exp_transpose]
     simp [hA]
+  have hsoA := matrixExponential_mem_specialOrthogonalGroup_of_skew A hA
+  have hordA := (Matrix.mem_specialOrthogonalGroup_iff.mp hsoA).1
+  have horthA : NormedSpace.exp A * (NormedSpace.exp A)ᵀ = 1 :=
+    Matrix.mem_orthogonalGroup_iff.mp hordA
+  have hdetA : (NormedSpace.exp A).det = 1 :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp hsoA).2
+  have hdetUnit : IsUnit (NormedSpace.exp A).det := by
+    rw [hdetA]
+    exact isUnit_one
   have hExpInverse :
       (NormedSpace.exp A)⁻¹ = NormedSpace.exp (-A) := by
-    exact (Matrix.exp_neg (A := A)).symm
+    calc
+      (NormedSpace.exp A)⁻¹ =
+          (NormedSpace.exp A)⁻¹ *
+            (NormedSpace.exp A * (NormedSpace.exp A)ᵀ) := by rw [horthA]; simp
+      _ = ((NormedSpace.exp A)⁻¹ * NormedSpace.exp A) *
+            (NormedSpace.exp A)ᵀ := by rw [Matrix.mul_assoc]
+      _ = 1 * (NormedSpace.exp A)ᵀ := by
+            rw [Matrix.nonsing_inv_mul _ hdetUnit]
+      _ = (NormedSpace.exp A)ᵀ := by simp
+      _ = NormedSpace.exp (-A) := hExpTranspose.symm
   have hSum :
       dExp H * NormedSpace.exp (-A) +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
