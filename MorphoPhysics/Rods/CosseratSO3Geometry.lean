@@ -6,7 +6,6 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 
 namespace MorphoPhysics.Rods
 
@@ -488,50 +487,6 @@ theorem cosseratSO3Hat_pow_even
       simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
 
 
-
-set_option maxHeartbeats 2000000 in
-/-- The odd-power coefficient in the SO(3) left-Jacobian series is the
-sine Taylor tail divided by theta cubed. -/
-theorem cosseratSO3LeftJacobian_sine_coefficient_series
-    (theta : ℝ) (hθ : theta ≠ 0) :
-    HasSum
-      (fun n : ℕ =>
-        (-1 : ℝ) ^ n * theta ^ (2 * n) / (Nat.factorial (2 * n + 3) : ℝ))
-      ((theta - Real.sin theta) / theta ^ 3) := by
-  have htail :
-      HasSum
-        (fun n : ℕ =>
-          (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1) + 1) /
-            (Nat.factorial (2 * (n + 1) + 1) : ℝ))
-        (Real.sin theta - theta) := by
-    rw [← hasSum_nat_add_iff' 1]
-    simpa using Real.hasSum_sin theta
-  have hscaled := htail.mul_left (-(theta ^ 3)⁻¹)
-  convert hscaled using 1 <;> ext n <;>
-    simp [pow_add, pow_succ] <;>
-    field_simp [hθ] <;> ring
-
-set_option maxHeartbeats 2000000 in
-/-- The even-power coefficient in the SO(3) left-Jacobian series is the
-cosine Taylor tail divided by minus theta squared. -/
-theorem cosseratSO3LeftJacobian_cosine_coefficient_series
-    (theta : ℝ) (hθ : theta ≠ 0) :
-    HasSum
-      (fun n : ℕ =>
-        (-1 : ℝ) ^ n * theta ^ (2 * n) / (Nat.factorial (2 * n + 2) : ℝ))
-      ((1 - Real.cos theta) / theta ^ 2) := by
-  have htail :
-      HasSum
-        (fun n : ℕ =>
-          (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1)) /
-            (Nat.factorial (2 * (n + 1)) : ℝ))
-        (Real.cos theta - 1) := by
-    rw [← hasSum_nat_add_iff' 1]
-    simpa using Real.hasSum_cos theta
-  have hscaled := htail.mul_left (-(theta ^ 2)⁻¹)
-  convert hscaled using 1 <;> ext n <;>
-    simp [pow_add, pow_succ] <;>
-    field_simp [hθ] <;> ring
 
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
