@@ -486,6 +486,36 @@ theorem cosseratSO3Hat_pow_even
         hrec, ih]
       simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
 
+
+/-- The scalar coefficient cancellation in the K component of
+J_l(theta) J_l(theta)⁻¹. This isolates the trigonometric algebra from the
+noncommutative matrix-polynomial calculation. -/
+theorem cosseratSO3LeftJacobian_coeff_linear
+    (theta : ℝ) (hθ : theta ≠ 0) (hs : Real.sin theta ≠ 0) :
+    (1 - Real.cos theta) / theta ^ 2 - (1 / 2 : ℝ) +
+        ((theta - Real.sin theta) / theta ^ 3) * theta ^ 2 / 2 -
+        ((1 - Real.cos theta) / theta ^ 2) *
+          (1 / theta ^ 2 -
+            (1 + Real.cos theta) / (2 * theta * Real.sin theta)) *
+          theta ^ 2 = 0 := by
+  field_simp
+  nlinarith [Real.sin_sq_add_cos_sq theta]
+
+/-- The scalar coefficient cancellation in the K² component of
+J_l(theta) J_l(theta)⁻¹. -/
+theorem cosseratSO3LeftJacobian_coeff_quadratic
+    (theta : ℝ) (hθ : theta ≠ 0) (hs : Real.sin theta ≠ 0) :
+    (theta - Real.sin theta) / theta ^ 3 +
+        (1 / theta ^ 2 -
+          (1 + Real.cos theta) / (2 * theta * Real.sin theta)) -
+        ((1 - Real.cos theta) / theta ^ 2) / 2 -
+        ((theta - Real.sin theta) / theta ^ 3) *
+          (1 / theta ^ 2 -
+            (1 + Real.cos theta) / (2 * theta * Real.sin theta)) *
+          theta ^ 2 = 0 := by
+  field_simp
+  nlinarith [Real.sin_sq_add_cos_sq theta]
+
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
 the chain rule for the exponential available without introducing a
