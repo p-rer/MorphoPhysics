@@ -10,6 +10,8 @@ import Mathlib.Analysis.Normed.Module.Convex
 
 namespace MorphoPhysics.Rods
 
+set_option maxHeartbeats 20000000
+
 noncomputable section
 
 /-- A rotation vector in the Lie algebra coordinates used by the rod model. -/
