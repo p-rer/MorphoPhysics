@@ -391,6 +391,18 @@ theorem cosseratSO3Hat_cross_eq_commutator
     simp [cosseratSO3Cross, cosseratSO3Hat,
       Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
 
+/-- The hat matrix satisfies the cubic minimal-polynomial identity
+K³ = -‖v‖² K. This is the algebraic reduction that makes the matrix
+exponential and the adjoint exponential series finite-dimensional closed
+forms in the SO(3) coordinates. -/
+theorem cosseratSO3Hat_cube
+    (v : CosseratSO3Vector) :
+    cosseratSO3Hat v * cosseratSO3Hat v * cosseratSO3Hat v =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [cosseratSO3Hat, Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
+
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
 the chain rule for the exponential available without introducing a
