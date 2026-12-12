@@ -480,6 +480,15 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
             ring
   exact hterms.norm
 
+/-- The finite coefficient sequence of the Cauchy product of the
+matrix-exponential derivative series and the inverse-exponential series. -/
+def matrixExponentialLeftTrivializedProductTerm
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (p : ℕ) :
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  ∑ k ∈ Finset.range (p + 1),
+    matrixExponentialDerivativeSeriesTerm A k H *
+      (((Nat.factorial (p - k) : ℝ)⁻¹) • (-A) ^ (p - k))
+
 /-- The Cauchy product of the evaluated derivative series with the
 negative-exponential series is represented by its finite range sums.
 Both factors are absolutely summable, so this rearrangement is justified
@@ -489,10 +498,7 @@ commutator remains a separate finite algebraic step. -/
 theorem matrixExponentialLeftTrivializedProduct_hasSum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     HasSum
-      (fun p : ℕ =>
-        ∑ k ∈ Finset.range (p + 1),
-          matrixExponentialDerivativeSeriesTerm A k H *
-            (((Nat.factorial (p - k) : ℝ)⁻¹) • (-A) ^ (p - k)))
+      (matrixExponentialLeftTrivializedProductTerm A H)
       ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
         NormedSpace.exp (-A)) := by
   have hf := matrixExponentialDerivativeSeries_apply_norm_summable A H
@@ -503,10 +509,7 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
     simpa [NormedSpace.exp_eq_tsum ℝ]
   have hprod :
       HasSum
-        (fun p : ℕ =>
-          ∑ k ∈ Finset.range (p + 1),
-            matrixExponentialDerivativeSeriesTerm A k H *
-              (((Nat.factorial (p - k) : ℝ)⁻¹) • (-A) ^ (p - k)))
+        (matrixExponentialLeftTrivializedProductTerm A H)
         ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
           (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n)) :=
     hasSum_sum_range_mul_of_summable_norm hf hg
