@@ -502,13 +502,16 @@ theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
     exact cosseratSO3Hat_skew δ
   have hline : HasDerivAt (fun t : ℝ => A + t • H) H 0 := by
     simpa [A, H] using
-      ((hasDerivAt_id 0).smul_const H).const_add A
+      ((hasDerivAt_id (0 : ℝ)).smul_const H).const_add A
+  have hexp0 :
+      HasFDerivAt (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
+        D (A + (0 : ℝ) • H) := by
+    simpa using matrixExponential_hasFDerivAt A
   have hcurve : HasDerivAt curve (D H) 0 := by
-    simpa [curve] using
-      (matrixExponential_hasFDerivAt A).comp_hasDerivAt 0 hline
+    simpa [curve] using hexp0.comp_hasDerivAt 0 hline
   have htranspose :
       HasDerivAt (fun t : ℝ => (curve t)ᵀ) ((D H)ᵀ) 0 := by
-    simpa [cosseratSO3MatrixTransposeCLM, curve] using
+    simpa [Function.comp_def, cosseratSO3MatrixTransposeCLM, curve] using
       cosseratSO3MatrixTransposeCLM.hasFDerivAt.comp_hasDerivAt 0 hcurve
   have hproduct := hcurve.mul htranspose
   have horth (t : ℝ) :
@@ -516,6 +519,7 @@ theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
     have hskew_t : (A + t • H)ᵀ = -(A + t • H) := by
       simp [Matrix.transpose_add, Matrix.transpose_smul, hA, hH,
         smul_neg]
+      abel
     have hproper :=
       matrixExponential_mem_specialOrthogonalGroup_of_skew
         (A + t • H) hskew_t
@@ -525,7 +529,7 @@ theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
     rw [Matrix.mem_orthogonalGroup_iff] at horthogonal
     exact horthogonal
   have hconstant :
-      (fun t : ℝ => curve t * (curve t)ᵀ) =
+      curve * (fun t : ℝ => (curve t)ᵀ) =
         (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
     funext t
     exact horth t
