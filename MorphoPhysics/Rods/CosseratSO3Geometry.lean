@@ -51,6 +51,21 @@ local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
   ContinuousLinearMap.toNormedSpace
 
+
+/-- Continuous linear transpose on the operator-norm matrix space. -/
+def matrixTransposeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
+  toLinearMap :=
+    { toFun := Matrix.transpose
+      map_add' := by intro A B; ext i j; simp
+      map_smul' := by intro c A; ext i j; simp }
+  cont := by
+    apply continuous_pi
+    intro i
+    apply continuous_pi
+    intro j
+    simp
+
 /-- The degree-n term in the Fréchet derivative series of the matrix
 exponential, written using the left-right multiplication operators. -/
 def matrixExponentialDerivativeSeriesTerm
