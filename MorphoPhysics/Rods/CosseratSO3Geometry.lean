@@ -415,9 +415,9 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     (A H : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
     ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        (NormedSpace.exp A)ᵀ)ᵀ =
+        (NormedSpace.exp A)⁻¹)ᵀ =
       -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
-        (NormedSpace.exp A)ᵀ) := by
+        (NormedSpace.exp A)⁻¹) := by
   let dExp : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
       Matrix (Fin 3) (Fin 3) ℝ :=
     ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n
