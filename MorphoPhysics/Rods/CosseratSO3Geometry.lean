@@ -379,12 +379,13 @@ def cosseratSO3TransposeCLM :
     intro j
     fin_cases i <;> fin_cases j <;> fun_prop
 
+set_option maxHeartbeats 2000000
+
 /-- The world-left-trivialized Fréchet derivative of the matrix
 exponential maps skew directions to skew matrices. The proof differentiates
 the exact orthogonality identity along the affine skew line. Transpose is
 handled through an explicitly bundled continuous linear map, avoiding
 instance inference through the unbundled matrix transpose. -/
-set_option maxHeartbeats 2000000 in
 theorem matrixExponential_leftTrivializedDerivative_skew
     (A H : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
@@ -408,17 +409,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
           (NormedSpace.exp X)ᵀ)
         (cosseratSO3TransposeCLM.comp dExp) A := by
     exact cosseratSO3TransposeCLM.hasFDerivAt.comp A hExp
-  have hProduct :
-      HasFDerivAt
-        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
-          NormedSpace.exp X * (NormedSpace.exp X)ᵀ)
-        (((ContinuousLinearMap.mulLeftRight ℝ
-            (Matrix (Fin 3) (Fin 3) ℝ) (NormedSpace.exp A) 1).comp
-            (cosseratSO3TransposeCLM.comp dExp)) +
-          ((ContinuousLinearMap.mulLeftRight ℝ
-            (Matrix (Fin 3) (Fin 3) ℝ) 1 (NormedSpace.exp A)ᵀ).comp
-            dExp)) A :=
-    hExp.mul' hTranspose
+  have hProduct := hExp.mul' hTranspose
   have hLine :
       HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
     exact line.hasFDerivAt.const_add A
@@ -446,12 +437,8 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hZero := hComposition.unique
     (hasFDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
   have hZeroApply :
-      (((ContinuousLinearMap.mulLeftRight ℝ
-          (Matrix (Fin 3) (Fin 3) ℝ) (NormedSpace.exp A) 1).comp
-          (cosseratSO3TransposeCLM.comp dExp)) +
-        ((ContinuousLinearMap.mulLeftRight ℝ
-          (Matrix (Fin 3) (Fin 3) ℝ) 1 (NormedSpace.exp A)ᵀ).comp
-          dExp)) H = 0 := by
+      (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
+        MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
     have h := congrArg
       (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
     simpa [line] using h
