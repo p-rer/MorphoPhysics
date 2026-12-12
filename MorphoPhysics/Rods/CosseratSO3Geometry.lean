@@ -463,6 +463,106 @@ def cosseratSO3LeftTrivializedExponentialDerivative
         matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
       cosseratSO3HatCLM)
 
+/-- Continuous transpose operator on the ambient matrix space. -/
+def cosseratSO3MatrixTransposeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
+  toLinearMap :=
+    { toFun := Matrix.transpose
+      map_add' := by
+        intro A B
+        ext i j
+        rfl
+      map_smul' := by
+        intro c A
+        ext i j
+        rfl }
+  cont := by
+    change Continuous
+      (fun A : Matrix (Fin 3) (Fin 3) ℝ => Matrix.transpose A)
+    fun_prop
+
+/-- The world-left-trivialized differential of the SO(3) exponential
+takes values in the Lie algebra so(3). The proof differentiates the exact
+orthogonality identity along every skew direction; it does not assume a
+closed-form Jacobian or a tangent-space formula. -/
+theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
+    (v δ : CosseratSO3Vector) :
+    (cosseratSO3LeftTrivializedExponentialDerivative v δ)ᵀ =
+      -cosseratSO3LeftTrivializedExponentialDerivative v δ := by
+  let A : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat v
+  let H : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat δ
+  let U : Matrix (Fin 3) (Fin 3) ℝ := NormedSpace.exp A
+  let D : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+    ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n
+  let curve : ℝ → Matrix (Fin 3) (Fin 3) ℝ :=
+    fun t => NormedSpace.exp (A + t • H)
+  have hA : Aᵀ = -A := by
+    exact cosseratSO3Hat_skew v
+  have hH : Hᵀ = -H := by
+    exact cosseratSO3Hat_skew δ
+  have hline : HasDerivAt (fun t : ℝ => A + t • H) H 0 := by
+    simpa [A, H] using
+      ((hasDerivAt_id 0).smul_const H).const_add A
+  have hcurve : HasDerivAt curve (D H) 0 := by
+    simpa [curve] using
+      (matrixExponential_hasFDerivAt A).comp_hasDerivAt 0 hline
+  have htranspose :
+      HasDerivAt (fun t : ℝ => (curve t)ᵀ) ((D H)ᵀ) 0 := by
+    simpa [cosseratSO3MatrixTransposeCLM, curve] using
+      cosseratSO3MatrixTransposeCLM.hasFDerivAt.comp_hasDerivAt 0 hcurve
+  have hproduct := hcurve.mul htranspose
+  have horth (t : ℝ) :
+      curve t * (curve t)ᵀ = 1 := by
+    have hskew_t : (A + t • H)ᵀ = -(A + t • H) := by
+      simp [Matrix.transpose_add, Matrix.transpose_smul, hA, hH,
+        smul_neg]
+    have hproper :=
+      matrixExponential_mem_specialOrthogonalGroup_of_skew
+        (A + t • H) hskew_t
+    have horthogonal :
+        curve t ∈ Matrix.orthogonalGroup (Fin 3) ℝ :=
+      (Matrix.mem_specialOrthogonalGroup_iff.mp hproper).1
+    rw [Matrix.mem_orthogonalGroup_iff] at horthogonal
+    exact horthogonal
+  have hconstant :
+      (fun t : ℝ => curve t * (curve t)ᵀ) =
+        (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    funext t
+    exact horth t
+  rw [hconstant] at hproduct
+  have hproduct_zero :
+      D H * Uᵀ + U * (D H)ᵀ = 0 := by
+    have hconst :
+        HasDerivAt
+          (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ)) 0 0 :=
+      hasDerivAt_const 0 1
+    have hproduct' :
+        HasDerivAt
+          (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ))
+          (D H * Uᵀ + U * (D H)ᵀ) 0 := by
+      simpa [curve, U] using hproduct
+    exact hproduct'.unique hconst
+  have hUtranspose : Uᵀ = U⁻¹ := by
+    dsimp [U]
+    rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
+      Matrix.nonsing_inv_eq_ringInverse]
+    exact Ring.mul_inverse_cancel _ (Matrix.isUnit_exp A)
+  have hUinvTranspose : (U⁻¹)ᵀ = U := by
+    calc
+      (U⁻¹)ᵀ = (Uᵀ)ᵀ := by rw [hUtranspose]
+      _ = U := by simp
+  have hresult :
+      ((D H) * U⁻¹)ᵀ = -((D H) * U⁻¹) := by
+    calc
+      ((D H) * U⁻¹)ᵀ = U * (D H)ᵀ := by
+        simp [Matrix.transpose_mul, hUinvTranspose]
+      _ = -((D H) * Uᵀ) := by
+        exact eq_neg_of_add_eq_zero_left hproduct_zero
+      _ = -((D H) * U⁻¹) := by rw [hUtranspose]
+  simpa [cosseratSO3LeftTrivializedExponentialDerivative,
+    cosseratSO3WorldLeftTrivialization, A, H, U, D,
+    cosseratSO3HatCLM, cosseratSO3MatrixTransposeCLM] using hresult
+
 /-- The world-left-trivialized exponential chart is differentiable at its
 base point, with derivative given by the exact matrix-valued operator
 above. The right factor fixes the base orientation to the identity. -/
