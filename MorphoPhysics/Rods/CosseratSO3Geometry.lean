@@ -491,9 +491,9 @@ theorem cosseratSO3Hat_pow_even
 
 
 
+set_option maxHeartbeats 2000000 in
 /-- The sine Taylor tail, reindexed by one, gives the quadratic
 coefficient series in the SO(3) left Jacobian. -/
-set_option maxHeartbeats 2000000 in
 theorem cosseratSO3LeftJacobian_sine_coefficient_series
     (theta : ℝ) (hθ : theta ≠ 0) :
     HasSum
