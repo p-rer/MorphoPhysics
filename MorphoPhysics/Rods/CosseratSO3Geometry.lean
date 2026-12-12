@@ -63,6 +63,62 @@ def matrixExponentialDerivativeSeriesTerm
       ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
         (A ^ (n.pred - i)) (A ^ i)
 
+/-- The adjoint action of a matrix, represented as a continuous
+linear endomorphism of the matrix algebra. Its convention is
+ad_A(X) = A * X - X * A. -/
+def matrixCommutatorCLM
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ) A 1 -
+    ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ) 1 A
+
+@[simp] theorem matrixCommutatorCLM_apply
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) :
+    matrixCommutatorCLM A X = A * X - X * A := by
+  simp [matrixCommutatorCLM]
+
+/-- The commutator operator has norm at most 2‖A‖ on the
+operator-norm matrix algebra. This estimate is the analytic majorant
+needed for the exponential adjoint series. -/
+theorem matrixCommutatorCLM_apply_norm_le
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) :
+    ‖matrixCommutatorCLM A X‖ ≤
+      2 * ‖A‖ * ‖X‖ := by
+  rw [matrixCommutatorCLM_apply]
+  calc
+    ‖A * X - X * A‖ ≤ ‖A * X‖ + ‖X * A‖ :=
+      norm_sub_le _ _
+    _ ≤ ‖A‖ * ‖X‖ + ‖X‖ * ‖A‖ :=
+      add_le_add (norm_mul_le A X) (norm_mul_le X A)
+    _ = 2 * ‖A‖ * ‖X‖ := by ring
+
+/-- The k-th iterated adjoint action ad_A^k(H), with the zeroth
+iterate equal to H. -/
+def matrixAdjointIterate
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) : ℕ → Matrix (Fin 3) (Fin 3) ℝ
+  | 0 => H
+  | n + 1 => matrixCommutatorCLM A (matrixAdjointIterate A H n)
+
+/-- Iterated commutators are bounded by the geometric majorant
+(2‖A‖)^k‖H‖. -/
+theorem matrixAdjointIterate_norm_le
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    ‖matrixAdjointIterate A H n‖ ≤
+      (2 * ‖A‖) ^ n * ‖H‖ := by
+  induction n with
+  | zero =>
+      simp [matrixAdjointIterate]
+  | succ n ih =>
+      calc
+        ‖matrixAdjointIterate A H (n + 1)‖ ≤
+            2 * ‖A‖ * ‖matrixAdjointIterate A H n‖ :=
+          matrixCommutatorCLM_apply_norm_le A _
+        _ ≤ 2 * ‖A‖ * ((2 * ‖A‖) ^ n * ‖H‖) := by
+          exact mul_le_mul_of_nonneg_left ih (by positivity)
+        _ = (2 * ‖A‖) ^ (n + 1) * ‖H‖ := by
+          rw [pow_succ]
+          ring
+
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
 Mathlib's noncommutative power rule before passing to the infinite series. -/
