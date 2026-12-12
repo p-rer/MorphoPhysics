@@ -288,6 +288,18 @@ theorem matrixExponential_hasFDerivAt
       hzero_mem hbase hA_mem
   simpa [NormedSpace.exp_eq_tsum ℝ] using hseries
 
+/-- The general derivative-series representation specializes at the
+zero matrix to the identity operator. This follows by uniqueness of the
+Fréchet derivative, rather than by an unproved manipulation of the
+infinite operator series. -/
+theorem matrixExponentialDerivativeSeries_zero :
+    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (0 : Matrix (Fin 3) (Fin 3) ℝ) n) =
+      (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+        Matrix (Fin 3) (Fin 3) ℝ) := by
+  exact (matrixExponential_hasFDerivAt 0).unique
+    matrixExponential_hasFDerivAt_zero
+
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
 deriving the SO(3) left-Jacobian differential. -/
@@ -493,6 +505,19 @@ def cosseratSO3LeftJacobian
     CosseratSO3Vector →L[ℝ] CosseratSO3Vector :=
   cosseratSO3VeeCLM.comp
     (cosseratSO3LeftTrivializedExponentialDerivative v)
+
+/-- At zero rotation, the world-left-trivialized differential is
+the identity in rotation-vector coordinates. This fixes the normalization
+of the left Jacobian independently of its nonzero-angle closed form. -/
+theorem cosseratSO3LeftJacobian_zero :
+    cosseratSO3LeftJacobian (0 : CosseratSO3Vector) =
+      ContinuousLinearMap.id ℝ CosseratSO3Vector := by
+  ext δ i
+  simp [cosseratSO3LeftJacobian,
+    cosseratSO3LeftTrivializedExponentialDerivative,
+    cosseratSO3WorldLeftTrivialization,
+    matrixExponentialDerivativeSeries_zero,
+    cosseratSO3HatCLM, cosseratSO3VeeCLM, cosseratSO3Hat]
 
 /-- The coordinate Jacobian is the vee extraction of the
 world-left-trivialized tangent matrix. -/
