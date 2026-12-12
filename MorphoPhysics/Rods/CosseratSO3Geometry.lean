@@ -481,7 +481,7 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
   exact hterms.norm
 
 /-- The Cauchy product of the evaluated derivative series with the
-negative-exponential series is represented by its antidiagonal sums.
+negative-exponential series is represented by its finite range sums.
 Both factors are absolutely summable, so this rearrangement is justified
 by Mathlib's norm-summable Cauchy-product theorem. The subsequent
 identification of each antidiagonal coefficient with an iterated
@@ -501,9 +501,8 @@ theorem matrixExponentialLeftTrivializedProduct_hasSum
       (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n) =
         NormedSpace.exp (-A) := by
     simpa [NormedSpace.exp_eq_tsum ℝ]
-  rw [← hExp]
-  rw [tsum_mul_tsum_eq_tsum_sum_range_of_summable_norm hf hg]
-  exact (summable_norm_sum_mul_range_of_summable_norm hf hg).of_norm.hasSum
+  simpa only [hExp] using
+    (hasSum_sum_range_mul_of_summable_norm hf hg)
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
