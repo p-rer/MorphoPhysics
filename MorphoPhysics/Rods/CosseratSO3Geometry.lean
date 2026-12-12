@@ -373,6 +373,28 @@ theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
   fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
 
 
+
+/-- The squared Euclidean rotation angle in the three hat coordinates.
+This is the coordinate sum of squares and is intentionally not identified
+with the default function-space norm on `Fin 3 → ℝ`. -/
+def cosseratSO3SquaredAngle (v : CosseratSO3Vector) : ℝ :=
+  v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2
+
+/-- The Euclidean rotation angle associated with the three hat coordinates. -/
+noncomputable def cosseratSO3Angle (v : CosseratSO3Vector) : ℝ :=
+  Real.sqrt (cosseratSO3SquaredAngle v)
+
+/-- The Euclidean angle is nonnegative. -/
+theorem cosseratSO3Angle_nonneg (v : CosseratSO3Vector) :
+    0 ≤ cosseratSO3Angle v :=
+  Real.sqrt_nonneg _
+
+/-- Squaring the Euclidean angle recovers the coordinate sum of squares. -/
+theorem cosseratSO3Angle_sq (v : CosseratSO3Vector) :
+    cosseratSO3Angle v ^ 2 = cosseratSO3SquaredAngle v := by
+  unfold cosseratSO3Angle
+  exact Real.sq_sqrt (by unfold cosseratSO3SquaredAngle; positivity)
+
 /-- The Euclidean cross product in the rotation-vector coordinates. -/
 def cosseratSO3Cross
     (v w : CosseratSO3Vector) : CosseratSO3Vector :=
@@ -395,7 +417,7 @@ theorem cosseratSO3Hat_cross_eq_commutator
       Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
 
 /-- The hat matrix satisfies the cubic minimal-polynomial identity
-K³ = -‖v‖² K. This is the algebraic reduction that makes the matrix
+K³ = -(v 0² + v 1² + v 2²) K. This is the algebraic reduction that makes the matrix
 exponential and the adjoint exponential series finite-dimensional closed
 forms in the SO(3) coordinates. -/
 theorem cosseratSO3Hat_cube
@@ -421,7 +443,7 @@ theorem cosseratSO3Cross_triple_product
     simp [cosseratSO3Cross] <;> ring
 
 /-- The square of the SO(3) hat matrix acts as
-v × (v × w) = v (v · w) - ‖v‖² w. -/
+v × (v × w) = v (v · w) - (v 0² + v 1² + v 2²) w. -/
 theorem cosseratSO3Hat_square_apply
     (v w : CosseratSO3Vector) :
     Matrix.mulVec (cosseratSO3Hat v)
