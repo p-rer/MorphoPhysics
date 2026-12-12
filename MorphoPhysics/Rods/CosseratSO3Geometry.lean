@@ -504,24 +504,28 @@ theorem cosseratSO3LeftJacobian_sine_coefficient_series
     if n = 0 then 0 else
       (-1 : ℝ) ^ (n - 1) * theta ^ (2 * (n - 1)) /
         (Nat.factorial (2 * (n - 1) + 3) : ℝ)
-  apply (hasSum_nat_add_iff' 1).2
-  have htail :
-      HasSum
-        (fun n : ℕ =>
-          (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1) + 1) /
-            (Nat.factorial (2 * (n + 1) + 1) : ℝ))
-        (Real.sin theta - theta) := by
+  have hsumg : HasSum g ((theta - Real.sin theta) / theta ^ 3) := by
     rw [← hasSum_nat_add_iff' 1]
-    simpa using Real.hasSum_sin theta
-  have hscaled := htail.mul_left (-(theta ^ 3)⁻¹)
-  convert hscaled using 1
-  · ext n
-    simp [g, pow_add, pow_succ]
-    <;> field_simp [hθ]
-    <;> ring
-  · simp [g]
-    <;> field_simp [hθ]
-    <;> ring
+    have htail :
+        HasSum
+          (fun n : ℕ =>
+            (-1 : ℝ) ^ (n + 1) * theta ^ (2 * (n + 1) + 1) /
+              (Nat.factorial (2 * (n + 1) + 1) : ℝ))
+          (Real.sin theta - theta) := by
+      rw [← hasSum_nat_add_iff' 1]
+      simpa using Real.hasSum_sin theta
+    have hscaled := htail.mul_left (-(theta ^ 3)⁻¹)
+    convert hscaled using 1
+    · ext n
+      simp [g, pow_add, pow_succ]
+      <;> field_simp [hθ]
+      <;> ring
+    · simp [g]
+      <;> field_simp [hθ]
+      <;> ring
+  convert hsumg using 1
+  ext n
+  simp [g, pow_add, pow_succ]
 
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
