@@ -159,7 +159,7 @@ theorem matrixAdjointIterate_eq_linearMap_pow
       change matrixCommutator A (((matrixAdjointLinearMap A) ^ n) H) =
         ((matrixAdjointLinearMap A) ^ (n + 1)) H
       rw [← matrixAdjointLinearMap_apply]
-      rw [pow_succ]
+      rw [pow_succ']
       rfl
 
 /-- The k-th term of the left-trivialized adjoint series, with
