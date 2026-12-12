@@ -413,21 +413,14 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hLine :
       HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
     exact line.hasFDerivAt.const_add A
-  have hProductAt :
-      HasFDerivAt
-        ((fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X) *
-          (fun X => (NormedSpace.exp X)ᵀ))
-        (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
-          MulOpposite.op (NormedSpace.exp A)ᵀ • dExp)
-        (A + line 0) := by
-    simpa [line] using hProduct
   have hComposition :=
-    hProductAt.comp 0 hLine
+    (by simpa [line] using hProduct.comp 0 hLine)
   have hOrthogonalLine (t : ℝ) :
       NormedSpace.exp (A + line t) *
         (NormedSpace.exp (A + line t))ᵀ = 1 := by
     have hskew : (A + line t)ᵀ = -(A + line t) := by
       simp [line, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
+      <;> abel
     have hso :=
       matrixExponential_mem_specialOrthogonalGroup_of_skew
         (A + line t) hskew
@@ -442,6 +435,10 @@ theorem matrixExponential_leftTrivializedDerivative_skew
         (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
     funext t
     exact hOrthogonalLine t
+  change HasFDerivAt
+    (fun t : ℝ =>
+      NormedSpace.exp (A + line t) *
+        (NormedSpace.exp (A + line t))ᵀ) _ 0 at hComposition
   rw [hFunction] at hComposition
   have hZero := hComposition.unique
     (hasFDerivAt_const (1 : Matrix (Fin 3) (Fin 3) ℝ) (0 : ℝ))
