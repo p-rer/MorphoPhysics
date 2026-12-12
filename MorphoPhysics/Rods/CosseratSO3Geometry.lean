@@ -148,9 +148,12 @@ theorem matrixAdjointSeriesTerm_summable
     apply (inv_le_inv₀ (by positivity) (by positivity)).2
     rw [Nat.factorial_succ]
     push_cast
-    have hn : (1 : ℝ) ≤ (n : ℝ) + 1 := by positivity
+    have hn : (1 : ℝ) ≤ (n : ℝ) + 1 := by
+      have hn0 : 0 ≤ (n : ℝ) := Nat.cast_nonneg n
+      linarith
     have hfact : 0 < (Nat.factorial n : ℝ) := by positivity
-    exact mul_le_mul_of_nonneg_right hn (le_of_lt hfact)
+    simpa only [one_mul] using
+      (mul_le_mul_of_nonneg_right hn (le_of_lt hfact))
   have hiterate := matrixAdjointIterate_norm_le A H n
   change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
     matrixAdjointIterate A H n‖ ≤ _
