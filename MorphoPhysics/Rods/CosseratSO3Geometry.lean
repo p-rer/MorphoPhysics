@@ -394,8 +394,12 @@ theorem matrixExponential_leftTrivialized_skew
         (NormedSpace.exp A)⁻¹) := by
   letI : NormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedAddCommGroup
+  letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedAddCommGroup.toAddCommGroup
   letI : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
     Matrix.linftyOpNormedSpace
+  letI : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedSpace.toModule
   let p : ℝ → Matrix (Fin 3) (Fin 3) ℝ := fun t => A + t • H
   have hp : HasDerivAt p H 0 := by
     simpa [p] using
@@ -426,15 +430,14 @@ theorem matrixExponential_leftTrivialized_skew
     funext t
     simpa [Function.comp_apply, matrixTransposeCLM] using horth t
   rw [hProduct_eq] at hProduct
-  have hderiv := hProduct.unique
-    (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
-  simp only [matrixTransposeCLM] at hderiv
-  change
-    ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
-        (NormedSpace.exp A)ᵀ +
-      NormedSpace.exp A *
-        (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H)ᵀ) = 0
-    at hderiv
+  have hderiv :
+      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
+          (NormedSpace.exp A)ᵀ +
+        NormedSpace.exp A *
+          (((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H)ᵀ) = 0 := by
+    simpa [Function.comp_apply, matrixTransposeCLM, p] using
+      hProduct.unique
+        (hasDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
   have htransposeExp :
       (NormedSpace.exp A)ᵀ = (NormedSpace.exp A)⁻¹ := by
     rw [← Matrix.exp_transpose, hA, Matrix.exp_neg,
