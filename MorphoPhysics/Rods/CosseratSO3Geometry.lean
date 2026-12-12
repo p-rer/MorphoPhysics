@@ -384,6 +384,7 @@ exponential maps skew directions to skew matrices. The proof differentiates
 the exact orthogonality identity along the affine skew line. Transpose is
 handled through an explicitly bundled continuous linear map, avoiding
 instance inference through the unbundled matrix transpose. -/
+set_option maxHeartbeats 2000000 in
 theorem matrixExponential_leftTrivializedDerivative_skew
     (A H : Matrix (Fin 3) (Fin 3) ℝ)
     (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
