@@ -226,80 +226,6 @@ theorem matrixAdjointSeriesTerm_summable
       ring
 
 
-/-- The evaluated terms of the Fréchet derivative series are absolutely
-summable for every fixed direction. The operator-norm majorant already
-proved above supplies a summable scalar bound. -/
-theorem matrixExponentialDerivativeSeries_apply_norm_summable
-    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
-    Summable (fun n : ℕ =>
-      ‖matrixExponentialDerivativeSeriesTerm A n H‖) := by
-  let R : ℝ := ‖A‖ + 1
-  have hR : 0 ≤ R := by dsimp [R]; positivity
-  have hA : ‖A‖ ≤ R := by dsimp [R]; linarith
-  have hmajorant :=
-    matrixExponentialDerivativeMajorant_summable R
-  have hscaled := hmajorant.mul_left ‖H‖
-  apply Summable.of_norm_bounded hscaled
-  intro n
-  calc
-    ‖matrixExponentialDerivativeSeriesTerm A n H‖ ≤
-        ‖matrixExponentialDerivativeSeriesTerm A n‖ * ‖H‖ :=
-      ContinuousLinearMap.le_opNorm _ _
-    _ ≤ matrixExponentialDerivativeMajorant R n * ‖H‖ :=
-      mul_le_mul_of_nonneg_right
-        (matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n)
-        (norm_nonneg H)
-    _ = ‖H‖ * matrixExponentialDerivativeMajorant R n := by ring
-
-/-- The terms of the inverse-exponential series are absolutely summable.
-This is the usual factorial majorant, with the sign absorbed into the
-matrix power. -/
-theorem matrixExponentialNegSeriesTerm_norm_summable
-    (A : Matrix (Fin 3) (Fin 3) ℝ) :
-    Summable (fun n : ℕ =>
-      ‖((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n‖) := by
-  have hbase : Summable (fun n : ℕ =>
-      ‖A‖ ^ n / (Nat.factorial n : ℝ)) :=
-    Real.summable_pow_div_factorial ‖A‖
-  apply Summable.of_norm_bounded hbase
-  intro n
-  have hinv : 0 ≤ (Nat.factorial n : ℝ)⁻¹ :=
-    inv_nonneg.mpr (Nat.cast_nonneg _)
-  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hinv]
-  calc
-    (Nat.factorial n : ℝ)⁻¹ * ‖(-A) ^ n‖ ≤
-        (Nat.factorial n : ℝ)⁻¹ * ‖A‖ ^ n := by
-          gcongr
-          simpa using (norm_pow_le (-A) n)
-    _ = ‖A‖ ^ n / (Nat.factorial n : ℝ) := by
-          rw [div_eq_mul_inv]
-          ring
-
-/-- The Cauchy product of the evaluated derivative series with the
-negative-exponential series is represented by its antidiagonal sums.
-Both factors are absolutely summable, so this rearrangement is justified
-by Mathlib's norm-summable Cauchy-product theorem. The subsequent
-identification of each antidiagonal coefficient with an iterated
-commutator remains a separate finite algebraic step. -/
-theorem matrixExponentialLeftTrivializedProduct_hasSum
-    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
-    HasSum
-      (fun p : ℕ =>
-        ∑ kl ∈ Finset.antidiagonal p,
-          matrixExponentialDerivativeSeriesTerm A kl.1 H *
-            (((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2))
-      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
-        NormedSpace.exp (-A)) := by
-  have hf := matrixExponentialDerivativeSeries_apply_norm_summable A H
-  have hg := matrixExponentialNegSeriesTerm_norm_summable A
-  have hExp :
-      (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n) =
-        NormedSpace.exp (-A) := by
-    simpa [NormedSpace.exp_eq_tsum ℝ]
-  rw [← hExp]
-  rw [tsum_mul_tsum_eq_tsum_sum_antidiagonal_of_summable_norm hf hg]
-  exact (summable_norm_sum_mul_antidiagonal_of_summable_norm hf hg).of_norm.hasSum
-
 /-- Finite coefficient identity for the Cauchy product of the
 Fréchet derivative series with exp(-A). It is the partial alternating
 binomial identity after converting binomial coefficients to factorials. -/
@@ -496,6 +422,82 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
               <;> ring
         _ = matrixExponentialDerivativeMajorant R (n + 1) := by
               simp [matrixExponentialDerivativeMajorant]
+
+/-- The evaluated terms of the Fréchet derivative series are absolutely
+summable for every fixed direction. The operator-norm majorant already
+proved above supplies a summable scalar bound. -/
+theorem matrixExponentialDerivativeSeries_apply_norm_summable
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
+    Summable (fun n : ℕ =>
+      ‖matrixExponentialDerivativeSeriesTerm A n H‖) := by
+  let R : ℝ := ‖A‖ + 1
+  have hR : 0 ≤ R := by dsimp [R]; positivity
+  have hA : ‖A‖ ≤ R := by dsimp [R]; linarith
+  have hmajorant :=
+    matrixExponentialDerivativeMajorant_summable R
+  have hscaled := hmajorant.mul_left ‖H‖
+  apply Summable.of_norm_bounded hscaled
+  intro n
+  calc
+    ‖matrixExponentialDerivativeSeriesTerm A n H‖ ≤
+        ‖matrixExponentialDerivativeSeriesTerm A n‖ * ‖H‖ :=
+      ContinuousLinearMap.le_opNorm _ _
+    _ ≤ matrixExponentialDerivativeMajorant R n * ‖H‖ :=
+      mul_le_mul_of_nonneg_right
+        (matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n)
+        (norm_nonneg H)
+    _ = ‖H‖ * matrixExponentialDerivativeMajorant R n := by ring
+
+/-- The terms of the inverse-exponential series are absolutely summable.
+This is the usual factorial majorant, with the sign absorbed into the
+matrix power. -/
+theorem matrixExponentialNegSeriesTerm_norm_summable
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Summable (fun n : ℕ =>
+      ‖((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n‖) := by
+  have hbase : Summable (fun n : ℕ =>
+      ‖A‖ ^ n / (Nat.factorial n : ℝ)) :=
+    Real.summable_pow_div_factorial ‖A‖
+  apply Summable.of_norm_bounded hbase
+  intro n
+  have hinv : 0 ≤ (Nat.factorial n : ℝ)⁻¹ :=
+    inv_nonneg.mpr (Nat.cast_nonneg _)
+  calc
+    ‖((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n‖ =
+        ‖(Nat.factorial n : ℝ)⁻¹‖ * ‖(-A) ^ n‖ := norm_smul _ _
+    _ = (Nat.factorial n : ℝ)⁻¹ * ‖(-A) ^ n‖ := by
+          rw [Real.norm_eq_abs, abs_of_nonneg hinv]
+    _ ≤ (Nat.factorial n : ℝ)⁻¹ * ‖A‖ ^ n := by
+          gcongr
+          simpa using (norm_pow_le (-A) n)
+    _ = ‖A‖ ^ n / (Nat.factorial n : ℝ) := by
+          rw [div_eq_mul_inv]
+          ring
+
+/-- The Cauchy product of the evaluated derivative series with the
+negative-exponential series is represented by its antidiagonal sums.
+Both factors are absolutely summable, so this rearrangement is justified
+by Mathlib's norm-summable Cauchy-product theorem. The subsequent
+identification of each antidiagonal coefficient with an iterated
+commutator remains a separate finite algebraic step. -/
+theorem matrixExponentialLeftTrivializedProduct_hasSum
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasSum
+      (fun p : ℕ =>
+        ∑ kl ∈ Finset.Nat.antidiagonal p,
+          matrixExponentialDerivativeSeriesTerm A kl.1 H *
+            (((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2))
+      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
+        NormedSpace.exp (-A)) := by
+  have hf := matrixExponentialDerivativeSeries_apply_norm_summable A H
+  have hg := matrixExponentialNegSeriesTerm_norm_summable A
+  have hExp :
+      (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n) =
+        NormedSpace.exp (-A) := by
+    simpa [NormedSpace.exp_eq_tsum ℝ]
+  rw [← hExp]
+  rw [tsum_mul_tsum_eq_tsum_sum_antidiagonal_of_summable_norm hf hg]
+  exact (summable_norm_sum_mul_antidiagonal_of_summable_norm hf hg).of_norm.hasSum
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
