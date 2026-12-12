@@ -1,0 +1,156 @@
+# Exact SO(3) exponential differential: derivation and Lean obligations
+
+## Scope and conventions
+
+This note fixes the analytic route from the general matrix-exponential Fréchet derivative to the world-left SO(3) Jacobian used by the Cosserat rod implementation. It is a derivation and formalization plan, not a claim that the corresponding Lean theorems have already been proved.
+
+Write A = hat(phi), H = hat(eta), and use the world-left perturbation
+\[
+R(\varepsilon)=\operatorname{Exp}(\varepsilon\eta)R,
+\qquad R=\operatorname{Exp}(\phi).
+\]
+The left-trivialized derivative is therefore
+\[
+D\exp_A[H]\exp(-A),
+\]
+with right multiplication by exp(-A). Replacing this factor by left multiplication, or changing the perturbation to a right perturbation, changes the Jacobian convention and its signs.
+
+## From the Fréchet derivative series to the adjoint series
+
+The already-formalized general derivative is
+\[
+D\exp_A[H]
+=\sum_{n=1}^{\infty}\frac{1}{n!}
+  \sum_{i=0}^{n-1} A^{n-1-i}HA^i.
+\]
+For fixed A,H, the equivalent integral representation is
+\[
+D\exp_A[H]
+=\int_0^1 \exp((1-s)A)H\exp(sA)\,ds.
+\]
+Multiplying on the right by exp(-A), and substituting t=1-s, gives
+\[
+D\exp_A[H]\exp(-A)
+=\int_0^1 \exp(tA)H\exp(-tA)\,dt.
+\]
+Conjugation is the exponential of the commutator operator:
+\[
+\exp(tA)H\exp(-tA)
+=\exp(t\,\operatorname{ad}_A)(H),
+\qquad \operatorname{ad}_A(H)=AH-HA.
+\]
+Termwise integration of the absolutely convergent operator series yields
+\[
+D\exp_A[H]\exp(-A)
+=\sum_{k=0}^{\infty}\frac{1}{(k+1)!}
+  (\operatorname{ad}_A)^k(H).
+\]
+The interchange is justified in finite-dimensional matrix norm by absolute convergence; a Lean proof must provide the corresponding summability/reindexing argument rather than treating the identity as a formal power-series manipulation.
+
+## Reduction to three rotation coordinates
+
+The Lean theorem cosseratSO3Hat_cross_eq_commutator establishes
+\[
+[\widehat\phi,\widehat\eta]
+=\widehat{\phi\times\eta}.
+\]
+Thus the commutator action on the skew subspace is represented by the cross-product operator K = hat(phi). The theorem cosseratSO3Hat_cube establishes
+\[
+K^3=-\theta^2K,\qquad \theta=\|\phi\|.
+\]
+The additional Lean identities `cosseratSO3Cross_triple_product` and `cosseratSO3Hat_square_apply` establish the vector triple-product action
+\[
+K^2 w=\phi(\phi\cdot w)-(\phi_0^2+\phi_1^2+\phi_2^2)w.
+\]
+The theorem `cosseratSO3Hat_pow_add_three` lifts the cubic minimal polynomial to the recurrence
+\[
+K^{n+3}=-\theta^2K^{n+1}.
+\]
+The stronger identities `cosseratSO3Hat_pow_odd` and `cosseratSO3Hat_pow_even` establish
+\[
+K^{2n+1}=(-\theta^2)^nK,\qquad
+K^{2n+2}=(-\theta^2)^nK^2.
+\]
+Thus the positive powers reduce explicitly to the span of (K) and (K^2), while the zeroth power contributes (I). These are algebraic reductions only; summing the derivative series into the trigonometric coefficients remains a separate analytic obligation.
+Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
+\[
+J_l(\phi)
+=I+\frac{1-\cos\theta}{\theta^2}K
+  +\frac{\theta-\sin\theta}{\theta^3}K^2.
+\]
+At theta=0, both coefficients have removable singularities and the continuous extension is J_l(0)=I, consistent with the existing Lean theorem cosseratSO3LeftJacobian_zero.
+
+The inverse is
+\[
+J_l(\phi)^{-1}
+=I-\frac12K+c(\theta)K^2,
+\qquad
+c(\theta)=\frac{1}{\theta^2}
+ -\frac{1+\cos\theta}{2\theta\sin\theta}
+=\frac{1}{\theta^2}
+ -\frac{\cot(\theta/2)}{2\theta}.
+\]
+Its removable zero-angle limit is c(0)=1/12, with expansion
+\[
+c(\theta)=\frac1{12}+\frac{\theta^2}{720}
+ +\frac{\theta^4}{30240}+O(\theta^6).
+\]
+The exact closed forms are interpreted for 0 < theta < pi; the zero-angle case is handled by continuity or a separate theorem. The exact branch boundary theta=pi is excluded. The runtime rejection band pi-theta<1e-6 is a numerical conditioning policy and must not be encoded as the mathematical branch domain.
+
+## Principal-log differential
+
+Let R=Exp(phi) with norm(phi)<pi, and perturb it on the left:
+\[
+R(\varepsilon)=\operatorname{Exp}(\varepsilon\eta)R.
+\]
+Differentiating Exp(phi(epsilon))=R(epsilon) and applying the left-trivialized exponential differential gives
+\[
+\eta=J_l(\phi)\dot\phi.
+\]
+Since J_l(phi) is invertible on the principal chart,
+\[
+D\operatorname{Log}_R[\widehat\eta]
+=J_l(\phi)^{-1}\eta.
+\]
+This is the convention used by the Python and C++ curvature-strain Jacobians. For a relative rotation perturbed as Q(epsilon)=Exp(epsilon eta)Q+O(epsilon²), the logarithm differential is J_l(phi)^(-1) eta, not the right-Jacobian expression.
+
+## Ordered Lean proof obligations
+
+1. **Tangent-space preservation — proved.** The world-left-trivialized derivative maps skew directions to skew matrices. The Lean proof differentiates exp(A+tH) exp(A+tH)^T=I along the affine skew line, using an explicit transpose continuous-linear map and the skew-exponential inverse identity. This theorem is compiled and CI-validated on the current PR head.
+2. **Adjoint-series identity.** The finite alternating-binomial coefficient identity is now proved as `matrixAdjointSeriesCoefficient_sum`, using `Int.alternating_sum_range_choose_eq_choose`. The remaining work is to justify the Cauchy product and regrouping of the derivative series with `exp(-A)` using the proved absolute-convergence bounds.
+3. **Coordinate Jacobian.** Tangent-space preservation now justifies the exact hat/vee matrix representation. The remaining task is to identify that represented operator with the adjoint series, preserving the established world-left convention.
+4. **Closed form.** Use K³=-theta²K to reduce the adjoint series and prove the sine/cosine coefficient identities, including separately stated zero-angle limits.
+5. **Concrete principal logarithm.** Define the principal chart as the image of the open radius-pi ball under the exponential (or an equivalent explicit open predicate), prove the inverse/value laws, and exclude the cut locus. A model-supplied domain/value structure is only an interface, not a concrete logarithm.
+6. **Inverse differential.** Prove invertibility of J_l on the stated branch and derive the inverse formula and principal-log derivative by the chain rule.
+7. **Implementation correspondence.** Keep exact-real theorems separate from the existing Python/C++ centered-difference tests, and document the sign, multiplication order, small-angle series, and finite-width numerical rejection band.
+
+## Current verified boundary
+
+The current PR #108 head is `746f715fe1cb27c93c101a6fa061538e9162ba72`. Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, SO(3) membership of the exponential of a skew matrix, tangent-space preservation of the world-left-trivialized derivative, the exact hat/vee representation of the coordinate Jacobian, the SO(3) hat/commutator identity, the cubic hat identity, the vector triple-product action of the squared hat matrix, the cubic power recurrence, odd/even power reductions, and zero-angle coordinate-Jacobian normalization. Lean CI run 48977969778 passed on the current exact head. A source scan found no `sorry`, `axiom`, or `admit` tokens in the geometry file; this is not a transitive axiom audit.
+
+The following remain unproved: the analytic Cauchy-product/regrouping step completing the adjoint-series identification, summation of the reduced series into the nonzero-angle Rodrigues/left-Jacobian closed form, a concrete principal logarithm on the open radius-pi branch, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface.
+
+## Analytic convergence bound for the adjoint series
+
+For the operator-norm matrix algebra, submultiplicativity gives
+\[
+\|[A,X]\|=\|AX-XA\|
+\leq 2\|A\|\,\|X\|.
+\]
+Induction therefore yields
+\[
+\|\operatorname{ad}_A^k(H)\|
+\leq (2\|A\|)^k\|H\|.
+\]
+Consequently,
+\[
+\sum_{k=0}^{\infty}
+\left\|\frac{\operatorname{ad}_A^k(H)}{(k+1)!}\right\|
+\leq \|H\|\sum_{k=0}^{\infty}
+\frac{(2\|A\|)^k}{(k+1)!}<\infty.
+\]
+This supplies a direct absolute-convergence majorant for the target adjoint series. It is independent of skew-symmetry and applies to arbitrary real matrices A,H. The existing derivative-series majorant is already available, but this separate bound is needed when formalizing the commutator exponential and justifying its termwise integration/reindexing.
+
+The Lean source defines the pointwise commutator `matrixCommutator A X = A * X - X * A`, proves `‖matrixCommutator A X‖ ≤ 2 * ‖A‖ * ‖X‖`, and defines its iterates `matrixAdjointIterate`. The inductive geometric bound `‖matrixAdjointIterate A H k‖ ≤ (2 * ‖A‖)^k * ‖H‖` is proved. It also defines the factorial-scaled terms `matrixAdjointSeriesTerm` and proves `matrixAdjointSeriesTerm_summable` for all real 3×3 matrices A,H. The summability proof compares the terms against the unshifted scalar exponential majorant `‖H‖ * (R^k/k!)`, where `R=max(1,2‖A‖)`. Lean CI run 319 passed on the current source head `bf19c58088bdc942ab1d01ca967bdc4e7b1cb9da`.
+
+The finite coefficient identity is proved. The remaining analytic decomposition is: (a) justify the Cauchy product and regrouping of the derivative series with `exp(-A)` using absolute convergence; and (b) identify the resulting convergent series with the left-trivialized Fréchet derivative. Absolute convergence alone does not establish equality.

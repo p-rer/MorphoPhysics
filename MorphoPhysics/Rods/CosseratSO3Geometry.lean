@@ -2,6 +2,11 @@ import MorphoPhysics.Rods.CosseratStrainMaps
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.Calculus.FDeriv.Pow
+import Mathlib.Analysis.Calculus.FDeriv.Mul
+import Mathlib.Analysis.Normed.Operator.NormedSpace
+import Mathlib.Analysis.Calculus.SmoothSeries
+import Mathlib.Analysis.Convex.Topology
+import Mathlib.Analysis.Normed.Module.Convex
 
 namespace MorphoPhysics.Rods
 
@@ -33,8 +38,236 @@ section ConcreteSO3Exponential
 open scoped Matrix Matrix.Norms.Operator
 
 attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedAddCommGroup
 attribute [local instance] Matrix.linftyOpNormedRing
 attribute [local instance] Matrix.instCompleteSpace
+local instance : SeminormedAddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup
+local instance : NormedSpace ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace
+local instance : NormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  ContinuousLinearMap.toNormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  ContinuousLinearMap.toNormedSpace
+
+
+/-- The degree-n term in the Fréchet derivative series of the matrix
+exponential, written using the left-right multiplication operators. -/
+def matrixExponentialDerivativeSeriesTerm
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  ((Nat.factorial n : ℝ)⁻¹) •
+    ∑ i ∈ Finset.range n,
+      ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i)
+
+/-- The matrix commutator ad_A(X) = A * X - X * A. -/
+def matrixCommutator
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  A * X - X * A
+
+/-- The commutator action is bounded by 2‖A‖ on the
+operator-norm matrix algebra. This estimate is the analytic majorant
+needed for the exponential adjoint series. -/
+theorem matrixCommutator_norm_le
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) :
+    ‖matrixCommutator A X‖ ≤
+      2 * ‖A‖ * ‖X‖ := by
+  unfold matrixCommutator
+  calc
+    ‖A * X - X * A‖ ≤ ‖A * X‖ + ‖X * A‖ :=
+      norm_sub_le _ _
+    _ ≤ ‖A‖ * ‖X‖ + ‖X‖ * ‖A‖ :=
+      add_le_add (norm_mul_le A X) (norm_mul_le X A)
+    _ = 2 * ‖A‖ * ‖X‖ := by ring
+
+/-- The k-th iterated adjoint action ad_A^k(H), with the zeroth
+iterate equal to H. -/
+def matrixAdjointIterate
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) : ℕ → Matrix (Fin 3) (Fin 3) ℝ
+  | 0 => H
+  | n + 1 => matrixCommutator A (matrixAdjointIterate A H n)
+
+/-- Iterated commutators are bounded by the geometric majorant
+(2‖A‖)^k‖H‖. -/
+theorem matrixAdjointIterate_norm_le
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    ‖matrixAdjointIterate A H n‖ ≤
+      (2 * ‖A‖) ^ n * ‖H‖ := by
+  induction n with
+  | zero =>
+      simp [matrixAdjointIterate]
+  | succ n ih =>
+      calc
+        ‖matrixAdjointIterate A H (n + 1)‖ ≤
+            2 * ‖A‖ * ‖matrixAdjointIterate A H n‖ :=
+          matrixCommutator_norm_le A _
+        _ ≤ 2 * ‖A‖ * ((2 * ‖A‖) ^ n * ‖H‖) := by
+          exact mul_le_mul_of_nonneg_left ih (by positivity)
+        _ = (2 * ‖A‖) ^ (n + 1) * ‖H‖ := by
+          rw [pow_succ]
+          ring
+
+/-- Left multiplication by A as an endomorphism of the matrix algebra. -/
+def matrixLeftMulLinearMap
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →ₗ[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  LinearMap.mulLeftRight ℝ (A, 1)
+
+/-- Right multiplication by A as an endomorphism of the matrix algebra. -/
+def matrixRightMulLinearMap
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →ₗ[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  LinearMap.mulLeftRight ℝ (1, A)
+
+/-- The adjoint action ad_A as an endomorphism of the matrix algebra. -/
+def matrixAdjointLinearMap
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →ₗ[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  matrixLeftMulLinearMap A - matrixRightMulLinearMap A
+
+@[simp] theorem matrixAdjointLinearMap_apply
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) :
+    matrixAdjointLinearMap A X = matrixCommutator A X := by
+  simp [matrixAdjointLinearMap, matrixLeftMulLinearMap,
+    matrixRightMulLinearMap, matrixCommutator]
+
+/-- Left and right multiplication commute as endomorphisms. This
+permits the ordinary binomial theorem to expand powers of ad_A. -/
+theorem matrixLeftRightLinearMaps_commute
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Commute (matrixLeftMulLinearMap A) (matrixRightMulLinearMap A) := by
+  change
+    matrixLeftMulLinearMap A * matrixRightMulLinearMap A =
+      matrixRightMulLinearMap A * matrixLeftMulLinearMap A
+  ext X
+  simp [matrixLeftMulLinearMap, matrixRightMulLinearMap, mul_assoc]
+
+/-- Iterating the pointwise commutator agrees with applying the
+corresponding power of the adjoint endomorphism. -/
+theorem matrixAdjointIterate_eq_linearMap_pow
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixAdjointIterate A H n = ((matrixAdjointLinearMap A) ^ n) H := by
+  induction n with
+  | zero =>
+      simp [matrixAdjointIterate]
+  | succ n ih =>
+      rw [matrixAdjointIterate, ih]
+      change matrixCommutator A (((matrixAdjointLinearMap A) ^ n) H) =
+        ((matrixAdjointLinearMap A) ^ (n + 1)) H
+      rw [← matrixAdjointLinearMap_apply]
+      rw [pow_succ']
+      rfl
+
+/-- The k-th term of the left-trivialized adjoint series, with
+coefficient 1/(k+1)!. -/
+def matrixAdjointSeriesTerm
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (k : ℕ) :
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  ((Nat.factorial (k + 1) : ℝ)⁻¹) • matrixAdjointIterate A H k
+
+set_option maxHeartbeats 4000000
+
+/-- The factorial-scaled adjoint iterates form an absolutely convergent
+series for every pair of real matrices A,H. The proof uses the geometric
+commutator bound and the shifted scalar exponential series. -/
+theorem matrixAdjointSeriesTerm_summable
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
+    Summable (matrixAdjointSeriesTerm A H) := by
+  let R : ℝ := max 1 (2 * ‖A‖)
+  have hR1 : 1 ≤ R := le_max_left _ _
+  have hRA : 2 * ‖A‖ ≤ R := le_max_right _ _
+  have hR0 : 0 ≤ R := le_trans (by norm_num) hR1
+  have hbase : Summable (fun n : ℕ => R ^ n / (Nat.factorial n : ℝ)) :=
+    Real.summable_pow_div_factorial R
+  have hmajorant :
+      Summable (fun n : ℕ =>
+        ‖H‖ * (R ^ n / (Nat.factorial n : ℝ))) :=
+    hbase.mul_left ‖H‖
+  apply Summable.of_norm_bounded hmajorant
+  intro n
+  have hpow : (2 * ‖A‖) ^ n ≤ R ^ n :=
+    pow_le_pow_left₀ (by positivity) hRA n
+  have hinvSucc : 0 ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ :=
+    inv_nonneg.mpr (Nat.cast_nonneg _)
+  have hinvLe :
+      (Nat.factorial (n + 1) : ℝ)⁻¹ ≤
+        (Nat.factorial n : ℝ)⁻¹ := by
+    apply (inv_le_inv₀ (by positivity) (by positivity)).2
+    rw [Nat.factorial_succ]
+    push_cast
+    have hn : (1 : ℝ) ≤ (n : ℝ) + 1 := by
+      have hn0 : 0 ≤ (n : ℝ) := Nat.cast_nonneg n
+      linarith
+    have hfact : 0 < (Nat.factorial n : ℝ) := by positivity
+    simpa only [one_mul] using
+      (mul_le_mul_of_nonneg_right hn (le_of_lt hfact))
+  have hiterate := matrixAdjointIterate_norm_le A H n
+  change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
+    matrixAdjointIterate A H n‖ ≤ _
+  rw [norm_smul, Real.norm_eq_abs, abs_of_nonneg hinvSucc]
+  calc
+    (Nat.factorial (n + 1) : ℝ)⁻¹ *
+        ‖matrixAdjointIterate A H n‖ ≤
+      (Nat.factorial (n + 1) : ℝ)⁻¹ *
+        ((2 * ‖A‖) ^ n * ‖H‖) :=
+      mul_le_mul_of_nonneg_left hiterate hinvSucc
+    _ ≤ (Nat.factorial (n + 1) : ℝ)⁻¹ *
+        (R ^ n * ‖H‖) := by
+      gcongr
+    _ ≤ (Nat.factorial n : ℝ)⁻¹ * (R ^ n * ‖H‖) :=
+      mul_le_mul_of_nonneg_right hinvLe
+        (mul_nonneg (pow_nonneg hR0 n) (norm_nonneg H))
+    _ = ‖H‖ * (R ^ n / (Nat.factorial n : ℝ)) := by
+      rw [div_eq_mul_inv]
+      ring
+
+/-- Finite coefficient identity for the Cauchy product of the
+Fréchet derivative series with exp(-A). It is the partial alternating
+binomial identity after converting binomial coefficients to factorials. -/
+theorem matrixAdjointSeriesCoefficient_sum
+    (p r : ℕ) (hr : r ≤ p) :
+    (∑ j ∈ Finset.range (r + 1),
+      ((-1 : ℚ) ^ j /
+        ((Nat.factorial (p + 1 - j) : ℚ) *
+          (Nat.factorial j : ℚ)))) =
+      (-1 : ℚ) ^ r * (p.choose r : ℚ) /
+        (Nat.factorial (p + 1) : ℚ) := by
+  have hsumZ :
+      (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℤ) ^ j * (p + 1).choose j)) =
+        (-1 : ℤ) ^ r * p.choose r :=
+    Int.alternating_sum_range_choose_eq_choose (n := p) (m := r)
+  have hsumQ :
+      (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℚ) ^ j * ((p + 1).choose j : ℚ))) =
+        (-1 : ℚ) ^ r * (p.choose r : ℚ) := by
+    exact_mod_cast hsumZ
+  calc
+    (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℚ) ^ j /
+          ((Nat.factorial (p + 1 - j) : ℚ) *
+            (Nat.factorial j : ℚ)))) =
+      (Nat.factorial (p + 1) : ℚ)⁻¹ *
+        (∑ j ∈ Finset.range (r + 1),
+          ((-1 : ℚ) ^ j * ((p + 1).choose j : ℚ))) := by
+      rw [Finset.mul_sum]
+      apply Finset.sum_congr rfl
+      intro j hj
+      have hjr : j ≤ r := Nat.le_of_lt_succ (Finset.mem_range.mp hj)
+      have hjp : j ≤ p + 1 := by omega
+      rw [Nat.choose_eq_factorial_div_factorial hjp]
+      rw [Nat.cast_div
+        (Nat.factorial_mul_factorial_dvd_factorial hjp) (by positivity)]
+      push_cast
+      field_simp
+    _ = (Nat.factorial (p + 1) : ℚ)⁻¹ *
+        ((-1 : ℚ) ^ r * (p.choose r : ℚ)) := by rw [hsumQ]
+    _ = (-1 : ℚ) ^ r * (p.choose r : ℚ) /
+        (Nat.factorial (p + 1) : ℚ) := by ring
 
 /-- The degree-N Taylor polynomial of the matrix exponential. The
 finite truncation is kept explicit so its derivative can be proved using
@@ -50,10 +283,7 @@ def matrixExponentialTaylorPartialSumDerivative (N : ℕ)
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
   ∑ n ∈ Finset.range (N + 1),
-    ((Nat.factorial n : ℝ)⁻¹) •
-      (∑ i ∈ Finset.range n,
-        MulOpposite.op (A ^ i) • A ^ (n.pred - i) •
-          ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ))
+    matrixExponentialDerivativeSeriesTerm A n
 
 /-- Every finite Taylor polynomial of the matrix exponential has the
 noncommutative power-series derivative. The theorem is valid at arbitrary
@@ -66,10 +296,205 @@ theorem matrixExponentialTaylorPartialSum_hasFDerivAt
       (matrixExponentialTaylorPartialSumDerivative N A)
       A := by
   unfold matrixExponentialTaylorPartialSum matrixExponentialTaylorPartialSumDerivative
+    matrixExponentialDerivativeSeriesTerm
   apply HasFDerivAt.fun_sum
   intro n hn
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
     ((Nat.factorial n : ℝ)⁻¹)
+
+/-- Each noncommutative power-derivative summand is bounded by the
+product of the corresponding scalar power bounds. -/
+theorem matrixPowerDerivativeTerm_norm_le
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n i : ℕ) :
+    ‖ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i)‖ ≤
+      ‖A‖ ^ (n.pred - i) * ‖A‖ ^ i := by
+  calc
+    ‖ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (A ^ (n.pred - i)) (A ^ i)‖
+      ≤ ‖A ^ (n.pred - i)‖ * ‖A ^ i‖ :=
+        ContinuousLinearMap.opNorm_mulLeftRight_apply_apply_le ℝ
+          (Matrix (Fin 3) (Fin 3) ℝ) _ _
+    _ ≤ ‖A‖ ^ (n.pred - i) * ‖A‖ ^ i := by
+      exact mul_le_mul (norm_pow_le _ _) (norm_pow_le _ _)
+        (norm_nonneg (A ^ i)) (pow_nonneg (norm_nonneg A) (n.pred - i))
+
+/-- Scalar majorant for the derivative series. The zero-degree term
+vanishes, while degree n ≥ 1 is bounded by R^(n-1)/(n-1)!. -/
+def matrixExponentialDerivativeMajorant (R : ℝ) (n : ℕ) : ℝ :=
+  if n = 0 then 0 else R ^ (n - 1) / (Nat.factorial (n - 1) : ℝ)
+
+/-- The derivative majorant is summable for every finite real radius.
+After shifting the index, it is exactly the usual exponential factorial
+series, so no radius restriction is needed. -/
+theorem matrixExponentialDerivativeMajorant_summable (R : ℝ) :
+    Summable (matrixExponentialDerivativeMajorant R) := by
+  rw [← summable_nat_add_iff 1]
+  simpa [matrixExponentialDerivativeMajorant] using
+    Real.summable_pow_div_factorial R
+
+
+
+set_option maxHeartbeats 2000000 in
+/-- On an operator-norm ball, the n-th derivative-series term is bounded
+by the summable factorial majorant. The estimate counts the n noncommutative
+product-rule summands and cancels the leading factor against n!. -/
+theorem matrixExponentialDerivativeSeriesTerm_norm_le
+    (R : ℝ) (hR : 0 ≤ R) (A : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : ‖A‖ ≤ R) (n : ℕ) :
+    ‖matrixExponentialDerivativeSeriesTerm A n‖ ≤
+      matrixExponentialDerivativeMajorant R n := by
+  cases n with
+  | zero =>
+      simp [matrixExponentialDerivativeSeriesTerm,
+        matrixExponentialDerivativeMajorant]
+      change ‖(0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+        Matrix (Fin 3) (Fin 3) ℝ)‖ ≤ 0
+      rw [norm_zero]
+  | succ n =>
+      have hterm (i : ℕ) (hi : i ∈ Finset.range (n + 1)) :
+          ‖ContinuousLinearMap.mulLeftRight ℝ
+              (Matrix (Fin 3) (Fin 3) ℝ)
+              (A ^ (n - i)) (A ^ i)‖ ≤ R ^ n := by
+        have hi' : i ≤ n := Nat.lt_succ_iff.mp (Finset.mem_range.mp hi)
+        calc
+          ‖ContinuousLinearMap.mulLeftRight ℝ
+              (Matrix (Fin 3) (Fin 3) ℝ)
+              (A ^ (n - i)) (A ^ i)‖
+              ≤ ‖A‖ ^ (n - i) * ‖A‖ ^ i :=
+                matrixPowerDerivativeTerm_norm_le A (n + 1) i
+          _ ≤ R ^ (n - i) * R ^ i := by
+            exact mul_le_mul
+              (pow_le_pow_left₀ (norm_nonneg A) hA (n - i))
+              (pow_le_pow_left₀ (norm_nonneg A) hA i)
+              (pow_nonneg (norm_nonneg A) i)
+              (pow_nonneg hR (n - i))
+          _ = R ^ n := by
+            rw [← pow_add, Nat.sub_add_cancel hi']
+      have hsum :
+          ‖∑ i ∈ Finset.range (n + 1),
+              ContinuousLinearMap.mulLeftRight ℝ
+                (Matrix (Fin 3) (Fin 3) ℝ)
+                (A ^ (n - i)) (A ^ i)‖ ≤
+            ((n + 1 : ℕ) : ℝ) * R ^ n := by
+        calc
+          ‖∑ i ∈ Finset.range (n + 1),
+              ContinuousLinearMap.mulLeftRight ℝ
+                (Matrix (Fin 3) (Fin 3) ℝ)
+                (A ^ (n - i)) (A ^ i)‖
+              ≤ ∑ i ∈ Finset.range (n + 1),
+                  ‖ContinuousLinearMap.mulLeftRight ℝ
+                    (Matrix (Fin 3) (Fin 3) ℝ)
+                    (A ^ (n - i)) (A ^ i)‖ := norm_sum_le _ _
+          _ ≤ ∑ i ∈ Finset.range (n + 1), R ^ n :=
+                Finset.sum_le_sum hterm
+          _ = ((n + 1 : ℕ) : ℝ) * R ^ n := by simp
+      calc
+        ‖matrixExponentialDerivativeSeriesTerm A (n + 1)‖
+            = |((Nat.factorial (n + 1) : ℝ)⁻¹)| *
+                ‖∑ i ∈ Finset.range (n + 1),
+                  ContinuousLinearMap.mulLeftRight ℝ
+                    (Matrix (Fin 3) (Fin 3) ℝ)
+                    (A ^ (n - i)) (A ^ i)‖ := by
+              change ‖((Nat.factorial (n + 1) : ℝ)⁻¹) •
+                (∑ i ∈ Finset.range (n + 1),
+                  ContinuousLinearMap.mulLeftRight ℝ
+                    (Matrix (Fin 3) (Fin 3) ℝ)
+                    (A ^ (n - i)) (A ^ i))‖ = _
+              rw [norm_smul, Real.norm_eq_abs]
+        _ = ((Nat.factorial (n + 1) : ℝ)⁻¹) *
+              ‖∑ i ∈ Finset.range (n + 1),
+                ContinuousLinearMap.mulLeftRight ℝ
+                  (Matrix (Fin 3) (Fin 3) ℝ)
+                  (A ^ (n - i)) (A ^ i)‖ := by
+              congr 1
+              exact abs_of_nonneg (inv_nonneg.mpr (Nat.cast_nonneg _))
+        _ ≤ ((Nat.factorial (n + 1) : ℝ)⁻¹) *
+              (((n + 1 : ℕ) : ℝ) * R ^ n) := by
+              exact mul_le_mul_of_nonneg_left hsum
+                (inv_nonneg.mpr (Nat.cast_nonneg _))
+        _ = R ^ n / (Nat.factorial n : ℝ) := by
+              rw [Nat.factorial_succ]
+              push_cast
+              have hn : (Nat.factorial n : ℝ) ≠ 0 := by positivity
+              field_simp
+              <;> ring
+        _ = matrixExponentialDerivativeMajorant R (n + 1) := by
+              simp [matrixExponentialDerivativeMajorant]
+
+/-- Each factorial-scaled matrix-power term is Fréchet differentiable,
+with derivative given by its corresponding left-right multiplication sum. -/
+theorem matrixExponentialSeriesTerm_hasFDerivAt
+    (n : ℕ) (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt
+      (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+        ((Nat.factorial n : ℝ)⁻¹) • X ^ n)
+      (matrixExponentialDerivativeSeriesTerm A n) A := by
+  exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
+    ((Nat.factorial n : ℝ)⁻¹)
+
+/-- The infinite matrix-exponential series is Fréchet differentiable
+at every real 3×3 matrix. The proof applies the uniform derivative
+majorant on an open norm ball and differentiates the exponential series
+term by term. -/
+theorem matrixExponential_hasFDerivAt
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt
+      (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
+      (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n)
+      A := by
+  let R : ℝ := ‖A‖ + 1
+  have hR : 0 < R := by
+    dsimp [R]
+    positivity
+  have hR_nonneg : 0 ≤ R := le_of_lt hR
+  let s : Set (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Metric.ball 0 R
+  have hs_open : IsOpen s := by
+    exact Metric.isOpen_ball
+  have hs_preconnected : IsPreconnected s := by
+    exact (convex_ball (0 : Matrix (Fin 3) (Fin 3) ℝ) R).isPreconnected
+  have hA_mem : A ∈ s := by
+    dsimp [s, R]
+    apply Metric.mem_ball.mpr
+    simpa using (lt_add_one ‖A‖)
+  have hzero_mem : (0 : Matrix (Fin 3) (Fin 3) ℝ) ∈ s := by
+    exact Metric.mem_ball_self hR
+  have hmajorant :
+      Summable (matrixExponentialDerivativeMajorant R) :=
+    matrixExponentialDerivativeMajorant_summable R
+  have hbase :
+      Summable (fun n : ℕ =>
+        ((Nat.factorial n : ℝ)⁻¹) •
+          (0 : Matrix (Fin 3) (Fin 3) ℝ) ^ n) := by
+    rw [← summable_nat_add_iff 1]
+    simpa using
+      (summable_zero :
+        Summable (fun _ : ℕ => (0 : Matrix (Fin 3) (Fin 3) ℝ)))
+  have hseries :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          ∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • X ^ n)
+        (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n)
+        A := by
+    exact hasFDerivAt_tsum_of_isPreconnected
+      (u := matrixExponentialDerivativeMajorant R)
+      (f := fun n X =>
+        ((Nat.factorial n : ℝ)⁻¹) • X ^ n)
+      (f' := fun n X =>
+        matrixExponentialDerivativeSeriesTerm X n)
+      (s := s) (x₀ := 0) (x := A)
+      hmajorant hs_open hs_preconnected
+      (fun n X _ => matrixExponentialSeriesTerm_hasFDerivAt n X)
+      (fun n X hX => by
+        apply matrixExponentialDerivativeSeriesTerm_norm_le R hR_nonneg X
+        have hnorm : ‖X‖ < R := by
+          have hdist : dist X (0 : Matrix (Fin 3) (Fin 3) ℝ) < R :=
+            Metric.mem_ball.mp hX
+          simpa using hdist
+        exact le_of_lt hnorm)
+      hzero_mem hbase hA_mem
+  simpa [NormedSpace.exp_eq_tsum ℝ] using hseries
 
 /-- The Fréchet derivative of the matrix exponential at the zero
 matrix is the identity linear map. This is the analytic base point for
@@ -82,6 +507,18 @@ theorem matrixExponential_hasFDerivAt_zero :
       0 := by
   exact hasFDerivAt_exp_zero_of_radius_pos
     (NormedSpace.expSeries_radius_pos ℝ (Matrix (Fin 3) (Fin 3) ℝ))
+
+/-- The general derivative-series representation specializes at the
+zero matrix to the identity operator. This follows by uniqueness of the
+Fréchet derivative, rather than by an unproved manipulation of the
+infinite operator series. -/
+theorem matrixExponentialDerivativeSeries_zero :
+    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (0 : Matrix (Fin 3) (Fin 3) ℝ) n) =
+      (1 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+        Matrix (Fin 3) (Fin 3) ℝ) := by
+  exact (matrixExponential_hasFDerivAt 0).unique
+    matrixExponential_hasFDerivAt_zero
 
 theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     (A : Matrix (Fin 3) (Fin 3) ℝ)
@@ -130,16 +567,312 @@ theorem matrixExponential_mem_specialOrthogonalGroup_of_skew
     simpa using horth 1
   exact Matrix.mem_specialOrthogonalGroup_iff.mpr ⟨horthOne, hdet⟩
 
+
+/-- For a skew matrix, the exponential is orthogonal, so its transpose
+is its nonsingular inverse. -/
+theorem matrixExponential_transpose_eq_nonsing_inv_of_skew
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (hA : Aᵀ = -A) :
+    (NormedSpace.exp A)ᵀ = (NormedSpace.exp A)⁻¹ := by
+  have hso := matrixExponential_mem_specialOrthogonalGroup_of_skew A hA
+  have hord := (Matrix.mem_specialOrthogonalGroup_iff.mp hso).1
+  have horth : NormedSpace.exp A * (NormedSpace.exp A)ᵀ = 1 := by
+    rw [Matrix.mem_orthogonalGroup_iff] at hord
+    exact hord
+  have hdet : (NormedSpace.exp A).det = 1 :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp hso).2
+  have hdetUnit : IsUnit (NormedSpace.exp A).det := by
+    rw [hdet]
+    exact isUnit_one
+  have hinv : (NormedSpace.exp A)⁻¹ * NormedSpace.exp A = 1 :=
+    Matrix.nonsing_inv_mul (NormedSpace.exp A) hdetUnit
+  calc
+    (NormedSpace.exp A)ᵀ = 1 * (NormedSpace.exp A)ᵀ := by simp
+    _ = ((NormedSpace.exp A)⁻¹ * NormedSpace.exp A) *
+          (NormedSpace.exp A)ᵀ := by rw [hinv]
+    _ = (NormedSpace.exp A)⁻¹ *
+          (NormedSpace.exp A * (NormedSpace.exp A)ᵀ) := by rw [Matrix.mul_assoc]
+    _ = (NormedSpace.exp A)⁻¹ := by rw [horth]; simp
+
+/-- Transpose as a continuous linear map for the operator-norm matrix
+space. Bundling it explicitly keeps the derivative's normed-space
+instances identical to those used by the matrix exponential. -/
+def cosseratSO3TransposeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
+  toLinearMap := {
+    toFun := Matrix.transpose
+    map_add' := Matrix.transpose_add
+    map_smul' := Matrix.transpose_smul
+  }
+  cont := by
+    apply continuous_pi
+    intro i
+    apply continuous_pi
+    intro j
+    fin_cases i <;> fin_cases j <;> fun_prop
+
+set_option maxHeartbeats 2000000
+
+/-- The world-left-trivialized Fréchet derivative of the matrix
+exponential maps skew directions to skew matrices. The proof differentiates
+the exact orthogonality identity along the affine skew line. Transpose is
+handled through an explicitly bundled continuous linear map, avoiding
+instance inference through the unbundled matrix transpose. -/
+theorem matrixExponential_leftTrivializedDerivative_skew
+    (A H : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : Aᵀ = -A) (hH : Hᵀ = -H) :
+    ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
+        (NormedSpace.exp A)⁻¹)ᵀ =
+      -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
+        (NormedSpace.exp A)⁻¹) := by
+  let dExp : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ]
+      Matrix (Fin 3) (Fin 3) ℝ :=
+    ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n
+  let line : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+    ContinuousLinearMap.smulRight (ContinuousLinearMap.id ℝ ℝ) H
+  have hExp :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X)
+        dExp A := by
+    simpa [dExp] using matrixExponential_hasFDerivAt A
+  have hTranspose :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          (NormedSpace.exp X)ᵀ)
+        (cosseratSO3TransposeCLM.comp dExp) A := by
+    exact cosseratSO3TransposeCLM.hasFDerivAt.comp A hExp
+  have hProduct := hExp.mul' hTranspose
+  have hLine :
+      HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
+    exact line.hasFDerivAt.const_add A
+  let path : ℝ → Matrix (Fin 3) (Fin 3) ℝ :=
+    fun t => if t = 0 then A else A + line t
+  have hPathEq : path = fun t => A + line t := by
+    funext t
+    by_cases ht : t = 0
+    · subst t
+      simp [path, line]
+    · simp [path, ht]
+  have hLinePath : HasFDerivAt path line 0 := by
+    simpa [hPathEq] using hLine
+  have hPathZero : path 0 = A := by
+    simp [path, line]
+  have hProductAt := hProduct
+  rw [← hPathZero] at hProductAt
+  have hComposition := hProductAt.comp 0 hLinePath
+  change HasFDerivAt
+    (fun t : ℝ => NormedSpace.exp (path t) *
+      (NormedSpace.exp (path t))ᵀ) _ 0 at hComposition
+  have hOrthogonalPath (t : ℝ) :
+      NormedSpace.exp (path t) * (NormedSpace.exp (path t))ᵀ = 1 := by
+    have hskew : (path t)ᵀ = -(path t) := by
+      by_cases ht : t = 0
+      · subst t
+        simpa [path] using hA
+      · have hskewLine : (A + line t)ᵀ = -(A + line t) := by
+          simp [line, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
+          <;> abel
+        simpa [path, ht] using hskewLine
+    have hso := matrixExponential_mem_specialOrthogonalGroup_of_skew
+      (path t) hskew
+    have hord := (Matrix.mem_specialOrthogonalGroup_iff.mp hso).1
+    rw [Matrix.mem_orthogonalGroup_iff] at hord
+    exact hord
+  have hFunction :
+      (fun t : ℝ =>
+        NormedSpace.exp (path t) * (NormedSpace.exp (path t))ᵀ) =
+        (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    funext t
+    exact hOrthogonalPath t
+  rw [hFunction] at hComposition
+  have hZero := hComposition.unique
+    (hasFDerivAt_const (1 : Matrix (Fin 3) (Fin 3) ℝ) (0 : ℝ))
+  have hZeroApply :
+      (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
+        MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
+    have h := congrArg
+      (fun L : ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ => L 1) hZero
+    rw [hPathZero] at h
+    change (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
+      MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) (line 1) = 0 at h
+    simpa [line] using h
+  have hDifferential :
+      NormedSpace.exp A * (dExp H)ᵀ +
+        dExp H * (NormedSpace.exp A)ᵀ = 0 := by
+    have hCLM :
+        NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
+          dExp H * (NormedSpace.exp A)ᵀ = 0 := by
+      change NormedSpace.exp A * cosseratSO3TransposeCLM (dExp H) +
+        dExp H * (NormedSpace.exp A)ᵀ = 0 at hZeroApply
+      exact hZeroApply
+    have hTransposeEval : cosseratSO3TransposeCLM (dExp H) = (dExp H)ᵀ := rfl
+    rw [hTransposeEval] at hCLM
+    exact hCLM
+  have hInv := matrixExponential_transpose_eq_nonsing_inv_of_skew A hA
+  have hSum :
+      dExp H * (NormedSpace.exp A)⁻¹ +
+        NormedSpace.exp A * (dExp H)ᵀ = 0 := by
+    simpa [hInv, add_comm] using hDifferential
+  calc
+    (dExp H * (NormedSpace.exp A)⁻¹)ᵀ =
+        (dExp H * (NormedSpace.exp A)ᵀ)ᵀ := by rw [← hInv]
+    _ = NormedSpace.exp A * (dExp H)ᵀ := by
+      rw [Matrix.transpose_mul]
+      simp
+    _ = -(dExp H * (NormedSpace.exp A)⁻¹) := by
+      exact (eq_neg_iff_add_eq_zero).2 (by simpa [add_comm, hInv] using hSum)
+
 /-- The skew matrix associated with a three-component rotation vector. -/
 def cosseratSO3Hat (v : CosseratSO3Vector) :
     Matrix (Fin 3) (Fin 3) ℝ :=
   !![0, -v 2, v 1; v 2, 0, -v 0; -v 1, v 0, 0]
+
 
 /-- The hat map takes rotation vectors into the Lie algebra so(3). -/
 theorem cosseratSO3Hat_skew (v : CosseratSO3Vector) :
     (cosseratSO3Hat v)ᵀ = -cosseratSO3Hat v := by
   ext i j
   fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+
+
+
+/-- The squared Euclidean rotation angle in the three hat coordinates.
+This is the coordinate sum of squares and is intentionally not identified
+with the default function-space norm on `Fin 3 → ℝ`. -/
+def cosseratSO3SquaredAngle (v : CosseratSO3Vector) : ℝ :=
+  v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2
+
+/-- The Euclidean rotation angle associated with the three hat coordinates. -/
+noncomputable def cosseratSO3Angle (v : CosseratSO3Vector) : ℝ :=
+  Real.sqrt (cosseratSO3SquaredAngle v)
+
+/-- The Euclidean angle is nonnegative. -/
+theorem cosseratSO3Angle_nonneg (v : CosseratSO3Vector) :
+    0 ≤ cosseratSO3Angle v :=
+  Real.sqrt_nonneg _
+
+/-- Squaring the Euclidean angle recovers the coordinate sum of squares. -/
+theorem cosseratSO3Angle_sq (v : CosseratSO3Vector) :
+    cosseratSO3Angle v ^ 2 = cosseratSO3SquaredAngle v := by
+  unfold cosseratSO3Angle
+  exact Real.sq_sqrt (by unfold cosseratSO3SquaredAngle; positivity)
+
+/-- The Euclidean cross product in the rotation-vector coordinates. -/
+def cosseratSO3Cross
+    (v w : CosseratSO3Vector) : CosseratSO3Vector :=
+  ![v 1 * w 2 - v 2 * w 1,
+    v 2 * w 0 - v 0 * w 2,
+    v 0 * w 1 - v 1 * w 0]
+
+/-- The Lie bracket on so(3), transported through the hat coordinates,
+is the ordinary three-dimensional cross product. This fixes the adjoint
+operator convention needed to reduce the exponential differential to a
+three-dimensional Jacobian series. -/
+theorem cosseratSO3Hat_cross_eq_commutator
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Hat (cosseratSO3Cross v w) =
+      cosseratSO3Hat v * cosseratSO3Hat w -
+        cosseratSO3Hat w * cosseratSO3Hat v := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [cosseratSO3Cross, cosseratSO3Hat,
+      Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
+
+/-- The hat matrix satisfies the cubic minimal-polynomial identity
+K³ = -(v 0² + v 1² + v 2²) K. This is the algebraic reduction that makes the matrix
+exponential and the adjoint exponential series finite-dimensional closed
+forms in the SO(3) coordinates. -/
+theorem cosseratSO3Hat_cube
+    (v : CosseratSO3Vector) :
+    cosseratSO3Hat v * cosseratSO3Hat v * cosseratSO3Hat v =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [cosseratSO3Hat, Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
+
+
+/-- The vector triple-product identity in the rotation-vector coordinates.
+It is the coordinate form of the quadratic hat-matrix identity and is the
+algebraic reduction needed for Rodrigues' formula. -/
+theorem cosseratSO3Cross_triple_product
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Cross v (cosseratSO3Cross v w) =
+      fun i =>
+        v i * (v 0 * w 0 + v 1 * w 1 + v 2 * w 2) -
+          (v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2) * w i := by
+  ext i
+  fin_cases i <;>
+    simp [cosseratSO3Cross] <;> ring
+
+/-- The square of the SO(3) hat matrix acts as
+v × (v × w) = v (v · w) - (v 0² + v 1² + v 2²) w. -/
+theorem cosseratSO3Hat_square_apply
+    (v w : CosseratSO3Vector) :
+    Matrix.mulVec (cosseratSO3Hat v)
+        (Matrix.mulVec (cosseratSO3Hat v) w) =
+      fun i =>
+        v i * (v 0 * w 0 + v 1 * w 1 + v 2 * w 2) -
+          (v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2) * w i := by
+  ext i
+  fin_cases i <;>
+    simp [Matrix.mulVec, Matrix.vecHead, Matrix.vecTail, cosseratSO3Hat] <;> ring
+
+
+/-- Higher powers of a skew hat matrix obey the same cubic recurrence.
+This reduces every power of K to the span of K and K², and is the
+algebraic prerequisite for summing the Rodrigues series. -/
+theorem cosseratSO3Hat_pow_add_three
+    (v : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3Hat v ^ (n + 3) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        cosseratSO3Hat v ^ (n + 1) := by
+  have hcube :
+      cosseratSO3Hat v ^ 3 =
+        (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v := by
+    simpa [pow_succ, pow_two] using cosseratSO3Hat_cube v
+  calc
+    cosseratSO3Hat v ^ (n + 3) =
+        cosseratSO3Hat v ^ n * cosseratSO3Hat v ^ 3 := by
+      rw [pow_add]
+    _ = cosseratSO3Hat v ^ n *
+        ((-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Hat v) := by
+      rw [hcube]
+    _ = (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        (cosseratSO3Hat v ^ n * cosseratSO3Hat v) := by
+      rw [mul_smul_comm]
+    _ = (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        cosseratSO3Hat v ^ (n + 1) := by
+      rw [← pow_succ]
+
+
+/-- Odd powers of a skew hat matrix are scalar multiples of K. -/
+theorem cosseratSO3Hat_pow_odd
+    (v : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3Hat v ^ (2 * n + 1) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n • cosseratSO3Hat v := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      have hrec := cosseratSO3Hat_pow_add_three v (2 * n)
+      rw [show 2 * (n + 1) + 1 = 2 * n + 3 by omega, hrec, ih]
+      simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
+
+/-- Positive even powers of a skew hat matrix are scalar multiples of K². -/
+theorem cosseratSO3Hat_pow_even
+    (v : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3Hat v ^ (2 * n + 2) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n •
+        (cosseratSO3Hat v * cosseratSO3Hat v) := by
+  induction n with
+  | zero => simp [pow_two]
+  | succ n ih =>
+      have hrec := cosseratSO3Hat_pow_add_three v (2 * n + 1)
+      rw [show 2 * (n + 1) + 2 = (2 * n + 1) + 3 by omega,
+        hrec, ih]
+      simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
+
+
+
+
 
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
@@ -164,6 +897,191 @@ def cosseratSO3HatCLM :
     apply continuous_pi
     intro j
     fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> continuity
+
+/-- The concrete SO(3) exponential chart is Fréchet differentiable
+at every rotation vector. Its derivative is obtained by composing the
+general matrix-exponential derivative with the continuous hat map. -/
+theorem cosseratSO3Exponential_matrix_hasFDerivAt
+    (v : CosseratSO3Vector) :
+    HasFDerivAt
+      (fun w : CosseratSO3Vector =>
+        NormedSpace.exp (cosseratSO3Hat w))
+      ((∑' n : ℕ,
+          matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
+        cosseratSO3HatCLM)
+      v := by
+  exact (matrixExponential_hasFDerivAt (cosseratSO3Hat v)).comp v
+    cosseratSO3HatCLM.hasFDerivAt
+
+/-- Right multiplication by the inverse of Exp(hat(v)) is the
+world-left trivialization from the ambient matrix space to the identity
+tangent space. -/
+def cosseratSO3WorldLeftTrivialization
+    (v : CosseratSO3Vector) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  ContinuousLinearMap.mulLeftRight ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) 1
+    (NormedSpace.exp (cosseratSO3Hat v))⁻¹
+
+/-- World-left trivialization of the exponential-chart differential.
+This is the matrix-valued linear operator whose three-dimensional
+coordinate representation is the SO(3) left Jacobian. -/
+def cosseratSO3LeftTrivializedExponentialDerivative
+    (v : CosseratSO3Vector) :
+    CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+  (cosseratSO3WorldLeftTrivialization v).comp
+    ((∑' n : ℕ,
+        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
+      cosseratSO3HatCLM)
+
+/-- The world-left-trivialized exponential chart is differentiable at its
+base point, with derivative given by the exact matrix-valued operator
+above. The right factor fixes the base orientation to the identity. -/
+theorem cosseratSO3LeftTrivializedExponential_hasFDerivAt
+    (v : CosseratSO3Vector) :
+    HasFDerivAt
+      (fun w : CosseratSO3Vector =>
+        cosseratSO3WorldLeftTrivialization v
+          (NormedSpace.exp (cosseratSO3Hat w)))
+      (cosseratSO3LeftTrivializedExponentialDerivative v)
+      v := by
+  have hT :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          cosseratSO3WorldLeftTrivialization v X)
+        (cosseratSO3WorldLeftTrivialization v)
+        (NormedSpace.exp (cosseratSO3Hat v)) :=
+    (cosseratSO3WorldLeftTrivialization v).hasFDerivAt
+  have hExp := cosseratSO3Exponential_matrix_hasFDerivAt v
+  have hComp := hT.comp v hExp
+  convert hComp using 1 <;> rfl
+
+/-- The world-left-trivialized exponential differential preserves
+the SO(3) tangent space at every skew base point, for every skew
+perturbation. This includes nonzero rotation angles. -/
+theorem cosseratSO3LeftTrivializedExponentialDerivative_skew
+    (v w : CosseratSO3Vector) :
+    (cosseratSO3LeftTrivializedExponentialDerivative v w)ᵀ =
+      -(cosseratSO3LeftTrivializedExponentialDerivative v w) := by
+  change
+    ((1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (cosseratSO3Hat v) n) (cosseratSO3Hat w)) *
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹)ᵀ) =
+    -(1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+      (cosseratSO3Hat v) n) (cosseratSO3Hat w)) *
+      (NormedSpace.exp (cosseratSO3Hat v))⁻¹)
+  simpa only [one_mul] using
+    (matrixExponential_leftTrivializedDerivative_skew
+      (cosseratSO3Hat v) (cosseratSO3Hat w)
+      (cosseratSO3Hat_skew v) (cosseratSO3Hat_skew w))
+
+/-- Coordinate extraction inverse to the hat map on its image.
+For an arbitrary matrix this reads the three independent skew entries;
+the proof that the world-left-trivialized derivative has skew image is
+a separate tangent-space obligation. -/
+def cosseratSO3VeeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector where
+  toLinearMap :=
+    { toFun := fun A => ![A 2 1, A 0 2, A 1 0]
+      map_add' := by
+        intro A B
+        ext i
+        fin_cases i <;> simp
+      map_smul' := by
+        intro c A
+        ext i
+        fin_cases i <;> simp }
+  cont := by
+    apply continuous_pi
+    intro i
+    fin_cases i <;> simp <;> fun_prop
+
+/-- The vee map is a left inverse of the hat map. -/
+theorem cosseratSO3Vee_hat (v : CosseratSO3Vector) :
+    cosseratSO3VeeCLM (cosseratSO3Hat v) = v := by
+  ext i
+  fin_cases i <;> simp [cosseratSO3VeeCLM, cosseratSO3Hat]
+
+/-- On skew-symmetric matrices, hat and vee are inverse coordinate
+maps. This isolates the algebraic coordinate identification from the
+analytic obligation that the left-trivialized derivative has skew image. -/
+theorem cosseratSO3Hat_vee_of_skew
+    (A : Matrix (Fin 3) (Fin 3) ℝ)
+    (hA : Aᵀ = -A) :
+    cosseratSO3Hat (cosseratSO3VeeCLM A) = A := by
+  have hentry (i j : Fin 3) : A i j = -A j i := by
+    have h := congrArg (fun M : Matrix (Fin 3) (Fin 3) ℝ => M j i) hA
+    simpa [Matrix.transpose_apply] using h
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [cosseratSO3Hat, cosseratSO3VeeCLM] <;>
+    linarith [hentry 0 0, hentry 0 1, hentry 0 2,
+      hentry 1 0, hentry 1 1, hentry 1 2,
+      hentry 2 0, hentry 2 1, hentry 2 2]
+
+/-- Three-dimensional coordinate operator induced by the exact
+world-left-trivialized exponential differential. Its convention is fixed
+by right multiplication with Exp(hat(v))⁻¹. Once skew-image preservation
+is proved, this operator is exactly the repository's SO(3) left Jacobian. -/
+def cosseratSO3LeftJacobian
+    (v : CosseratSO3Vector) :
+    CosseratSO3Vector →L[ℝ] CosseratSO3Vector :=
+  cosseratSO3VeeCLM.comp
+    (cosseratSO3LeftTrivializedExponentialDerivative v)
+
+/-- The SO(3) left Jacobian is now the exact hat-coordinate
+representation of the world-left-trivialized exponential differential,
+not merely an arbitrary vee projection. -/
+theorem cosseratSO3Hat_leftJacobian_eq_world_derivative
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Hat (cosseratSO3LeftJacobian v w) =
+      cosseratSO3LeftTrivializedExponentialDerivative v w := by
+  apply cosseratSO3Hat_vee_of_skew
+  exact cosseratSO3LeftTrivializedExponentialDerivative_skew v w
+
+/-- At zero rotation, the world-left-trivialized differential is
+the identity in rotation-vector coordinates. This fixes the normalization
+of the left Jacobian independently of its nonzero-angle closed form. -/
+theorem cosseratSO3LeftJacobian_zero :
+    cosseratSO3LeftJacobian (0 : CosseratSO3Vector) =
+      ContinuousLinearMap.id ℝ CosseratSO3Vector := by
+  ext δ i
+  change cosseratSO3VeeCLM
+    ((ContinuousLinearMap.mulLeftRight ℝ
+      (Matrix (Fin 3) (Fin 3) ℝ) 1
+      (NormedSpace.exp (cosseratSO3Hat (0 : CosseratSO3Vector)))⁻¹)
+      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm
+        (cosseratSO3Hat (0 : CosseratSO3Vector)) n)
+        (cosseratSO3Hat δ))) i = δ i
+  have hhat0 :
+      cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
+    ext r c
+    fin_cases r <;> fin_cases c <;> simp [cosseratSO3Hat]
+  rw [hhat0, matrixExponentialDerivativeSeries_zero]
+  simp [cosseratSO3VeeCLM, cosseratSO3Hat]
+  fin_cases i <;> rfl
+
+/-- The coordinate Jacobian is the vee extraction of the
+world-left-trivialized tangent matrix. -/
+theorem cosseratSO3LeftJacobian_apply
+    (v δ : CosseratSO3Vector) :
+    cosseratSO3LeftJacobian v δ =
+      cosseratSO3VeeCLM
+        (cosseratSO3LeftTrivializedExponentialDerivative v δ) := rfl
+
+/-- Conditional matrix representation of the vector-coordinate left
+Jacobian. The only additional hypothesis is that the exact
+world-left-trivialized derivative lies in so(3). -/
+theorem cosseratSO3LeftJacobian_matrix_representation
+    (v δ : CosseratSO3Vector)
+    (hskew :
+      (cosseratSO3LeftTrivializedExponentialDerivative v δ)ᵀ =
+        -cosseratSO3LeftTrivializedExponentialDerivative v δ) :
+    cosseratSO3Hat (cosseratSO3LeftJacobian v δ) =
+      cosseratSO3LeftTrivializedExponentialDerivative v δ := by
+  rw [cosseratSO3LeftJacobian_apply]
+  exact cosseratSO3Hat_vee_of_skew
+    (cosseratSO3LeftTrivializedExponentialDerivative v δ) hskew
 
 /-- At the identity rotation, the Fréchet derivative of the concrete
 matrix-exponential SO(3) chart is exactly the hat map. This is the
