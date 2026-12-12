@@ -386,6 +386,10 @@ theorem matrixExponential_leftTrivialized_skew
         (NormedSpace.exp A)⁻¹)ᵀ =
       -((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H *
         (NormedSpace.exp A)⁻¹) := by
+  letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedAddCommGroup.toAddCommGroup
+  letI : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+    Matrix.linftyOpNormedSpace.toModule
   let p : ℝ → Matrix (Fin 3) (Fin 3) ℝ := fun t => A + t • H
   have hp : HasDerivAt p H 0 := by
     simpa [p] using
@@ -397,7 +401,7 @@ theorem matrixExponential_leftTrivialized_skew
     simpa [p] using matrixExponential_hasFDerivAt A
   have hExp := hExpAt.comp_hasDerivAt 0 hp
   have hTranspose :=
-    (matrixTransposeCLM.hasFDerivAt (NormedSpace.exp A)).comp_hasDerivAt 0 hExp
+    matrixTransposeCLM.hasFDerivAt.comp_hasDerivAt 0 hExp
   have hProduct := hExp.mul hTranspose
   have hskew (t : ℝ) : (p t)ᵀ = -p t := by
     rw [Matrix.transpose_add, hA, Matrix.transpose_smul, hH]
