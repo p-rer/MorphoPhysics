@@ -144,8 +144,7 @@ theorem matrixLeftRightLinearMaps_commute
     matrixLeftMulLinearMap A * matrixRightMulLinearMap A =
       matrixRightMulLinearMap A * matrixLeftMulLinearMap A
   ext X
-  simp [matrixLeftMulLinearMap, matrixRightMulLinearMap,
-    LinearMap.mul_apply, mul_assoc]
+  simp [matrixLeftMulLinearMap, matrixRightMulLinearMap, mul_assoc]
 
 /-- Iterating the pointwise commutator agrees with applying the
 corresponding power of the adjoint endomorphism. -/
@@ -160,7 +159,8 @@ theorem matrixAdjointIterate_eq_linearMap_pow
       change matrixCommutator A (((matrixAdjointLinearMap A) ^ n) H) =
         ((matrixAdjointLinearMap A) ^ (n + 1)) H
       rw [← matrixAdjointLinearMap_apply]
-      simp only [pow_succ', LinearMap.mul_apply]
+      rw [pow_succ]
+      rfl
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
