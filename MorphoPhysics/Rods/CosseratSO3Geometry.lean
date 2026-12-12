@@ -489,6 +489,7 @@ theorem cosseratSO3Hat_pow_even
 
 
 
+set_option maxHeartbeats 2000000 in
 /-- The odd-power coefficient in the SO(3) left-Jacobian series is the
 sine Taylor tail divided by theta cubed. -/
 theorem cosseratSO3LeftJacobian_sine_coefficient_series
@@ -510,6 +511,7 @@ theorem cosseratSO3LeftJacobian_sine_coefficient_series
     simp [pow_add, pow_succ, Nat.factorial] <;>
     field_simp [hθ] <;> ring
 
+set_option maxHeartbeats 2000000 in
 /-- The even-power coefficient in the SO(3) left-Jacobian series is the
 cosine Taylor tail divided by minus theta squared. -/
 theorem cosseratSO3LeftJacobian_cosine_coefficient_series
