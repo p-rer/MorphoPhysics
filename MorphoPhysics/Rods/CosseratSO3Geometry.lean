@@ -413,32 +413,41 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hLine :
       HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
     exact line.hasFDerivAt.const_add A
-  have hComposition :=
-    (by simpa [line] using hProduct.comp 0 hLine)
-  have hOrthogonalLine (t : ℝ) :
-      NormedSpace.exp (A + line t) *
-        (NormedSpace.exp (A + line t))ᵀ = 1 := by
-    have hskew : (A + line t)ᵀ = -(A + line t) := by
-      simp [line, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
-      <;> abel
-    have hso :=
-      matrixExponential_mem_specialOrthogonalGroup_of_skew
-        (A + line t) hskew
-    have hord :=
-      (Matrix.mem_specialOrthogonalGroup_iff.mp hso).1
+  let path : ℝ → Matrix (Fin 3) (Fin 3) ℝ :=
+    fun t => if t = 0 then A else A + line t
+  have hPathEq : path = fun t => A + line t := by
+    funext t
+    by_cases ht : t = 0
+    · subst t
+      simp [path, line]
+    · simp [path, ht]
+  have hLinePath : HasFDerivAt path line 0 := by
+    simpa [hPathEq] using hLine
+  have hComposition := hProduct.comp 0 hLinePath
+  change HasFDerivAt
+    (fun t : ℝ => NormedSpace.exp (path t) *
+      (NormedSpace.exp (path t))ᵀ) _ 0 at hComposition
+  have hOrthogonalPath (t : ℝ) :
+      NormedSpace.exp (path t) * (NormedSpace.exp (path t))ᵀ = 1 := by
+    have hskew : (path t)ᵀ = -(path t) := by
+      by_cases ht : t = 0
+      · subst t
+        simpa [path] using hA
+      · have hskewLine : (A + line t)ᵀ = -(A + line t) := by
+          simp [line, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
+          <;> abel
+        simpa [path, ht] using hskewLine
+    have hso := matrixExponential_mem_specialOrthogonalGroup_of_skew
+      (path t) hskew
+    have hord := (Matrix.mem_specialOrthogonalGroup_iff.mp hso).1
     rw [Matrix.mem_orthogonalGroup_iff] at hord
     exact hord
   have hFunction :
       (fun t : ℝ =>
-        NormedSpace.exp (A + line t) *
-          (NormedSpace.exp (A + line t))ᵀ) =
+        NormedSpace.exp (path t) * (NormedSpace.exp (path t))ᵀ) =
         (fun _ : ℝ => (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
     funext t
-    exact hOrthogonalLine t
-  change HasFDerivAt
-    (fun t : ℝ =>
-      NormedSpace.exp (A + line t) *
-        (NormedSpace.exp (A + line t))ᵀ) _ 0 at hComposition
+    exact hOrthogonalPath t
   rw [hFunction] at hComposition
   have hZero := hComposition.unique
     (hasFDerivAt_const (1 : Matrix (Fin 3) (Fin 3) ℝ) (0 : ℝ))
