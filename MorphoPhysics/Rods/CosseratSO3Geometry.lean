@@ -8,8 +8,6 @@ import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
 
-set_option maxHeartbeats 20000000
-
 namespace MorphoPhysics.Rods
 
 noncomputable section
@@ -481,42 +479,6 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
             rw [div_eq_mul_inv]
             ring
   exact hterms.norm
-
-/-- The finite coefficient sequence of the Cauchy product of the
-matrix-exponential derivative series and the inverse-exponential series. -/
-def matrixExponentialLeftTrivializedProductTerm
-    (A H : Matrix (Fin 3) (Fin 3) ℝ) (p : ℕ) :
-    Matrix (Fin 3) (Fin 3) ℝ :=
-  ∑ k ∈ Finset.range (p + 1),
-    matrixExponentialDerivativeSeriesTerm A k H *
-      (((Nat.factorial (p - k) : ℝ)⁻¹) • (-A) ^ (p - k))
-
-/-- The Cauchy product of the evaluated derivative series with the
-negative-exponential series is represented by its finite range sums.
-Both factors are absolutely summable, so this rearrangement is justified
-by Mathlib's norm-summable Cauchy-product theorem. The subsequent
-identification of each antidiagonal coefficient with an iterated
-commutator remains a separate finite algebraic step. -/
-theorem matrixExponentialLeftTrivializedProduct_hasSum
-    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
-    HasSum
-      (matrixExponentialLeftTrivializedProductTerm A H)
-      ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
-        NormedSpace.exp (-A)) := by
-  have hf := matrixExponentialDerivativeSeries_apply_norm_summable A H
-  have hg := matrixExponentialNegSeriesTerm_norm_summable A
-  have hExp :
-      (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n) =
-        NormedSpace.exp (-A) := by
-    simpa [NormedSpace.exp_eq_tsum ℝ]
-  have hprod :
-      HasSum
-        (matrixExponentialLeftTrivializedProductTerm A H)
-        ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
-          (∑' n : ℕ, ((Nat.factorial n : ℝ)⁻¹) • (-A) ^ n)) :=
-    hasSum_sum_range_mul_of_summable_norm hf hg
-  simpa only [hExp] using hprod
-
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
