@@ -118,11 +118,11 @@ def matrixAdjointSeriesTerm
     Matrix (Fin 3) (Fin 3) ℝ :=
   ((Nat.factorial (k + 1) : ℝ)⁻¹) • matrixAdjointIterate A H k
 
+set_option maxHeartbeats 4000000
+
 /-- The factorial-scaled adjoint iterates form an absolutely convergent
 series for every pair of real matrices A,H. The proof uses the geometric
 commutator bound and the shifted scalar exponential series. -/
-set_option maxHeartbeats 4000000
-
 theorem matrixAdjointSeriesTerm_summable
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixAdjointSeriesTerm A H) := by
@@ -135,8 +135,8 @@ theorem matrixAdjointSeriesTerm_summable
   have hshift :
       Summable (fun n : ℕ =>
         R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ)) := by
-    rw [← summable_nat_add_iff 1]
-    exact hbase
+    simpa only [Function.comp_apply] using
+      hbase.comp_injective Nat.succ_injective
   have hmajorant :
       Summable (fun n : ℕ =>
         ‖H‖ * (R ^ (n + 1) / (Nat.factorial (n + 1) : ℝ))) :=
