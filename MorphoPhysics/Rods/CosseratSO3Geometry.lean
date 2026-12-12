@@ -489,7 +489,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
       rw [Matrix.transpose_mul]
       simp
     _ = -(dExp H * (NormedSpace.exp A)ᵀ) := by
-      linear_combination hSum
+      exact (eq_neg_iff_add_eq_zero).2 (by simpa [add_comm] using hSum)
 
 /-- The skew matrix associated with a three-component rotation vector. -/
 def cosseratSO3Hat (v : CosseratSO3Vector) :
