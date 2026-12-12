@@ -430,7 +430,7 @@ theorem cosseratSO3Hat_square_apply
           (v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2) * w i := by
   ext i
   fin_cases i <;>
-    simp [Matrix.mulVec, cosseratSO3Hat] <;> ring
+    simp [Matrix.mulVec, Matrix.vecHead, Matrix.vecTail, cosseratSO3Hat] <;> ring
 
 /-- The hat map is linear and continuous in the finite-dimensional
 rotation-vector coordinates. Keeping it as a continuous linear map makes
