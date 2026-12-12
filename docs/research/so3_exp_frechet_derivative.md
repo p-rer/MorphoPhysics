@@ -1,0 +1,117 @@
+# Exact SO(3) exponential differential: derivation and Lean obligations
+
+## Scope and conventions
+
+This note fixes the analytic route from the general matrix-exponential Fréchet derivative to the world-left SO(3) Jacobian used by the Cosserat rod implementation. It is a derivation and formalization plan, not a claim that the corresponding Lean theorems have already been proved.
+
+Write A = hat(phi), H = hat(eta), and use the world-left perturbation
+\[
+R(\varepsilon)=\operatorname{Exp}(\varepsilon\eta)R,
+\qquad R=\operatorname{Exp}(\phi).
+\]
+The left-trivialized derivative is therefore
+\[
+D\exp_A[H]\exp(-A),
+\]
+with right multiplication by exp(-A). Replacing this factor by left multiplication, or changing the perturbation to a right perturbation, changes the Jacobian convention and its signs.
+
+## From the Fréchet derivative series to the adjoint series
+
+The already-formalized general derivative is
+\[
+D\exp_A[H]
+=\sum_{n=1}^{\infty}\frac{1}{n!}
+  \sum_{i=0}^{n-1} A^{n-1-i}HA^i.
+\]
+For fixed A,H, the equivalent integral representation is
+\[
+D\exp_A[H]
+=\int_0^1 \exp((1-s)A)H\exp(sA)\,ds.
+\]
+Multiplying on the right by exp(-A), and substituting t=1-s, gives
+\[
+D\exp_A[H]\exp(-A)
+=\int_0^1 \exp(tA)H\exp(-tA)\,dt.
+\]
+Conjugation is the exponential of the commutator operator:
+\[
+\exp(tA)H\exp(-tA)
+=\exp(t\,\operatorname{ad}_A)(H),
+\qquad \operatorname{ad}_A(H)=AH-HA.
+\]
+Termwise integration of the absolutely convergent operator series yields
+\[
+D\exp_A[H]\exp(-A)
+=\sum_{k=0}^{\infty}\frac{1}{(k+1)!}
+  (\operatorname{ad}_A)^k(H).
+\]
+The interchange is justified in finite-dimensional matrix norm by absolute convergence; a Lean proof must provide the corresponding summability/reindexing argument rather than treating the identity as a formal power-series manipulation.
+
+## Reduction to three rotation coordinates
+
+The Lean theorem cosseratSO3Hat_cross_eq_commutator establishes
+\[
+[\widehat\phi,\widehat\eta]
+=\widehat{\phi\times\eta}.
+\]
+Thus the commutator action on the skew subspace is represented by the cross-product operator K = hat(phi). The theorem cosseratSO3Hat_cube establishes
+\[
+K^3=-\theta^2K,\qquad \theta=\|\phi\|.
+\]
+Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
+\[
+J_l(\phi)
+=I+\frac{1-\cos\theta}{\theta^2}K
+  +\frac{\theta-\sin\theta}{\theta^3}K^2.
+\]
+At theta=0, both coefficients have removable singularities and the continuous extension is J_l(0)=I, consistent with the existing Lean theorem cosseratSO3LeftJacobian_zero.
+
+The inverse is
+\[
+J_l(\phi)^{-1}
+=I-\frac12K+c(\theta)K^2,
+\qquad
+c(\theta)=\frac{1}{\theta^2}
+ -\frac{1+\cos\theta}{2\theta\sin\theta}
+=\frac{1}{\theta^2}
+ -\frac{\cot(\theta/2)}{2\theta}.
+\]
+Its removable zero-angle limit is c(0)=1/12, with expansion
+\[
+c(\theta)=\frac1{12}+\frac{\theta^2}{720}
+ +\frac{\theta^4}{30240}+O(\theta^6).
+\]
+The exact closed forms are interpreted for 0 < theta < pi; the zero-angle case is handled by continuity or a separate theorem. The exact branch boundary theta=pi is excluded. The runtime rejection band pi-theta<1e-6 is a numerical conditioning policy and must not be encoded as the mathematical branch domain.
+
+## Principal-log differential
+
+Let R=Exp(phi) with norm(phi)<pi, and perturb it on the left:
+\[
+R(\varepsilon)=\operatorname{Exp}(\varepsilon\eta)R.
+\]
+Differentiating Exp(phi(epsilon))=R(epsilon) and applying the left-trivialized exponential differential gives
+\[
+\eta=J_l(\phi)\dot\phi.
+\]
+Since J_l(phi) is invertible on the principal chart,
+\[
+D\operatorname{Log}_R[\widehat\eta]
+=J_l(\phi)^{-1}\eta.
+\]
+This is the convention used by the Python and C++ curvature-strain Jacobians. For a relative rotation perturbed as Q(epsilon)=Exp(epsilon eta)Q+O(epsilon²), the logarithm differential is J_l(phi)^(-1) eta, not the right-Jacobian expression.
+
+## Ordered Lean proof obligations
+
+1. **Tangent-space preservation.** Prove that the world-left-trivialized derivative of the exponential at a skew matrix maps skew directions to skew matrices. A robust route is to differentiate the exact identity exp(A+epsilon H) exp(A+epsilon H)^T=I for skew A,H, while making all matrix normed-space instances explicit and consistent.
+2. **Adjoint-series identity.** Prove the conjugation/commutator series and its integral or equivalent absolutely convergent series representation. The current general derivative-series theorem and the hat/commutator identity are prerequisites, but do not alone prove this rearrangement.
+3. **Coordinate Jacobian.** Restrict the ambient derivative to the skew subspace, apply vee, and identify the resulting operator with the adjoint series. Do not identify the current unconditional vee projection with a tangent-space representation until obligation 1 is proved.
+4. **Closed form.** Use K³=-theta²K to reduce the adjoint series and prove the sine/cosine coefficient identities, including separately stated zero-angle limits.
+5. **Concrete principal logarithm.** Define the principal chart as the image of the open radius-pi ball under the exponential (or an equivalent explicit open predicate), prove the inverse/value laws, and exclude the cut locus. A model-supplied domain/value structure is only an interface, not a concrete logarithm.
+6. **Inverse differential.** Prove invertibility of J_l on the stated branch and derive the inverse formula and principal-log derivative by the chain rule.
+7. **Implementation correspondence.** Keep exact-real theorems separate from the existing Python/C++ centered-difference tests, and document the sign, multiplication order, small-angle series, and finite-width numerical rejection band.
+
+## Current verified boundary
+
+At the current PR #108 head, Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, the SO(3) hat/commutator identity, the cubic hat identity, and the zero-angle coordinate-Jacobian normalization. Lean CI run 48911541000 passed on head 42c1780e6ebca469a4751a0c02b0672afe9b9b8c.
+
+The following are not yet proved: skew-image preservation for the nonzero-angle derivative, the adjoint-series identification, the nonzero-angle closed form, the concrete principal logarithm, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface, and the current coordinate cosseratSO3LeftJacobian is only a vee projection until skew-image preservation is established.
