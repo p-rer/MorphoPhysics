@@ -413,26 +413,28 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hLine :
       HasFDerivAt (fun t : ℝ => A + line t) line 0 := by
     exact line.hasFDerivAt.const_add A
-  have hComposition :
+  have hProductAt :
       HasFDerivAt
-        (fun t : ℝ =>
-          NormedSpace.exp (A + line t) *
-            (NormedSpace.exp (A + line t))ᵀ)
-        ((NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
-          MulOpposite.op (NormedSpace.exp A)ᵀ • dExp).comp line) 0 := by
-    simpa [line] using hProduct.comp 0 hLine
+        ((fun X : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp X) *
+          (fun X => (NormedSpace.exp X)ᵀ))
+        (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
+          MulOpposite.op (NormedSpace.exp A)ᵀ • dExp)
+        (A + line 0) := by
+    simpa [line] using hProduct
+  have hComposition :=
+    hProductAt.comp 0 hLine
   have hOrthogonalLine (t : ℝ) :
       NormedSpace.exp (A + line t) *
         (NormedSpace.exp (A + line t))ᵀ = 1 := by
     have hskew : (A + line t)ᵀ = -(A + line t) := by
-      simp [Matrix.transpose_add, Matrix.transpose_smul, hA, hH,
-        smul_neg]
+      simp [line, Matrix.transpose_add, Matrix.transpose_smul, hA, hH]
     have hso :=
       matrixExponential_mem_specialOrthogonalGroup_of_skew
         (A + line t) hskew
     have hord :=
       (Matrix.mem_specialOrthogonalGroup_iff.mp hso).1
-    exact Matrix.mem_orthogonalGroup_iff.mp hord
+    rw [Matrix.mem_orthogonalGroup_iff] at hord
+    exact hord
   have hFunction :
       (fun t : ℝ =>
         NormedSpace.exp (A + line t) *
@@ -442,7 +444,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
     exact hOrthogonalLine t
   rw [hFunction] at hComposition
   have hZero := hComposition.unique
-    (hasFDerivAt_const (0 : ℝ) (1 : Matrix (Fin 3) (Fin 3) ℝ))
+    (hasFDerivAt_const (1 : Matrix (Fin 3) (Fin 3) ℝ) (0 : ℝ))
   have hZeroApply :
       (NormedSpace.exp A • (cosseratSO3TransposeCLM.comp dExp) +
         MulOpposite.op (NormedSpace.exp A)ᵀ • dExp) H = 0 := by
@@ -463,7 +465,7 @@ theorem matrixExponential_leftTrivializedDerivative_skew
   have hSum :
       dExp H * NormedSpace.exp (-A) +
         NormedSpace.exp A * (dExp H)ᵀ = 0 := by
-    simpa [hExpTranspose] using hDifferential
+    simpa [hExpTranspose, add_comm] using hDifferential
   calc
     (dExp H * NormedSpace.exp A⁻¹)ᵀ =
         NormedSpace.exp A * (dExp H)ᵀ := by
