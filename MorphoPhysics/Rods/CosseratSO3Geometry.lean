@@ -516,6 +516,20 @@ theorem matrixExponentialDerivativeSeries_mul_exp_neg_antiDiagonal
     (matrixExponentialDerivativeSeries_apply_norm_summable A H)
     (matrixExponentialNegSeriesTerm_norm_summable A)
 
+/-- Rewrite the finite natural-number anti-diagonal in the Cauchy
+product as a single range sum. This exposes the two factorial indices
+and makes the subsequent coefficient regrouping explicit. -/
+theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_range
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (p : ℕ) :
+    (∑ kl ∈ antidiagonal p,
+      matrixExponentialDerivativeSeriesTerm A kl.1 H *
+        ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2) =
+      ∑ n ∈ Finset.range (p + 1),
+        matrixExponentialDerivativeSeriesTerm A n H *
+          ((Nat.factorial (p - n) : ℝ)⁻¹) • (-A) ^ (p - n) := by
+  rw [Finset.Nat.antidiagonal_eq_map]
+  simp
+
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
 theorem matrixExponentialSeriesTerm_hasFDerivAt
