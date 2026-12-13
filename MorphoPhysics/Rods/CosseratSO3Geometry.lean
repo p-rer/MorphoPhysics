@@ -835,6 +835,32 @@ theorem cosseratSO3Hat_cross_eq_commutator
     simp [cosseratSO3Cross, cosseratSO3Hat,
       Matrix.mul_apply, Fin.sum_univ_succ] <;> ring
 
+/-- Repeated cross products represent repeated adjoint actions
+under the hat-map Lie algebra isomorphism. -/
+def cosseratSO3CrossIterate
+    (v w : CosseratSO3Vector) : ℕ → CosseratSO3Vector
+  | 0 => w
+  | n + 1 => cosseratSO3Cross v (cosseratSO3CrossIterate v w n)
+
+/-- The matrix adjoint iterates of two hat matrices remain in so(3),
+and their coordinates are exactly the iterated cross products. -/
+theorem matrixAdjointIterate_hat_eq_crossIterate
+    (v w : CosseratSO3Vector) (n : ℕ) :
+    matrixAdjointIterate (cosseratSO3Hat v) (cosseratSO3Hat w) n =
+      cosseratSO3Hat (cosseratSO3CrossIterate v w n) := by
+  induction n with
+  | zero =>
+      simp [matrixAdjointIterate, cosseratSO3CrossIterate]
+  | succ n ih =>
+      simp only [matrixAdjointIterate, cosseratSO3CrossIterate]
+      rw [ih]
+      change
+        cosseratSO3Hat v * cosseratSO3Hat (cosseratSO3CrossIterate v w n) -
+          cosseratSO3Hat (cosseratSO3CrossIterate v w n) * cosseratSO3Hat v =
+        cosseratSO3Hat
+          (cosseratSO3Cross v (cosseratSO3CrossIterate v w n))
+      rw [← cosseratSO3Hat_cross_eq_commutator]
+
 /-- The hat matrix satisfies the cubic minimal-polynomial identity
 K³ = -(v 0² + v 1² + v 2²) K. This is the algebraic reduction that makes the matrix
 exponential and the adjoint exponential series finite-dimensional closed
