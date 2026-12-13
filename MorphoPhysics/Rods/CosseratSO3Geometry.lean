@@ -7,6 +7,7 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
+import Mathlib.Data.Finset.NatAntidiagonal
 
 namespace MorphoPhysics.Rods
 
