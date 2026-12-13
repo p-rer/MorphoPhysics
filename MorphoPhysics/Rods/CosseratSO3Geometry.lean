@@ -239,6 +239,19 @@ theorem matrixAdjointIterate_eq_binomial_operator_apply
   rw [matrixAdjointIterate_eq_linearMap_pow,
     matrixAdjointLinearMap_pow_eq_binomial]
 
+/-- The iterated commutator is the explicit finite alternating
+sum of matrix monomials obtained by evaluating the operator binomial
+expansion on a direction. -/
+theorem matrixAdjointIterate_eq_binomial_sum
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixAdjointIterate A H n =
+      ∑ m ∈ Finset.range (n + 1),
+        (n.choose m : ℝ) •
+          (((-1 : ℝ) ^ (n - m)) • (A ^ m * H * A ^ (n - m))) := by
+  rw [matrixAdjointIterate_eq_binomial_operator_apply]
+  simp [Finset.sum_apply, Module.End.mul_apply,
+    matrixLeftRightNegPower_apply, smul_smul]
+
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
 def matrixAdjointSeriesTerm
