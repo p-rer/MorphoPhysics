@@ -139,6 +139,19 @@ def matrixAdjointLinearMap
   simp [matrixAdjointLinearMap, matrixLeftMulLinearMap,
     matrixRightMulLinearMap, matrixCommutator]
 
+/-- Powers of negative right multiplication evaluate to the
+alternating right matrix powers. -/
+theorem matrixRightMulLinearMap_neg_pow_apply
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    ((-matrixRightMulLinearMap A) ^ n) X =
+      ((-1 : ℝ) ^ n) • (X * A ^ n) := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+      rw [pow_succ', Module.End.mul_apply, ih]
+      simp [matrixRightMulLinearMap, LinearMap.mulLeftRight_apply,
+        pow_succ, mul_assoc, smul_smul]
+
 /-- Left and right multiplication commute as endomorphisms. This
 permits the ordinary binomial theorem to expand powers of ad_A. -/
 theorem matrixLeftRightLinearMaps_commute
