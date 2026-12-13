@@ -158,10 +158,8 @@ theorem matrixLeftMulLinearMap_pow_apply
   | zero => simp [matrixLeftMulLinearMap]
   | succ n ih =>
       rw [pow_succ', Module.End.mul_apply, ih]
-      change A * (A ^ n * X) = A ^ (n + 1) * X
-      calc
-        A * (A ^ n * X) = (A * A ^ n) * X := by rw [mul_assoc]
-        _ = A ^ (n + 1) * X := by rw [pow_succ']
+      simp [matrixLeftMulLinearMap, LinearMap.mulLeftRight_apply,
+        mul_assoc, pow_succ']
 
 /-- Powers of the right-multiplication endomorphism act by the
 corresponding right matrix power. -/
@@ -172,8 +170,8 @@ theorem matrixRightMulLinearMap_pow_apply
   | zero => simp [matrixRightMulLinearMap]
   | succ n ih =>
       rw [pow_succ', Module.End.mul_apply, ih]
-      change (X * A ^ n) * A = X * (A ^ n * A)
-      exact mul_assoc X (A ^ n) A
+      simp [matrixRightMulLinearMap, LinearMap.mulLeftRight_apply,
+        mul_assoc, pow_succ]
 
 /-- Iterating the pointwise commutator agrees with applying the
 corresponding power of the adjoint endomorphism. -/
