@@ -8,6 +8,7 @@ import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Data.Finset.NatAntidiagonal
+import Mathlib.Data.Nat.Choose.Sum
 
 namespace MorphoPhysics.Rods
 
@@ -172,6 +173,18 @@ theorem matrixRightMulLinearMap_pow_apply
       rw [pow_succ', Module.End.mul_apply, ih]
       simp [matrixRightMulLinearMap, LinearMap.mulLeftRight_apply,
         mul_assoc, pow_succ]
+
+/-- The adjoint endomorphism power admits the finite binomial
+expansion because left and right multiplication commute. -/
+theorem matrixAdjointLinearMap_pow_eq_binomial
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    (matrixAdjointLinearMap A) ^ n =
+      ∑ m ∈ Finset.range (n + 1),
+        (matrixLeftMulLinearMap A) ^ m *
+          (-(matrixRightMulLinearMap A)) ^ (n - m) *
+            (n.choose m : ℝ) := by
+  rw [matrixAdjointLinearMap, sub_eq_add_neg]
+  exact (matrixLeftRightLinearMaps_commute A).neg_right.add_pow n
 
 /-- Iterating the pointwise commutator agrees with applying the
 corresponding power of the adjoint endomorphism. -/
