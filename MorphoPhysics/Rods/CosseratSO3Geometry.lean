@@ -73,9 +73,9 @@ is the corresponding finite noncommutative product-rule sum. -/
     matrixExponentialDerivativeSeriesTerm A n H =
       ((Nat.factorial n : ℝ)⁻¹) •
         ∑ i ∈ Finset.range n,
-          A ^ (n.pred - i) * H * A ^ i := by
+          (A ^ (n.pred - i) * H) * A ^ i := by
   simp [matrixExponentialDerivativeSeriesTerm,
-    ContinuousLinearMap.mulLeftRight_apply, mul_assoc]
+    ContinuousLinearMap.mulLeftRight_apply]
 
 /-- The matrix commutator ad_A(X) = A * X - X * A. -/
 def matrixCommutator
