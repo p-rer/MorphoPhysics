@@ -182,7 +182,7 @@ theorem matrixAdjointLinearMap_pow_eq_binomial
       ∑ m ∈ Finset.range (n + 1),
         (matrixLeftMulLinearMap A) ^ m *
           (-(matrixRightMulLinearMap A)) ^ (n - m) *
-            (n.choose m : ℝ) := by
+            n.choose m := by
   rw [matrixAdjointLinearMap, sub_eq_add_neg]
   exact (matrixLeftRightLinearMaps_commute A).neg_right.add_pow n
 
