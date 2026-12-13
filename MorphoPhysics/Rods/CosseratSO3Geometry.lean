@@ -249,7 +249,9 @@ theorem matrixAdjointIterate_eq_binomial_sum
         n.choose m •
           (((-1 : ℝ) ^ (n - m)) • (A ^ m * H * A ^ (n - m))) := by
   rw [matrixAdjointIterate_eq_binomial_operator_apply]
-  simp only [Finset.sum_apply]
+  change (∑ m ∈ Finset.range (n + 1),
+    ((matrixLeftMulLinearMap A) ^ m *
+      (-matrixRightMulLinearMap A) ^ (n - m) * n.choose m) H) = _
   apply Finset.sum_congr rfl
   intro m hm
   rw [Module.End.mul_apply, Module.End.natCast_apply, map_smul,
