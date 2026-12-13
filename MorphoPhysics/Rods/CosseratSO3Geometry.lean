@@ -252,7 +252,7 @@ theorem matrixAdjointIterate_eq_binomial_sum
   rw [LinearMap.sum_apply]
   apply Finset.sum_congr rfl
   intro m hm
-  rw [Module.End.mul_apply, Module.End.natCast_apply, map_smul,
+  rw [Module.End.mul_apply, natCast_apply_eq_smul, map_smul,
     matrixLeftRightNegPower_apply]
 
 /-- The k-th term of the left-trivialized adjoint series, with
