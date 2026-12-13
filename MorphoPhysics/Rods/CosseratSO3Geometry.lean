@@ -905,7 +905,7 @@ theorem cosseratSO3Cross_triple_iterate
   have hi := congrFun htriple i
   rw [horth] at hi
   rw [hi]
-  ring
+  ring_nf
 
 /-- Iterated adjoint-coordinate cross products satisfy the cubic
 recurrence inherited from the hat-matrix minimal polynomial. -/
