@@ -246,11 +246,14 @@ theorem matrixAdjointIterate_eq_binomial_sum
     (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
     matrixAdjointIterate A H n =
       ∑ m ∈ Finset.range (n + 1),
-        (n.choose m : ℝ) •
+        n.choose m •
           (((-1 : ℝ) ^ (n - m)) • (A ^ m * H * A ^ (n - m))) := by
   rw [matrixAdjointIterate_eq_binomial_operator_apply]
-  simp [Finset.sum_apply, Module.End.mul_apply,
-    matrixLeftRightNegPower_apply, smul_smul]
+  simp only [Finset.sum_apply]
+  apply Finset.sum_congr rfl
+  intro m hm
+  rw [Module.End.mul_apply, Module.End.natCast_apply, map_smul,
+    matrixLeftRightNegPower_apply]
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
