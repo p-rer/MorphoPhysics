@@ -158,7 +158,7 @@ theorem matrixLeftMulLinearMap_pow_apply
   | zero => simp [matrixLeftMulLinearMap]
   | succ n ih =>
       rw [pow_succ', Module.End.mul_apply, ih]
-      simp [matrixLeftMulLinearMap, mul_assoc]
+      rw [← mul_assoc, ← pow_succ']
 
 /-- Powers of the right-multiplication endomorphism act by the
 corresponding right matrix power. -/
@@ -169,7 +169,7 @@ theorem matrixRightMulLinearMap_pow_apply
   | zero => simp [matrixRightMulLinearMap]
   | succ n ih =>
       rw [pow_succ', Module.End.mul_apply, ih]
-      simp [matrixRightMulLinearMap, mul_assoc]
+      rw [pow_succ]
 
 /-- Iterating the pointwise commutator agrees with applying the
 corresponding power of the adjoint endomorphism. -/
