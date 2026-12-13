@@ -66,6 +66,16 @@ def matrixExponentialDerivativeSeriesTerm
       ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
         (A ^ (n.pred - i)) (A ^ i)
 
+/-- Evaluation of a derivative-series operator term on a direction
+is the corresponding finite noncommutative product-rule sum. -/
+@[simp] theorem matrixExponentialDerivativeSeriesTerm_apply
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixExponentialDerivativeSeriesTerm A n H =
+      ((Nat.factorial n : ℝ)⁻¹) •
+        ∑ i ∈ Finset.range n,
+          A ^ (n.pred - i) * H * A ^ i := by
+  simp [matrixExponentialDerivativeSeriesTerm, mul_assoc]
+
 /-- The matrix commutator ad_A(X) = A * X - X * A. -/
 def matrixCommutator
     (A X : Matrix (Fin 3) (Fin 3) ℝ) :
