@@ -423,6 +423,21 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_le
         _ = matrixExponentialDerivativeMajorant R (n + 1) := by
               simp [matrixExponentialDerivativeMajorant]
 
+/-- The operator-valued derivative-series terms are absolutely
+summable in operator norm. This is the first factor needed for the
+noncommutative Cauchy product with the inverse-exponential series. -/
+theorem matrixExponentialDerivativeSeriesTerm_norm_summable
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Summable (fun n : ℕ =>
+      ‖matrixExponentialDerivativeSeriesTerm A n‖) := by
+  let R : ℝ := ‖A‖ + 1
+  have hR : 0 ≤ R := by dsimp [R]; positivity
+  have hA : ‖A‖ ≤ R := by dsimp [R]; linarith
+  apply Summable.of_norm_bounded
+    (matrixExponentialDerivativeMajorant_summable R)
+  intro n
+  exact matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n
+
 /-- The evaluated terms of the Fréchet derivative series are absolutely
 summable for every fixed direction. The operator-norm majorant already
 proved above supplies a summable scalar bound. -/
