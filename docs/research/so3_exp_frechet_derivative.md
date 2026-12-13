@@ -178,3 +178,12 @@ The remaining finite algebraic obligation is to expand each derivative summand, 
 - Lean CI passed on exact head `1857592f3029b476c34f5201393cd321bc086dae` (run [49059128534](https://github.com/p-rer/MorphoPhysics/actions/runs/49059128534)) for the operator binomial identity and its application theorem. The preceding multiplication-power lemmas passed on `a3d57679af54244a043758a7735b9d338a4c532e` (run [49058534258](https://github.com/p-rer/MorphoPhysics/actions/runs/49058534258)).
 
 The operator-level binomial expansion is now established. The next step is to evaluate each endomorphism product on H, rewrite it as the matrix monomial `A^m * H * A^(n-m)` with its alternating sign, and then match the finite coefficient sum on each Cauchy anti-diagonal to `matrixAdjointSeriesCoefficient_sum`. The evaluated monomial identity and the diagonal coefficient identification remain unproved.
+
+
+## Progress update (2026-12-13, signed multiplication-power evaluation)
+
+- Proved `matrixRightMulLinearMap_neg_pow_apply`, which evaluates powers of the negative right-multiplication endomorphism as `(-1)^k • (X * A^k)`.
+- Proved `matrixLeftRightNegPower_apply`, evaluating a product of left and negative-right multiplication powers as `(-1)^k • (A^m * H * A^k)`.
+- The helper was initially inserted before its left-power dependency; CI caught the declaration-order error. It was moved after the dependency, and the corrected exact head `d89db88a5abfea50802b7b552f03722266cd2791` passed Lean CI in run [49059973222](https://github.com/p-rer/MorphoPhysics/actions/runs/49059973222). The negative-right-power lemma itself passed on `b56cbba4b45e7c79e9b73ca11ea009eaf858019a` in run [49059586643](https://github.com/p-rer/MorphoPhysics/actions/runs/49059586643).
+
+The next obligation is to incorporate the natural binomial coefficient in the evaluated operator sum, then combine the resulting monomial formula with the factorial coefficient identity on each Cauchy anti-diagonal. The complete derivative-to-adjoint-series equality remains unproved.
