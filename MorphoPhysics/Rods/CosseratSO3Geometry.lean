@@ -505,7 +505,7 @@ theorem matrixExponentialDerivativeSeries_mul_exp_neg_antiDiagonal
     (A H : Matrix (Fin 3) (Fin 3) ℝ) :
     (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
         NormedSpace.exp (-A) =
-      ∑' p : ℕ, ∑ kl ∈ Finset.antidiagonal p,
+      ∑' p : ℕ, ∑ kl ∈ antidiagonal p,
         matrixExponentialDerivativeSeriesTerm A kl.1 H *
           ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2 := by
   rw [NormedSpace.exp_eq_tsum ℝ]
