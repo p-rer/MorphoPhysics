@@ -528,7 +528,8 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_range
         matrixExponentialDerivativeSeriesTerm A n H *
           ((Nat.factorial (p - n) : ℝ)⁻¹) • (-A) ^ (p - n) := by
   rw [Finset.Nat.antidiagonal_eq_map]
-  simp [Function.Embedding.coeFn_mk]
+  simp
+  rfl
 
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
