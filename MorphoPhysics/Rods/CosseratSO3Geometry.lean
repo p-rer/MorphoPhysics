@@ -887,6 +887,35 @@ theorem cosseratSO3Cross_triple_product
   fin_cases i <;>
     simp [cosseratSO3Cross] <;> ring
 
+/-- A triple cross product is a scalar multiple of the first
+cross product. This is the odd-power recurrence underlying the SO(3)
+adjoint-series reduction. -/
+theorem cosseratSO3Cross_triple_iterate
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Cross v (cosseratSO3Cross v (cosseratSO3Cross v w)) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) • cosseratSO3Cross v w := by
+  have horth :
+      v 0 * cosseratSO3Cross v w 0 +
+        v 1 * cosseratSO3Cross v w 1 +
+        v 2 * cosseratSO3Cross v w 2 = 0 := by
+    simp [cosseratSO3Cross]
+    ring
+  have htriple := cosseratSO3Cross_triple_product v (cosseratSO3Cross v w)
+  ext i
+  have hi := congrFun htriple i
+  rw [horth] at hi
+  simpa using hi
+
+/-- Iterated adjoint-coordinate cross products satisfy the cubic
+recurrence inherited from the hat-matrix minimal polynomial. -/
+theorem cosseratSO3CrossIterate_add_three
+    (v w : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3CrossIterate v w (n + 3) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) •
+        cosseratSO3CrossIterate v w (n + 1) := by
+  simp only [cosseratSO3CrossIterate]
+  rw [cosseratSO3Cross_triple_iterate]
+
 /-- The square of the SO(3) hat matrix acts as
 v × (v × w) = v (v · w) - (v 0² + v 1² + v 2²) w. -/
 theorem cosseratSO3Hat_square_apply
