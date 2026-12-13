@@ -255,7 +255,7 @@ theorem matrixAdjointIterate_eq_binomial_sum
   rw [Module.End.mul_apply]
   change ((matrixLeftMulLinearMap A) ^ m *
     (-matrixRightMulLinearMap A) ^ (n - m)) (n.choose m • H) = _
-  rw [map_smul, matrixLeftRightNegPower_apply]
+  rw [LinearMap.map_smul, matrixLeftRightNegPower_apply]
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
