@@ -149,6 +149,28 @@ theorem matrixLeftRightLinearMaps_commute
   ext X
   simp [matrixLeftMulLinearMap, matrixRightMulLinearMap, mul_assoc]
 
+/-- Powers of the left-multiplication endomorphism act by the
+corresponding left matrix power. -/
+theorem matrixLeftMulLinearMap_pow_apply
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    (matrixLeftMulLinearMap A ^ n) X = A ^ n * X := by
+  induction n with
+  | zero => simp [matrixLeftMulLinearMap]
+  | succ n ih =>
+      rw [pow_succ', LinearMap.mul_apply, ih]
+      simp [matrixLeftMulLinearMap, mul_assoc]
+
+/-- Powers of the right-multiplication endomorphism act by the
+corresponding right matrix power. -/
+theorem matrixRightMulLinearMap_pow_apply
+    (A X : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    (matrixRightMulLinearMap A ^ n) X = X * A ^ n := by
+  induction n with
+  | zero => simp [matrixRightMulLinearMap]
+  | succ n ih =>
+      rw [pow_succ', LinearMap.mul_apply, ih]
+      simp [matrixRightMulLinearMap, mul_assoc]
+
 /-- Iterating the pointwise commutator agrees with applying the
 corresponding power of the adjoint endomorphism. -/
 theorem matrixAdjointIterate_eq_linearMap_pow
