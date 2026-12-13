@@ -152,18 +152,6 @@ theorem matrixRightMulLinearMap_neg_pow_apply
       simp [matrixRightMulLinearMap, LinearMap.mulLeftRight_apply,
         pow_succ, mul_assoc, smul_smul]
 
-/-- A product of a left-multiplication power and a negative
-right-multiplication power evaluates to the corresponding signed
-noncommutative matrix monomial. -/
-theorem matrixLeftRightNegPower_apply
-    (A H : Matrix (Fin 3) (Fin 3) ℝ) (m k : ℕ) :
-    ((matrixLeftMulLinearMap A) ^ m *
-      (-matrixRightMulLinearMap A) ^ k) H =
-        ((-1 : ℝ) ^ k) • (A ^ m * H * A ^ k) := by
-  rw [Module.End.mul_apply, matrixRightMulLinearMap_neg_pow_apply]
-  rw [map_smul, matrixLeftMulLinearMap_pow_apply]
-  simp [mul_assoc]
-
 /-- Left and right multiplication commute as endomorphisms. This
 permits the ordinary binomial theorem to expand powers of ad_A. -/
 theorem matrixLeftRightLinearMaps_commute
@@ -198,6 +186,18 @@ theorem matrixRightMulLinearMap_pow_apply
       rw [pow_succ', Module.End.mul_apply, ih]
       simp [matrixRightMulLinearMap, LinearMap.mulLeftRight_apply,
         mul_assoc, pow_succ]
+
+/-- A product of a left-multiplication power and a negative
+right-multiplication power evaluates to the corresponding signed
+noncommutative matrix monomial. -/
+theorem matrixLeftRightNegPower_apply
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (m k : ℕ) :
+    ((matrixLeftMulLinearMap A) ^ m *
+      (-matrixRightMulLinearMap A) ^ k) H =
+        ((-1 : ℝ) ^ k) • (A ^ m * H * A ^ k) := by
+  rw [Module.End.mul_apply, matrixRightMulLinearMap_neg_pow_apply]
+  rw [map_smul, matrixLeftMulLinearMap_pow_apply]
+  simp [mul_assoc]
 
 /-- The adjoint endomorphism power admits the finite binomial
 expansion because left and right multiplication commute. -/
