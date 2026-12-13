@@ -433,13 +433,12 @@ theorem matrixExponentialDerivativeSeriesTerm_norm_summable
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by dsimp [R]; positivity
   have hA : ‖A‖ ≤ R := by dsimp [R]; linarith
-  have hterms : Summable (fun n : ℕ =>
-      matrixExponentialDerivativeSeriesTerm A n) := by
-    apply Summable.of_norm_bounded
-      (matrixExponentialDerivativeMajorant_summable R)
-    intro n
-    exact matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n
-  exact hterms.norm
+  apply Summable.of_norm_bounded
+    (matrixExponentialDerivativeMajorant_summable R)
+  intro n
+  rw [Real.norm_eq_abs, abs_of_nonneg (norm_nonneg
+    (matrixExponentialDerivativeSeriesTerm A n))]
+  exact matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n
 
 /-- The evaluated terms of the Fréchet derivative series are absolutely
 summable for every fixed direction. The operator-norm majorant already
