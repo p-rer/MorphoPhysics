@@ -186,18 +186,6 @@ theorem matrixAdjointLinearMap_pow_eq_binomial
   rw [matrixAdjointLinearMap, sub_eq_add_neg]
   exact (matrixLeftRightLinearMaps_commute A).neg_right.add_pow n
 
-/-- The pointwise iterated commutator is the binomial expansion
-of the commuting left- and right-multiplication endomorphisms. -/
-theorem matrixAdjointIterate_eq_binomial_operator_apply
-    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
-    matrixAdjointIterate A H n =
-      (∑ m ∈ Finset.range (n + 1),
-        (matrixLeftMulLinearMap A) ^ m *
-          (-(matrixRightMulLinearMap A)) ^ (n - m) *
-            n.choose m) H := by
-  rw [matrixAdjointIterate_eq_linearMap_pow,
-    matrixAdjointLinearMap_pow_eq_binomial]
-
 /-- Iterating the pointwise commutator agrees with applying the
 corresponding power of the adjoint endomorphism. -/
 theorem matrixAdjointIterate_eq_linearMap_pow
@@ -213,6 +201,18 @@ theorem matrixAdjointIterate_eq_linearMap_pow
       rw [← matrixAdjointLinearMap_apply]
       rw [pow_succ']
       rfl
+
+/-- The pointwise iterated commutator is the binomial expansion
+of the commuting left- and right-multiplication endomorphisms. -/
+theorem matrixAdjointIterate_eq_binomial_operator_apply
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixAdjointIterate A H n =
+      (∑ m ∈ Finset.range (n + 1),
+        (matrixLeftMulLinearMap A) ^ m *
+          (-(matrixRightMulLinearMap A)) ^ (n - m) *
+            n.choose m) H := by
+  rw [matrixAdjointIterate_eq_linearMap_pow,
+    matrixAdjointLinearMap_pow_eq_binomial]
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
