@@ -168,3 +168,13 @@ This closes the operator-norm summability prerequisite for the noncommutative Ca
 The evaluated Fréchet derivative series multiplied by `exp(-A)` is now represented as a norm-justified Cauchy product grouped over finite natural-number anti-diagonals by `matrixExponentialDerivativeSeries_mul_exp_neg_antiDiagonal`. Its hypotheses are discharged using the absolute summability of the evaluated derivative-series terms and the inverse-exponential terms. The finite anti-diagonal is also rewritten as a range sum by `matrixExponentialDerivativeSeries_antiDiagonal_eq_range`. The relevant Lean CI passed on commit `33304a6a4c167c27bc8c7bc583f01129053edb6b` (the anti-diagonal product and range-reduction declarations); the latest cleanup commit `16c5f6c4c56dbd025beac82e6927af36193e20dd` also passed CI.
 
 The remaining finite algebraic obligation is to expand each derivative summand, regroup the two factorial indices on a fixed anti-diagonal, apply `matrixAdjointSeriesCoefficient_sum`, and identify the resulting alternating binomial sum with the iterated commutator. The infinite sum over anti-diagonals can then be reindexed to the adjoint series. This finite-diagonal identification has not yet been proved.
+
+
+## Progress update (2026-12-13, adjoint operator binomial expansion)
+
+- Proved that powers of left multiplication and right multiplication act on matrices by the corresponding left and right matrix powers (`matrixLeftMulLinearMap_pow_apply`, `matrixRightMulLinearMap_pow_apply`).
+- Proved that the adjoint endomorphism is the difference of these commuting multiplication endomorphisms and expanded its natural-number powers with `Commute.add_pow` (`matrixAdjointLinearMap_pow_eq_binomial`).
+- Connected the expansion to the recursively defined iterated commutator through `matrixAdjointIterate_eq_binomial_operator_apply`.
+- Lean CI passed on exact head `1857592f3029b476c34f5201393cd321bc086dae` (run [49059128534](https://github.com/p-rer/MorphoPhysics/actions/runs/49059128534)) for the operator binomial identity and its application theorem. The preceding multiplication-power lemmas passed on `a3d57679af54244a043758a7735b9d338a4c532e` (run [49058534258](https://github.com/p-rer/MorphoPhysics/actions/runs/49058534258)).
+
+The operator-level binomial expansion is now established. The next step is to evaluate each endomorphism product on H, rewrite it as the matrix monomial `A^m * H * A^(n-m)` with its alternating sign, and then match the finite coefficient sum on each Cauchy anti-diagonal to `matrixAdjointSeriesCoefficient_sum`. The evaluated monomial identity and the diagonal coefficient identification remain unproved.
