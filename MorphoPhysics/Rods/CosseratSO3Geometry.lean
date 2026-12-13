@@ -497,6 +497,22 @@ theorem matrixExponentialNegSeriesTerm_norm_summable
             ring
   exact hterms.norm
 
+/-- The product of the evaluated derivative series with exp(-A)
+is exactly its noncommutative Cauchy product, grouped by finite
+anti-diagonals. Both factors satisfy the absolute-convergence hypotheses
+required by the normed-algebra Cauchy-product theorem. -/
+theorem matrixExponentialDerivativeSeries_mul_exp_neg_antiDiagonal
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
+    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
+        NormedSpace.exp (-A) =
+      ∑' p : ℕ, ∑ kl ∈ Finset.antidiagonal p,
+        matrixExponentialDerivativeSeriesTerm A kl.1 H *
+          ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2 := by
+  rw [NormedSpace.exp_eq_tsum ℝ]
+  exact tsum_mul_tsum_eq_tsum_sum_antidiagonal_of_summable_norm
+    (matrixExponentialDerivativeSeries_apply_norm_summable A H)
+    (matrixExponentialNegSeriesTerm_norm_summable A)
+
 /-- Each factorial-scaled matrix-power term is Fréchet differentiable,
 with derivative given by its corresponding left-right multiplication sum. -/
 theorem matrixExponentialSeriesTerm_hasFDerivAt
