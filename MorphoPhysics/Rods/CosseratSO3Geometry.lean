@@ -1663,6 +1663,27 @@ theorem matrixNegPow_eq_mul
     (-A) ^ n = (-1 : Matrix (Fin 3) (Fin 3) ℝ) ^ n * A ^ n := by
   rw [neg_pow]
 
+/-- Powers of the scalar matrix -1 are scalar multiples of the
+identity matrix, with the corresponding real sign coefficient. -/
+theorem matrixNegOnePow_eq_smul (n : ℕ) :
+    (-1 : Matrix (Fin 3) (Fin 3) ℝ) ^ n =
+      ((-1 : ℝ) ^ n) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
+  induction n with
+  | zero =>
+      simp
+  | succ n ih =>
+      rw [pow_succ, ih, pow_succ]
+      simp [Matrix.smul_one_eq_diagonal, diagonal_one,
+        smul_mul_assoc, mul_smul_comm, smul_smul]
+
+/-- A natural power of a negated matrix is the corresponding real
+scalar sign times the power of the original matrix. -/
+theorem matrixNegPow_eq_smul
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    (-A) ^ n = ((-1 : ℝ) ^ n) • A ^ n := by
+  rw [matrixNegPow_eq_mul, matrixNegOnePow_eq_smul]
+  simp [smul_mul_assoc]
+
 /-- Evaluating the n-th Fréchet derivative-series term in a direction
 exposes its finite sum of noncommutative matrix monomials. -/
 theorem matrixExponentialDerivativeSeriesTerm_apply
