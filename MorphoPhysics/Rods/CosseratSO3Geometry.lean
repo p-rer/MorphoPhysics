@@ -744,15 +744,16 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
-  letI : UniformSpace
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-    (inferInstance :
-      NormedAddCommGroup
-        (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)).toSeminormedAddCommGroup.toUniformSpace
   letI : AddCommGroup
       (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
     (inferInstance : Ring
       (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)).toAddGroupWithOne.toAddGroup
+  letI : IsTopologicalAddGroup
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    inferInstance
+  letI : UniformSpace
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    IsTopologicalAddGroup.rightUniformSpace _
   letI : IsUniformAddGroup
       (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
     isUniformAddGroup_of_addCommGroup
