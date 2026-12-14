@@ -1733,6 +1733,27 @@ theorem matrixExponentialAntiDiagonalCoefficient_sum
     exact_mod_cast h
   simpa [Nat.sub_add_cancel (by omega : 1 ≤ p)] using hreal
 
+
+/-- Expand one Cauchy-product summand into its monomials, combining
+the right power contributed by the inverse exponential. -/
+theorem matrixExponentialDerivativeSeriesTerm_mul_expTerm
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (p n : ℕ) :
+    matrixExponentialDerivativeSeriesTerm A n H *
+        ((Nat.factorial (p - n) : ℝ)⁻¹) • (-A) ^ (p - n) =
+      ∑ i ∈ Finset.range n,
+        (((Nat.factorial n : ℝ)⁻¹) *
+          ((Nat.factorial (p - n) : ℝ)⁻¹) *
+          ((-1 : ℝ) ^ (p - n))) •
+          (A ^ (n.pred - i) * H * A ^ (i + (p - n))) := by
+  rw [matrixExponentialDerivativeSeriesTerm_apply]
+  rw [Finset.smul_sum, matrixNegPow_eq_smul]
+  simp_rw [smul_mul_assoc, mul_smul_comm, smul_smul]
+  apply Finset.sum_congr rfl
+  intro i hi
+  simp only [mul_assoc]
+  rw [← pow_add]
+
+
 end
 
 end MorphoPhysics.Rods
