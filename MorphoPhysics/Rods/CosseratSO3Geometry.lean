@@ -1564,8 +1564,15 @@ theorem matrixExponentialDerivativeSeriesTerm_apply
     matrixExponentialDerivativeSeriesTerm A n H =
       ((Nat.factorial n : ℝ)⁻¹) •
         ∑ i ∈ Finset.range n, A ^ (n.pred - i) * H * A ^ i := by
-  simp [matrixExponentialDerivativeSeriesTerm, ContinuousLinearMap.sum_apply,
-    smul_apply, ContinuousLinearMap.mulLeftRight_apply, mul_assoc]
+  change
+    ((((Nat.factorial n : ℝ)⁻¹ •
+      ∑ i ∈ Finset.range n,
+        ContinuousLinearMap.mulLeftRight ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+          (A ^ (n.pred - i)) (A ^ i)) : _ →ₗ[ℝ] _) H) = _
+  rw [ContinuousLinearMap.toLinearMap_smul,
+    ContinuousLinearMap.toLinearMap_sum]
+  rw [LinearMap.smul_apply, LinearMap.sum_apply]
+  simp [ContinuousLinearMap.mulLeftRight_apply, mul_assoc]
 
 /-- Real-valued form of the finite coefficient identity used to collect
 one fixed monomial on a Cauchy anti-diagonal. The index p is the total
