@@ -324,7 +324,12 @@ theorem sum_range_range_reindex_right
       congrArg Sigma.snd hxy
     have hindex : x.1 = y.1 := by omega
     have hvalue : x.2 = y.2 := by omega
-    exact Sigma.ext hindex (by cases hvalue; rfl)
+    rcases x with ⟨xn, xi⟩
+    rcases y with ⟨yn, yi⟩
+    dsimp at hindex hvalue
+    subst yn
+    subst yi
+    rfl
   · intro y hy
     simp only [Finset.mem_sigma, Finset.mem_range] at hy
     obtain ⟨hr, hk⟩ := hy
@@ -342,7 +347,6 @@ theorem sum_range_range_reindex_right
           (y.1 - y.2) + (p - (p - y.2)) = (y.1 - y.2) + y.2 := by rw [hsub]
           _ = y.1 := Nat.sub_add_cancel hkle
       · rw [hsub]
-        exact HEq.rfl
   · intro x hx
     simp only [Finset.mem_sigma, Finset.mem_range] at hx
     obtain ⟨hn, hi⟩ := hx
