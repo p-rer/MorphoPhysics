@@ -1564,8 +1564,7 @@ theorem matrixExponentialDerivativeSeriesTerm_apply
     matrixExponentialDerivativeSeriesTerm A n H =
       ((Nat.factorial n : ℝ)⁻¹) •
         ∑ i ∈ Finset.range n, A ^ (n.pred - i) * H * A ^ i := by
-  simp [matrixExponentialDerivativeSeriesTerm,
-    ContinuousLinearMap.sum_apply,
+  simp [matrixExponentialDerivativeSeriesTerm, map_sum,
     ContinuousLinearMap.mulLeftRight_apply, mul_assoc]
 
 /-- Real-valued form of the finite coefficient identity used to collect
@@ -1580,9 +1579,15 @@ theorem matrixExponentialAntiDiagonalCoefficient_sum
       (-1 : ℝ) ^ r * ( (p - 1).choose r : ℝ) /
         (Nat.factorial p : ℝ) := by
   have h := matrixAdjointSeriesCoefficient_sum (p - 1) r (by omega)
-  have hcast := congrArg (fun q : ℚ => (q : ℝ)) h
-  norm_cast at hcast
-  simpa [Nat.sub_add_cancel (by omega : 1 ≤ p)] using hcast
+  have hreal :
+      (∑ j ∈ Finset.range (r + 1),
+        ((-1 : ℝ) ^ j /
+          ((Nat.factorial (p - 1 + 1 - j) : ℝ) *
+            (Nat.factorial j : ℝ)))) =
+        (-1 : ℝ) ^ r * ((p - 1).choose r : ℝ) /
+          (Nat.factorial (p - 1 + 1) : ℝ) := by
+    exact_mod_cast h
+  simpa [Nat.sub_add_cancel (by omega : 1 ≤ p)] using hreal
 
 end
 
