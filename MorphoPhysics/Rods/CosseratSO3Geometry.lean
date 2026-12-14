@@ -9,6 +9,7 @@ import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 
 namespace MorphoPhysics.Rods
 
@@ -737,6 +738,24 @@ theorem matrixExponentialSeriesTerm_hasFDerivAt
 at every real 3×3 matrix. The proof applies the uniform derivative
 majorant on an open norm ball and differentiates the exponential series
 term by term. -/
+/-- The matrix-exponential derivative operators form a summable
+series in the operator norm. This permits continuous evaluation to be
+commuted with the derivative-series sum. -/
+theorem matrixExponentialDerivativeSeriesTerm_summable
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    Summable (matrixExponentialDerivativeSeriesTerm A) := by
+  let R : ℝ := ‖A‖ + 1
+  have hR : 0 ≤ R := by
+    dsimp [R]
+    positivity
+  have hA : ‖A‖ ≤ R := by
+    dsimp [R]
+    linarith
+  apply Summable.of_norm_bounded
+    (matrixExponentialDerivativeMajorant_summable R)
+  intro n
+  exact matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n
+
 theorem matrixExponential_hasFDerivAt
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     HasFDerivAt
@@ -1399,6 +1418,51 @@ theorem cosseratSO3Hat_leftJacobian_eq_world_derivative
 /-- At zero rotation, the world-left-trivialized differential is
 the identity in rotation-vector coordinates. This fixes the normalization
 of the left Jacobian independently of its nonzero-angle closed form. -/
+/-- The SO(3) left Jacobian is the factorial-scaled series of
+iterated cross products. This is the vector-coordinate form of the
+matrix derivative-times-inverse identity. -/
+theorem cosseratSO3LeftJacobian_eq_crossIterateSeries
+    (v w : CosseratSO3Vector) :
+    cosseratSO3LeftJacobian v w =
+      ∑' k : ℕ,
+        ((Nat.factorial (k + 1) : ℝ)⁻¹) •
+          cosseratSO3CrossIterate v w k := by
+  let A : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat v
+  let H : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat w
+  have hDsum : Summable (matrixExponentialDerivativeSeriesTerm A) :=
+    matrixExponentialDerivativeSeriesTerm_summable A
+  have hEval :
+      (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H =
+        ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H :=
+    tsum_apply hDsum H
+  have hAdjSum : Summable (matrixAdjointSeriesTerm A H) :=
+    matrixAdjointSeriesTerm_summable A H
+  have hMatrix :
+      cosseratSO3Hat (cosseratSO3LeftJacobian v w) =
+        ∑' k : ℕ, matrixAdjointSeriesTerm A H k := by
+    rw [cosseratSO3Hat_leftJacobian_eq_world_derivative]
+    change
+      1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
+        (NormedSpace.exp A)⁻¹ =
+        ∑' k : ℕ, matrixAdjointSeriesTerm A H k
+    rw [one_mul, hEval, ← Matrix.exp_neg A]
+    exact matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries A H
+  calc
+    cosseratSO3LeftJacobian v w =
+        cosseratSO3VeeCLM (cosseratSO3Hat (cosseratSO3LeftJacobian v w)) :=
+      (cosseratSO3Vee_hat (cosseratSO3LeftJacobian v w)).symm
+    _ = cosseratSO3VeeCLM (∑' k : ℕ, matrixAdjointSeriesTerm A H k) := by
+      rw [hMatrix]
+    _ = ∑' k : ℕ, cosseratSO3VeeCLM (matrixAdjointSeriesTerm A H k) :=
+      cosseratSO3VeeCLM.map_tsum hAdjSum
+    _ = ∑' k : ℕ,
+        ((Nat.factorial (k + 1) : ℝ)⁻¹) •
+          cosseratSO3CrossIterate v w k := by
+      apply tsum_congr
+      intro k
+      simp [matrixAdjointSeriesTerm, A, H,
+        matrixAdjointIterate_hat_eq_crossIterate, cosseratSO3Vee_hat]
+
 theorem cosseratSO3LeftJacobian_zero :
     cosseratSO3LeftJacobian (0 : CosseratSO3Vector) =
       ContinuousLinearMap.id ℝ CosseratSO3Vector := by
