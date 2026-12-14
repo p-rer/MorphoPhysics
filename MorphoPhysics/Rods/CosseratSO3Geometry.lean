@@ -760,6 +760,9 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
   letI : FiniteDimensional ℝ (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     FiniteDimensional.completeSpace ℝ _
+  letI : CompleteSpace
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    ContinuousLinearMap.instCompleteSpace
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by
     dsimp [R]
