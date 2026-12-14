@@ -1684,6 +1684,14 @@ theorem matrixNegPow_eq_smul
   rw [matrixNegPow_eq_mul, matrixNegOnePow_eq_smul]
   simp [smul_mul_assoc]
 
+/-- The exponents on a fixed reindexed anti-diagonal reduce to
+the same left and right powers, independently of the inner index. -/
+theorem matrixExponentialAntiDiagonal_exponents
+    (p r k : ℕ) (hr : r < p) (hk : k ≤ r) :
+    (p - k).pred - (r - k) = p - 1 - r ∧
+      (r - k) + k = r := by
+  constructor <;> omega
+
 /-- Evaluating the n-th Fréchet derivative-series term in a direction
 exposes its finite sum of noncommutative matrix monomials. -/
 theorem matrixExponentialDerivativeSeriesTerm_apply
