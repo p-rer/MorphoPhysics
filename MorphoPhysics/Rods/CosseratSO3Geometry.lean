@@ -1845,6 +1845,7 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
           ((p - 1).choose r : ℝ) *
           ((-1 : ℝ) ^ r)) •
           (A ^ (p - 1 - r) * H * A ^ r) := by
+        simp only [smul_smul]
         congr 1
         ring
 
