@@ -1805,17 +1805,17 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
   rw [matrixAdjointSeriesTerm]
   have hfact : p - 1 + 1 = p := Nat.sub_add_cancel (by omega)
   rw [hfact, matrixAdjointIterate_eq_binomial_sum_right]
-  simp only [Finset.smul_sum, smul_smul]
+  simp only [hfact]
   apply Finset.sum_congr rfl
   intro r hr
   have hrp : r < p := Finset.mem_range.mp hr
   calc
     (∑ k ∈ Finset.range (r + 1),
         (((Nat.factorial (p - k) : ℝ)⁻¹) *
-          ((Nat.factorial k : ℝ)⁻¹) *
-          ((-1 : ℝ) ^ k)) •
+          ((Nat.factorial (p - (p - k)) : ℝ)⁻¹) *
+          ((-1 : ℝ) ^ (p - (p - k)))) •
           (A ^ ((p - k).pred - (r - k)) * H *
-            A ^ ((r - k) + k))) =
+            A ^ ((r - k) + (p - (p - k))))) =
       (∑ k ∈ Finset.range (r + 1),
         (((Nat.factorial (p - k) : ℝ)⁻¹) *
           ((Nat.factorial k : ℝ)⁻¹) *
@@ -1825,9 +1825,11 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
         intro k hk
         have hkr : k ≤ r :=
           Nat.le_of_lt_succ (Finset.mem_range.mp hk)
+        have hkp : k ≤ p := le_trans hkr (Nat.le_of_lt hrp)
+        have hsub : p - (p - k) = k := by omega
         obtain ⟨hleft, hright⟩ :=
           matrixExponentialAntiDiagonal_exponents p r k hrp hkr
-        rw [hleft, hright]
+        rw [hsub, hleft, hright]
     _ = (∑ k ∈ Finset.range (r + 1),
           ((Nat.factorial (p - k) : ℝ)⁻¹) *
             ((Nat.factorial k : ℝ)⁻¹) *
