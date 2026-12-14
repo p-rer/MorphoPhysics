@@ -305,26 +305,59 @@ theorem sum_range_range_reindex_right
   · intro x hx
     simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
     obtain ⟨hn, hi⟩ := hx
+    have hnle : x.1 ≤ p := by omega
+    have hsum : x.1 + (p - x.1) = p := by omega
+    have hrlt : x.2 + (p - x.1) < p := by
+      have h := Nat.add_lt_add_right hi (p - x.1)
+      rw [hsum] at h
+      exact h
     constructor
-    · omega
-    · omega
+    · exact hrlt
+    · exact Nat.lt_succ_of_le (Nat.le_add_left _ _)
   · intro x hx y hy hxy
-    simp only [Sigma.mk.injEq] at hxy
     simp only [Finset.mem_sigma, Finset.mem_range] at hx hy
-    omega
+    have hxle : x.1 ≤ p := by omega
+    have hyle : y.1 ≤ p := by omega
+    have hfirst : x.2 + (p - x.1) = y.2 + (p - y.1) :=
+      congrArg Sigma.fst hxy
+    have hsecond : p - x.1 = p - y.1 :=
+      congrArg Sigma.snd hxy
+    have hindex : x.1 = y.1 := by omega
+    have hvalue : x.2 = y.2 := by omega
+    cases x with
+    | mk xn xi =>
+      cases y with
+      | mk yn yi =>
+        simp only [Sigma.mk.injEq]
+        exact ⟨hindex, hvalue⟩
   · intro y hy
     simp only [Finset.mem_sigma, Finset.mem_range] at hy
     obtain ⟨hr, hk⟩ := hy
+    have hkle : y.2 ≤ y.1 := by omega
+    have hrp : y.1 < p := hr
+    have hkp : y.2 ≤ p := le_trans hkle (Nat.le_of_lt hrp)
+    have hsub : p - (p - y.2) = y.2 :=
+      Nat.sub_sub_cancel hkp
     refine ⟨⟨p - y.2, y.1 - y.2⟩, ?_, ?_⟩
     · simp only [Finset.mem_sigma, Finset.mem_range]
-      omega
-    · simp only [Sigma.mk.injEq]
-      omega
+      constructor
+      · exact Nat.lt_succ_of_le (Nat.sub_le _ _)
+      · exact Nat.sub_lt_sub_right hrp y.2
+    · apply Sigma.ext
+      · calc
+          (y.1 - y.2) + (p - (p - y.2)) = (y.1 - y.2) + y.2 := by rw [hsub]
+          _ = y.1 := Nat.sub_add_cancel hkle
+      · subst hsub
+        rfl
   · intro x hx
     simp only [Finset.mem_sigma, Finset.mem_range] at hx
     obtain ⟨hn, hi⟩ := hx
-    simp only [Sigma.mk.injEq]
-    omega
+    have hnle : x.1 ≤ p := by omega
+    have hfirst : p - (p - x.1) = x.1 :=
+      Nat.sub_sub_cancel hnle
+    have hsecond : (x.2 + (p - x.1)) - (p - x.1) = x.2 :=
+      Nat.sub_add_cancel (Nat.le_add_left _ _)
+    rw [hfirst, hsecond]
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
