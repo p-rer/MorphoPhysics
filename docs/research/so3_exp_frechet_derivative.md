@@ -202,3 +202,53 @@ The current verified branch head extends the previous Cauchy-product work with t
 The latest PR head is `64c8db067511062343c5a9290d1a9278ad8a315b`. Its Lean workflow run [49062114798](https://github.com/p-rer/MorphoPhysics/actions/runs/49062114798) completed successfully; the `build` job and `leanprover/lean-action@v1` step both succeeded on that exact head.
 
 The remaining immediate proof obligation is to combine the evaluated binomial sum with the rational coefficient identity on each fixed anti-diagonal, then identify the resulting anti-diagonal with the corresponding factorial-scaled iterated commutator. This finite-diagonal theorem is not yet present. The infinite adjoint-series identity, SO(3) trigonometric closed form, concrete principal logarithm on the open radius-`pi` branch, and inverse-left-Jacobian differential therefore remain unproved. No claim of Issue completion is made.
+
+
+
+## Progress update (2026-12-14, triangular anti-diagonal reindexing)
+
+The finite triangular index domain on anti-diagonal degree `p` is now reindexed by the right matrix-power index `r` and the inverse-exponential degree `k`. The Lean lemma `sum_range_range_reindex_right` proves the bijection
+[
+0\le n\le p,\quad 0\le i<n
+\quad\longleftrightarrow\quad
+0\le k\le r<p,
+\]
+with
+[
+k=p-n,\qquad r=i+k,
+\]
+and inverse
+[
+n=p-k,\qquad i=r-k.
+\]
+The inverse conditions imply (k\le r<p), and the matrix exponent transforms exactly as
+[
+n-1-i=p-1-r.
+\]
+Thus, for fixed (r), the matrix monomial (A^{p-1-r}HA^r) is independent of the inner index (k).
+
+The scalar coefficient on that monomial is
+[
+\sum_{k=0}^{r}
+\frac{(-1)^k}{(p-k)!,k!}
+=
+\frac{(-1)^r}{p!}\binom{p-1}{r},
+\qquad 0\le r<p,
+\]
+which is exactly `matrixExponentialAntiDiagonalCoefficient_sum` instantiated at `(p,r)`. The right-index binomial expansion `matrixAdjointIterate_eq_binomial_sum_right` gives
+[
+\operatorname{ad}_A^{p-1}(H)
+=
+\sum_{r=0}^{p-1}
+\binom{p-1}{r}(-1)^r A^{p-1-r}HA^r.
+\]
+Consequently, after factoring (1/p!), the expected finite anti-diagonal identity is
+[
+\text{AntiDiagonal}_p(A,H)
+=
+\frac{1}{p!}\operatorname{ad}_A^{p-1}(H)
+=
+\texttt{matrixAdjointSeriesTerm}(A,H,p-1).
+\]
+
+The index bijection and the two component identities are present and Lean CI-validated on head `0c1abf82b0ab7e60c541c611878929516fd360bb` (run [49209271514](https://github.com/p-rer/MorphoPhysics/actions/runs/49209271514)). The combined finite anti-diagonal theorem has **not** yet been added or proved; in particular, the scalar-factor extraction and natural-number exponent normalization still require a Lean proof. The infinite-series identity must not be considered established until that theorem and the subsequent summation over anti-diagonals are proved.
