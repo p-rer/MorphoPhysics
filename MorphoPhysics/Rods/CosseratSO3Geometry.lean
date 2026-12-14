@@ -12,10 +12,8 @@ import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
-import Mathlib.Topology.UniformSpace.Cauchy
-import Mathlib.Topology.EMetricSpace.Defs
-import Mathlib.Topology.EMetricSpace.Basic
-import Mathlib.Topology.Sequences
+import Mathlib.Topology.Algebra.Module.FiniteDimension
+import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 
 namespace MorphoPhysics.Rods
 
@@ -746,14 +744,14 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
-  letI : EMetricSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-    EMetricSpace.ofT0PseudoEMetricSpace _
-  letI : UniformSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-    (inferInstance : EMetricSpace (Matrix (Fin 3) (Fin 3) ℝ)).toUniformSpace
-  letI : Filter.IsCountablyGenerated (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
-    EMetric.instIsCountablyGeneratedUniformity
-  letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
-  letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : FiniteDimensional ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+    inferInstance
+  letI : FiniteDimensional ℝ
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    ContinuousLinearMap.finiteDimensional
+  letI : CompleteSpace
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    FiniteDimensional.completeSpace ℝ _
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by
     dsimp [R]
