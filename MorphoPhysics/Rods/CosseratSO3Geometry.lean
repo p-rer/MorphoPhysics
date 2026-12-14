@@ -7,6 +7,7 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
+import Mathlib.Analysis.Normed.Group.Basic
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
@@ -747,6 +748,8 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
   letI : EMetricSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     EMetricSpace.ofT0PseudoEMetricSpace _
+  letI : UniformSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
+    (inferInstance : EMetricSpace (Matrix (Fin 3) (Fin 3) ℝ)).toUniformSpace
   letI : Filter.IsCountablyGenerated (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
     inferInstance
   letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
