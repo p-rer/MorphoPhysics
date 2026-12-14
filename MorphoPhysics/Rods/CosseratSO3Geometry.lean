@@ -1805,7 +1805,7 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
   rw [matrixAdjointSeriesTerm]
   have hfact : p - 1 + 1 = p := Nat.sub_add_cancel (by omega)
   rw [hfact, matrixAdjointIterate_eq_binomial_sum_right]
-  simp_rw [Finset.smul_sum, smul_smul]
+  simp only [Finset.smul_sum, smul_smul]
   apply Finset.sum_congr rfl
   intro r hr
   have hrp : r < p := Finset.mem_range.mp hr
