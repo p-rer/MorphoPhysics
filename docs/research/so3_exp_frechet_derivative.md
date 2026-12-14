@@ -187,3 +187,18 @@ The operator-level binomial expansion is now established. The next step is to ev
 - The helper was initially inserted before its left-power dependency; CI caught the declaration-order error. It was moved after the dependency, and the corrected exact head `d89db88a5abfea50802b7b552f03722266cd2791` passed Lean CI in run [49059973222](https://github.com/p-rer/MorphoPhysics/actions/runs/49059973222). The negative-right-power lemma itself passed on `b56cbba4b45e7c79e9b73ca11ea009eaf858019a` in run [49059586643](https://github.com/p-rer/MorphoPhysics/actions/runs/49059586643).
 
 The next obligation is to incorporate the natural binomial coefficient in the evaluated operator sum, then combine the resulting monomial formula with the factorial coefficient identity on each Cauchy anti-diagonal. The complete derivative-to-adjoint-series equality remains unproved.
+
+
+## Progress update (2026-12-13, anti-diagonal algebra)
+
+The current verified branch head extends the previous Cauchy-product work with the finite algebra needed to identify its anti-diagonal coefficients:
+
+- `matrixLeftMulLinearMap` and `matrixRightMulLinearMap` represent left and right multiplication as endomorphisms of the matrix algebra. Their commutation is proved, and the adjoint endomorphism is established as their difference.
+- The natural powers of the adjoint endomorphism are expanded by the finite binomial theorem. The recursively defined iterated commutator is connected to this operator power.
+- The binomial expansion is evaluated on a matrix direction, including the alternating sign from powers of negative right multiplication. In particular, `matrixAdjointIterate_eq_binomial_sum` gives the explicit finite alternating sum of monomials `A^m * H * A^(n-m)`.
+- The finite rational coefficient identity `matrixAdjointSeriesCoefficient_sum` is available to match the factorial coefficients on each Cauchy anti-diagonal.
+- The Cauchy product itself is already justified by absolute summability and grouped over finite anti-diagonals; its anti-diagonal has also been rewritten as a finite range sum.
+
+The latest PR head is `64c8db067511062343c5a9290d1a9278ad8a315b`. Its Lean workflow run [49062114798](https://github.com/p-rer/MorphoPhysics/actions/runs/49062114798) completed successfully; the `build` job and `leanprover/lean-action@v1` step both succeeded on that exact head.
+
+The remaining immediate proof obligation is to combine the evaluated binomial sum with the rational coefficient identity on each fixed anti-diagonal, then identify the resulting anti-diagonal with the corresponding factorial-scaled iterated commutator. This finite-diagonal theorem is not yet present. The infinite adjoint-series identity, SO(3) trigonometric closed form, concrete principal logarithm on the open radius-`pi` branch, and inverse-left-Jacobian differential therefore remain unproved. No claim of Issue completion is made.
