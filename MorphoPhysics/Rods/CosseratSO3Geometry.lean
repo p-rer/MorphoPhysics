@@ -7,6 +7,7 @@ import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
 import Mathlib.Analysis.Normed.Module.Convex
+import Mathlib.Analysis.Normed.Operator.CompleteCodomain
 import Mathlib.Analysis.Normed.Group.Basic
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Nat.Choose.Sum
@@ -762,7 +763,9 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
     FiniteDimensional.completeSpace ℝ _
   letI : CompleteSpace
       (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-    ContinuousLinearMap.instCompleteSpace
+    (SeparatingDual.completeSpace_continuousLinearMap_iff ℝ
+      (Matrix (Fin 3) (Fin 3) ℝ) (Matrix (Fin 3) (Fin 3) ℝ)).2
+      (inferInstance : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ))
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by
     dsimp [R]
