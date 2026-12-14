@@ -742,6 +742,8 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
+  letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by
     dsimp [R]
