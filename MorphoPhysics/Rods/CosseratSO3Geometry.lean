@@ -749,6 +749,10 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
     (inferInstance :
       NormedAddCommGroup
         (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)).toSeminormedAddCommGroup.toUniformSpace
+  letI : AddCommGroup
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+    (inferInstance : Ring
+      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)).toAddGroupWithOne.toAddGroup
   letI : IsUniformAddGroup
       (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
     isUniformAddGroup_of_addCommGroup
