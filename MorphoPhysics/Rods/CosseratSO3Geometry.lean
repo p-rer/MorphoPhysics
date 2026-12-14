@@ -257,6 +257,31 @@ theorem matrixAdjointIterate_eq_binomial_sum
     (-matrixRightMulLinearMap A) ^ (n - m)) (n.choose m • H) = _
   rw [map_nsmul, matrixLeftRightNegPower_apply]
 
+/-- The iterated commutator expansion indexed by the right-hand
+matrix power. This form matches the coefficient collected from the
+Cauchy anti-diagonal of the derivative and inverse-exponential series. -/
+theorem matrixAdjointIterate_eq_binomial_sum_right
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixAdjointIterate A H n =
+      ∑ r ∈ Finset.range (n + 1),
+        n.choose r •
+          (((-1 : ℝ) ^ r) • (A ^ (n - r) * H * A ^ r)) := by
+  rw [matrixAdjointIterate_eq_binomial_sum]
+  refine Finset.sum_bij (fun m _ => n - m) ?_ ?_ ?_ ?_
+  · intro m hm
+    exact Finset.mem_range.mpr (by
+      have hm' := Finset.mem_range.mp hm
+      omega)
+  · intro m₁ hm₁ m₂ hm₂ heq
+    omega
+  · intro r hr
+    have hrn : r ≤ n := by omega
+    refine ⟨n - r, Finset.mem_range.mpr (by omega), ?_⟩
+    simp [Nat.sub_sub_cancel hrn]
+  · intro m hm
+    have hmn : m ≤ n := by omega
+    simp [Nat.choose_symm hmn, Nat.sub_sub_cancel hmn]
+
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
 def matrixAdjointSeriesTerm
