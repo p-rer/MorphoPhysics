@@ -1,4 +1,5 @@
 import MorphoPhysics.Rods.CosseratStrainMaps
+import Mathlib.Tactic.Module
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.Calculus.FDeriv.Pow
