@@ -1845,8 +1845,7 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
           ((p - 1).choose r : ℝ) *
           ((-1 : ℝ) ^ r)) •
           (A ^ (p - 1 - r) * H * A ^ r) := by
-        congr 1
-        ring
+        module
 
 
 /-- Multiplying the Fréchet derivative series by exp(-A) gives the
