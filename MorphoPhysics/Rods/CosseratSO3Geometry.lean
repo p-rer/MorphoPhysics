@@ -1764,19 +1764,16 @@ scalar factors produced by the derivative/inverse-exponential product. -/
 theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
     (p r : ℕ) (hp : 0 < p) (hr : r < p) :
     (∑ j ∈ Finset.range (r + 1),
-      ((Nat.factorial p : ℝ)⁻¹ *
-        (Nat.factorial j : ℝ)⁻¹ *
+      ((Nat.factorial j : ℝ)⁻¹ *
         (Nat.factorial (p - j) : ℝ)⁻¹ *
         ((-1 : ℝ) ^ j))) =
       ((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) *
         (Nat.factorial p : ℝ)⁻¹ := by
   have hterm (j : ℕ) :
-      (Nat.factorial p : ℝ)⁻¹ *
-          (Nat.factorial j : ℝ)⁻¹ *
+      (Nat.factorial j : ℝ)⁻¹ *
           (Nat.factorial (p - j) : ℝ)⁻¹ *
           ((-1 : ℝ) ^ j) =
-        (Nat.factorial p : ℝ)⁻¹ *
-          (((-1 : ℝ) ^ j) /
+        (((-1 : ℝ) ^ j) /
             ((Nat.factorial (p - j) : ℝ) *
               (Nat.factorial j : ℝ))) := by
     have hp0 : (Nat.factorial p : ℝ) ≠ 0 := by positivity
@@ -1786,26 +1783,13 @@ theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
     ring
   calc
     (∑ j ∈ Finset.range (r + 1),
-        (Nat.factorial p : ℝ)⁻¹ *
-          (Nat.factorial j : ℝ)⁻¹ *
+        (Nat.factorial j : ℝ)⁻¹ *
           (Nat.factorial (p - j) : ℝ)⁻¹ *
           ((-1 : ℝ) ^ j)) =
-      (Nat.factorial p : ℝ)⁻¹ *
-        (∑ j ∈ Finset.range (r + 1),
-          ((-1 : ℝ) ^ j) /
-            ((Nat.factorial (p - j) : ℝ) *
-              (Nat.factorial j : ℝ))) := by
+      (((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) /
+        (Nat.factorial p : ℝ)) := by
         simp_rw [hterm]
-        rw [Finset.mul_sum]
-    _ = (Nat.factorial p : ℝ)⁻¹ *
-        (((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) /
-          (Nat.factorial p : ℝ)) := by
-        rw [matrixExponentialAntiDiagonalCoefficient_sum p r hp hr]
-    _ = ((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) *
-        (Nat.factorial p : ℝ)⁻¹ := by
-        have hp0 : (Nat.factorial p : ℝ) ≠ 0 := by positivity
-        field_simp
-        ring
+        exact matrixExponentialAntiDiagonalCoefficient_sum p r hp hr
 
 /-- The finite Cauchy anti-diagonal is the corresponding factorial-scaled
 iterated commutator. This is the finite algebraic identification needed
