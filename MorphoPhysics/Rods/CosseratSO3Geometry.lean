@@ -1238,7 +1238,9 @@ theorem cosseratSO3CrossIterate_even
       (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n •
         cosseratSO3Cross v (cosseratSO3Cross v w) := by
   rw [show 2 * n + 2 = (2 * n + 1) + 1 by omega]
-  simp only [cosseratSO3CrossIterate]
+  change cosseratSO3Cross v (cosseratSO3CrossIterate v w (2 * n + 1)) =
+    (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n •
+      cosseratSO3Cross v (cosseratSO3Cross v w)
   rw [cosseratSO3CrossIterate_odd]
   ext i
   fin_cases i <;> simp [cosseratSO3Cross, Pi.smul_apply] <;> ring
