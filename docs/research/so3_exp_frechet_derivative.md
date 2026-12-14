@@ -252,3 +252,29 @@ Consequently, after factoring \(1/p!\), the expected finite anti-diagonal identi
 \]
 
 The index bijection and the two component identities are present and Lean CI-validated on head `0c1abf82b0ab7e60c541c611878929516fd360bb` (run [49209271514](https://github.com/p-rer/MorphoPhysics/actions/runs/49209271514)). The combined finite anti-diagonal theorem has **not** yet been added or proved; in particular, the scalar-factor extraction and natural-number exponent normalization still require a Lean proof. The infinite-series identity must not be considered established until that theorem and the subsequent summation over anti-diagonals are proved.
+
+## Progress update (2026-12-14, finite and infinite adjoint-series identities)
+
+The combined finite Cauchy anti-diagonal identity is now proved as
+`matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint`:
+\[
+\operatorname{AntiDiagonal}_p(A,H)
+=\frac{1}{p!}\operatorname{ad}_A^{p-1}(H),
+\qquad p>0.
+\]
+The proof combines the triangular reindexing, the finite factorial coefficient identity, and the right-index binomial expansion of the iterated commutator. The natural binomial coefficient is explicitly converted from `nsmul` to real scalar multiplication before the scalar factors are normalized; this distinction was the source of the intermediate Lean failures.
+
+The anti-diagonal identity has also been summed to establish
+`matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries`:
+\[
+\left(\sum_{n=0}^{\infty}
+D_n(A,H)\right)e^{-A}
+=
+\sum_{k=0}^{\infty}
+\frac{1}{(k+1)!}\operatorname{ad}_A^k(H),
+\]
+where `D_n(A,H)` is the (n)-th term of the Fréchet derivative series. Summability of the anti-diagonal sequence is obtained from the factorial majorant for the adjoint series, and the shift from degree (p>0) to commutator degree (p-1) is justified using the zero degree term.
+
+Lean CI passed on exact head `eed68588166510485c78b8d4830a30c2520b90df`, run [49252489627](https://github.com/p-rer/MorphoPhysics/actions/runs/49252489627). The finite and infinite matrix identities are therefore Lean-checked at that revision. The workflow's axiom-audit step is skipped by the current workflow configuration, so this run does not establish an axiom-audit result.
+
+Next, the matrix identity must be transported through the hat/vee correspondence to the vector cross-product series. The remaining mathematical work is the odd/even series reduction to the trigonometric closed form of the SO(3) left Jacobian, its inverse, and the concrete principal logarithm and differential on the open radius-\(\pi\) branch. Issue #101 remains open.
