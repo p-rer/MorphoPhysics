@@ -290,6 +290,42 @@ theorem matrixAdjointIterate_eq_binomial_sum_right
     have hsub : n - (n - m) = m := by omega
     rw [Nat.choose_symm hmn, hsub]
 
+/-- Reindex the triangular finite sum by the right-power index
+k = p - n and the resulting right matrix exponent r = i + k.
+The inverse map is (r,k) ↦ (p-k,r-k), with k ≤ r < p. -/
+theorem sum_range_range_reindex_right
+    {α : Type*} [AddCommMonoid α] (p : ℕ) (f : ℕ → ℕ → α) :
+    (∑ n ∈ Finset.range (p + 1), ∑ i ∈ Finset.range n, f n i) =
+      ∑ r ∈ Finset.range p, ∑ k ∈ Finset.range (r + 1),
+        f (p - k) (r - k) := by
+  classical
+  rw [Finset.sum_sigma', Finset.sum_sigma']
+  refine Finset.sum_bij
+    (fun x _ => ⟨x.2 + (p - x.1), p - x.1⟩) ?_ ?_ ?_ ?_
+  · intro x hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx ⊢
+    obtain ⟨hn, hi⟩ := hx
+    constructor
+    · omega
+    · omega
+  · intro x hx y hy hxy
+    simp only [Sigma.mk.injEq] at hxy
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx hy
+    omega
+  · intro y hy
+    simp only [Finset.mem_sigma, Finset.mem_range] at hy
+    obtain ⟨hr, hk⟩ := hy
+    refine ⟨⟨p - y.2, y.1 - y.2⟩, ?_, ?_⟩
+    · simp only [Finset.mem_sigma, Finset.mem_range]
+      omega
+    · simp only [Sigma.mk.injEq]
+      omega
+  · intro x hx
+    simp only [Finset.mem_sigma, Finset.mem_range] at hx
+    obtain ⟨hn, hi⟩ := hx
+    simp only [Sigma.mk.injEq]
+    omega
+
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
 def matrixAdjointSeriesTerm
