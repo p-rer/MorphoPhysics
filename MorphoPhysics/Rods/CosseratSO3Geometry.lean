@@ -1849,6 +1849,50 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
         congr 1
         ring
 
+
+/-- Multiplying the Fréchet derivative series by exp(-A) gives the
+absolutely convergent iterated-commutator series. The finite
+anti-diagonal identity above is summed using the factorial majorant. -/
+theorem matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) :
+    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
+        NormedSpace.exp (-A) =
+      ∑' k : ℕ, matrixAdjointSeriesTerm A H k := by
+  let antiDiagonal : ℕ → Matrix (Fin 3) (Fin 3) ℝ := fun p =>
+    ∑ kl ∈ antidiagonal p,
+      matrixExponentialDerivativeSeriesTerm A kl.1 H *
+        ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2
+  have hzero : antiDiagonal 0 = 0 := by
+    change
+      (∑ kl ∈ antidiagonal 0,
+        matrixExponentialDerivativeSeriesTerm A kl.1 H *
+          ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2) = 0
+    rw [matrixExponentialDerivativeSeries_antiDiagonal_eq_range]
+    simp [matrixExponentialDerivativeSeriesTerm]
+  have hsucc (p : ℕ) :
+      antiDiagonal (p + 1) = matrixAdjointSeriesTerm A H p := by
+    change
+      (∑ kl ∈ antidiagonal (p + 1),
+        matrixExponentialDerivativeSeriesTerm A kl.1 H *
+          ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2) =
+        matrixAdjointSeriesTerm A H p
+    rw [matrixExponentialDerivativeSeries_antiDiagonal_eq_range]
+    exact matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
+      A H (p + 1) (by omega)
+  have hsum : Summable antiDiagonal := by
+    rw [← summable_nat_add_iff 1]
+    simpa only [hsucc] using matrixAdjointSeriesTerm_summable A H
+  calc
+    (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
+        NormedSpace.exp (-A) = ∑' p : ℕ, antiDiagonal p := by
+      rw [matrixExponentialDerivativeSeries_mul_exp_neg_antiDiagonal]
+      rfl
+    _ = antiDiagonal 0 + ∑' p : ℕ, antiDiagonal (p + 1) :=
+      hsum.tsum_eq_zero_add
+    _ = ∑' k : ℕ, matrixAdjointSeriesTerm A H k := by
+      rw [hzero]
+      simp_rw [hsucc]
+
 end
 
 end MorphoPhysics.Rods
