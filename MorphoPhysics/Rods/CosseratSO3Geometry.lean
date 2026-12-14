@@ -1807,6 +1807,7 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
   rw [hfact, matrixAdjointIterate_eq_binomial_sum_right]
   simp only [hfact]
   rw [Finset.smul_sum]
+  simp_rw [← Nat.cast_smul_eq_nsmul ℝ, smul_smul]
   apply Finset.sum_congr rfl
   intro r hr
   have hrp : r < p := Finset.mem_range.mp hr
@@ -1845,8 +1846,6 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
           ((p - 1).choose r : ℝ) *
           ((-1 : ℝ) ^ r)) •
           (A ^ (p - 1 - r) * H * A ^ r) := by
-        rw [← Nat.cast_smul_eq_nsmul ℝ]
-        simp only [smul_smul]
         congr 1
         ring
 
