@@ -752,12 +752,24 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
     EMetric.instIsCountablyGeneratedUniformity
   letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
-  letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
-  letI : IsTopologicalAddGroup (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : UniformSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-    IsTopologicalAddGroup.rightUniformSpace _
+    (inferInstance : PseudoMetricSpace (Matrix (Fin 3) (Fin 3) ℝ)).toUniformSpace
   letI : IsUniformAddGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-    isUniformAddGroup_of_addCommGroup
+    IsUniformAddGroup.mk'
+      (Metric.uniformContinuous_iff.2 fun ε hε => by
+        refine ⟨ε / 2, by positivity, ?_⟩
+        intro x y hxy
+        rw [Prod.dist_eq] at hxy
+        have h₁ : dist x.1 y.1 < ε / 2 :=
+          lt_of_le_of_lt (le_max_left _ _) hxy
+        have h₂ : dist x.2 y.2 < ε / 2 :=
+          lt_of_le_of_lt (le_max_right _ _) hxy
+        calc
+          dist (x.1 + x.2) (y.1 + y.2) ≤
+              dist x.1 y.1 + dist x.2 y.2 := dist_add_add_le _ _ _ _
+          _ < ε := by linarith)
+      (Metric.uniformContinuous_iff.2 fun ε hε =>
+        ⟨ε, hε, fun x y hxy => by simpa only [dist_neg_neg] using hxy⟩)
   letI : FiniteDimensional ℝ (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     FiniteDimensional.completeSpace ℝ _
