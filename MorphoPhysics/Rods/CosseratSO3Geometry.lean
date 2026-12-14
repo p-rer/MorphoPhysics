@@ -751,7 +751,7 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
   letI : UniformSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     (inferInstance : EMetricSpace (Matrix (Fin 3) (Fin 3) ℝ)).toUniformSpace
   letI : Filter.IsCountablyGenerated (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
-    inferInstance
+    EMetric.instIsCountablyGeneratedUniformity
   letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   let R : ℝ := ‖A‖ + 1
