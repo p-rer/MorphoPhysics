@@ -1217,6 +1217,32 @@ theorem cosseratSO3CrossIterate_add_three
   simp only [cosseratSO3CrossIterate]
   rw [cosseratSO3Cross_triple_iterate]
 
+
+/-- Odd iterates of the adjoint cross-product operator are scalar multiples
+of the first cross product. -/
+theorem cosseratSO3CrossIterate_odd
+    (v w : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3CrossIterate v w (2 * n + 1) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n • cosseratSO3Cross v w := by
+  induction n with
+  | zero => simp [cosseratSO3CrossIterate]
+  | succ n ih =>
+      have hrec := cosseratSO3CrossIterate_add_three v w (2 * n)
+      rw [show 2 * (n + 1) + 1 = 2 * n + 3 by omega, hrec, ih]
+      simp [pow_succ, smul_smul, mul_comm, mul_left_comm, mul_assoc]
+
+/-- Positive even iterates are scalar multiples of the double cross product. -/
+theorem cosseratSO3CrossIterate_even
+    (v w : CosseratSO3Vector) (n : ℕ) :
+    cosseratSO3CrossIterate v w (2 * n + 2) =
+      (-(v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2)) ^ n •
+        cosseratSO3Cross v (cosseratSO3Cross v w) := by
+  rw [show 2 * n + 2 = (2 * n + 1) + 1 by omega]
+  simp only [cosseratSO3CrossIterate]
+  rw [cosseratSO3CrossIterate_odd]
+  ext i
+  fin_cases i <;> simp [cosseratSO3Cross, Pi.smul_apply] <;> ring
+
 /-- The square of the SO(3) hat matrix acts as
 v × (v × w) = v (v · w) - (v 0² + v 1² + v 2²) w. -/
 theorem cosseratSO3Hat_square_apply
