@@ -1754,6 +1754,8 @@ theorem matrixExponentialDerivativeSeriesTerm_mul_expTerm
   intro i hi
   simp only [mul_assoc]
   rw [← pow_add]
+  congr 1
+  ring
 
 
 end
