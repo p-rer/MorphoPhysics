@@ -744,7 +744,7 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
-  letI : IsCountablyGenerated (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
+  letI : Filter.IsCountablyGenerated (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
     inferInstance
   letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
