@@ -1673,7 +1673,7 @@ theorem matrixNegOnePow_eq_smul (n : ℕ) :
       simp
   | succ n ih =>
       rw [pow_succ, ih, pow_succ]
-      simp [Matrix.smul_one_eq_diagonal, diagonal_one,
+      simp [Matrix.smul_one_eq_diagonal, Matrix.diagonal_one,
         smul_mul_assoc, mul_smul_comm, smul_smul]
 
 /-- A natural power of a negated matrix is the corresponding real
