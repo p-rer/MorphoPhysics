@@ -1557,6 +1557,33 @@ def cosseratSO3CurvatureStrain
     (cosseratSO3RelativeEdgeRotation left right restRelative) hDomain i /
       restLength
 
+/-- Evaluating the n-th Fréchet derivative-series term in a direction
+exposes its finite sum of noncommutative matrix monomials. -/
+theorem matrixExponentialDerivativeSeriesTerm_apply
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    matrixExponentialDerivativeSeriesTerm A n H =
+      ((Nat.factorial n : ℝ)⁻¹) •
+        ∑ i ∈ Finset.range n, A ^ (n.pred - i) * H * A ^ i := by
+  simp [matrixExponentialDerivativeSeriesTerm,
+    ContinuousLinearMap.sum_apply,
+    ContinuousLinearMap.mulLeftRight_apply, mul_assoc]
+
+/-- Real-valued form of the finite coefficient identity used to collect
+one fixed monomial on a Cauchy anti-diagonal. The index p is the total
+anti-diagonal degree; r is the right-hand power of A. -/
+theorem matrixExponentialAntiDiagonalCoefficient_sum
+    (p r : ℕ) (hp : 0 < p) (hr : r < p) :
+    (∑ j ∈ Finset.range (r + 1),
+      ((-1 : ℝ) ^ j /
+        ((Nat.factorial (p - j) : ℝ) *
+          (Nat.factorial j : ℝ)))) =
+      (-1 : ℝ) ^ r * ( (p - 1).choose r : ℝ) /
+        (Nat.factorial p : ℝ) := by
+  have h := matrixAdjointSeriesCoefficient_sum (p - 1) r (by omega)
+  have hcast := congrArg (fun q : ℚ => (q : ℝ)) h
+  norm_cast at hcast
+  simpa [Nat.sub_add_cancel (by omega : 1 ≤ p)] using hcast
+
 end
 
 end MorphoPhysics.Rods
