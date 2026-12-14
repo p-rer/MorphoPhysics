@@ -324,33 +324,32 @@ theorem sum_range_range_reindex_right
       congrArg Sigma.snd hxy
     have hindex : x.1 = y.1 := by omega
     have hvalue : x.2 = y.2 := by omega
-    exact Sigma.ext hindex (HEq.of_eq hvalue)
+    exact Sigma.ext hindex (by cases hvalue; rfl)
   · intro y hy
     simp only [Finset.mem_sigma, Finset.mem_range] at hy
     obtain ⟨hr, hk⟩ := hy
     have hkle : y.2 ≤ y.1 := by omega
     have hrp : y.1 < p := hr
     have hkp : y.2 ≤ p := le_trans hkle (Nat.le_of_lt hrp)
-    have hsub : p - (p - y.2) = y.2 :=
-      Nat.sub_sub_cancel hkp
+    have hsub : p - (p - y.2) = y.2 := by omega
     refine ⟨⟨p - y.2, y.1 - y.2⟩, ?_, ?_⟩
     · simp only [Finset.mem_sigma, Finset.mem_range]
       constructor
       · exact Nat.lt_succ_of_le (Nat.sub_le _ _)
-      · exact Nat.sub_lt_sub_right hrp y.2
+      · exact Nat.sub_lt_sub_right hkle hrp
     · apply Sigma.ext
       · calc
           (y.1 - y.2) + (p - (p - y.2)) = (y.1 - y.2) + y.2 := by rw [hsub]
           _ = y.1 := Nat.sub_add_cancel hkle
-      · exact HEq.of_eq hsub
+      · rw [hsub]
+        exact HEq.rfl
   · intro x hx
     simp only [Finset.mem_sigma, Finset.mem_range] at hx
     obtain ⟨hn, hi⟩ := hx
     have hnle : x.1 ≤ p := by omega
-    have hfirst : p - (p - x.1) = x.1 :=
-      Nat.sub_sub_cancel hnle
+    have hfirst : p - (p - x.1) = x.1 := by omega
     have hsecond : (x.2 + (p - x.1)) - (p - x.1) = x.2 :=
-      Nat.sub_add_cancel (Nat.le_add_left _ _)
+      Nat.add_sub_cancel_right _ _
     rw [hfirst, hsecond]
 
 /-- The k-th term of the left-trivialized adjoint series, with
