@@ -1780,7 +1780,6 @@ theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
     have hj0 : (Nat.factorial j : ℝ) ≠ 0 := by positivity
     have hq0 : (Nat.factorial (p - j) : ℝ) ≠ 0 := by positivity
     field_simp
-    ring
   calc
     (∑ j ∈ Finset.range (r + 1),
         (Nat.factorial j : ℝ)⁻¹ *
@@ -1801,7 +1800,6 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
       matrixExponentialDerivativeSeriesTerm A n H *
         ((Nat.factorial (p - n) : ℝ)⁻¹) • (-A) ^ (p - n)) =
       matrixAdjointSeriesTerm A H (p - 1) := by
-  rw [matrixExponentialDerivativeSeries_antiDiagonal_eq_range]
   simp_rw [matrixExponentialDerivativeSeriesTerm_mul_expTerm]
   rw [sum_range_range_reindex_right]
   rw [matrixAdjointSeriesTerm]
