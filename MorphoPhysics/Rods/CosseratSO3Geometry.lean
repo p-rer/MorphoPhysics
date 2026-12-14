@@ -734,10 +734,6 @@ theorem matrixExponentialSeriesTerm_hasFDerivAt
   exact (hasFDerivAt_pow' (𝕜 := ℝ) (n := n) (x := A)).const_smul
     ((Nat.factorial n : ℝ)⁻¹)
 
-/-- The infinite matrix-exponential series is Fréchet differentiable
-at every real 3×3 matrix. The proof applies the uniform derivative
-majorant on an open norm ball and differentiates the exponential series
-term by term. -/
 /-- The matrix-exponential derivative operators form a summable
 series in the operator norm. This permits continuous evaluation to be
 commuted with the derivative-series sum. -/
@@ -756,6 +752,10 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
   intro n
   exact matrixExponentialDerivativeSeriesTerm_norm_le R hR A hA n
 
+/-- The infinite matrix-exponential series is Fréchet differentiable
+at every real 3×3 matrix. The proof applies the uniform derivative
+majorant on an open norm ball and differentiates the exponential series
+term by term. -/
 theorem matrixExponential_hasFDerivAt
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     HasFDerivAt
@@ -1415,9 +1415,6 @@ theorem cosseratSO3Hat_leftJacobian_eq_world_derivative
   apply cosseratSO3Hat_vee_of_skew
   exact cosseratSO3LeftTrivializedExponentialDerivative_skew v w
 
-/-- At zero rotation, the world-left-trivialized differential is
-the identity in rotation-vector coordinates. This fixes the normalization
-of the left Jacobian independently of its nonzero-angle closed form. -/
 /-- The SO(3) left Jacobian is the factorial-scaled series of
 iterated cross products. This is the vector-coordinate form of the
 matrix derivative-times-inverse identity. -/
@@ -1463,6 +1460,9 @@ theorem cosseratSO3LeftJacobian_eq_crossIterateSeries
       simp [matrixAdjointSeriesTerm, A, H,
         matrixAdjointIterate_hat_eq_crossIterate, cosseratSO3Vee_hat]
 
+/-- At zero rotation, the world-left-trivialized differential is
+the identity in rotation-vector coordinates. This fixes the normalization
+of the left Jacobian independently of its nonzero-angle closed form. -/
 theorem cosseratSO3LeftJacobian_zero :
     cosseratSO3LeftJacobian (0 : CosseratSO3Vector) =
       ContinuousLinearMap.id ℝ CosseratSO3Vector := by
