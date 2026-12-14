@@ -746,6 +746,11 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
+  letI : Filter.IsCountablyGenerated
+      (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
+    EMetric.instIsCountablyGeneratedUniformity
+  letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : IsTopologicalAddGroup (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : UniformSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
@@ -755,11 +760,6 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
   letI : FiniteDimensional ℝ (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     FiniteDimensional.completeSpace ℝ _
-  letI : Filter.IsCountablyGenerated
-      (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
-    EMetric.instIsCountablyGeneratedUniformity
-  letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
-  letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by
     dsimp [R]
