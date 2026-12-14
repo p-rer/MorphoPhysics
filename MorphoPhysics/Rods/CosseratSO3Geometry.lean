@@ -13,6 +13,7 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Sequences
+import Mathlib.Topology.EMetricSpace.Basic
 
 namespace MorphoPhysics.Rods
 
@@ -743,6 +744,9 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
+  letI : Filter.IsCountablyGenerated
+      (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
+    EMetric.instIsCountablyGeneratedUniformity
   letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) :=
     inferInstance
   letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
