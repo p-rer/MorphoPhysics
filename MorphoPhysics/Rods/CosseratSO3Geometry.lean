@@ -12,6 +12,7 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Metrizable.Basic
+import Mathlib.Topology.Metrizable.Uniformity
 import Mathlib.Topology.Sequences
 
 namespace MorphoPhysics.Rods
