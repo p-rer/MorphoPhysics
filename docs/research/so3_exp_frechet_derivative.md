@@ -207,7 +207,7 @@ The remaining immediate proof obligation is to combine the evaluated binomial su
 
 ## Progress update (2026-12-14, triangular anti-diagonal reindexing)
 
-The finite triangular index domain on anti-diagonal degree \(p\) is now reindexed by the right matrix-power index \(r\) and the inverse-exponential degree \(k\). The Lean lemma \`sum_range_range_reindex_right\` proves the bijection
+The finite triangular index domain on anti-diagonal degree \(p\) is now reindexed by the right matrix-power index \(r\) and the inverse-exponential degree \(k\). The Lean lemma `sum_range_range_reindex_right` proves the bijection
 \[
 0\le n\le p,\quad 0\le i<n
 \quad\longleftrightarrow\quad
@@ -235,7 +235,7 @@ The scalar coefficient on that monomial is
 \frac{(-1)^r}{p!}\binom{p-1}{r},
 \qquad 0\le r<p,
 \]
-which is exactly \`matrixExponentialAntiDiagonalCoefficient_sum\` instantiated at \((p,r)\). The right-index binomial expansion \`matrixAdjointIterate_eq_binomial_sum_right\` gives
+which is exactly `matrixExponentialAntiDiagonalCoefficient_sum` instantiated at \((p,r)\). The right-index binomial expansion `matrixAdjointIterate_eq_binomial_sum_right` gives
 \[
 \operatorname{ad}_A^{p-1}(H)
 =
@@ -251,4 +251,4 @@ Consequently, after factoring \(1/p!\), the expected finite anti-diagonal identi
 \texttt{matrixAdjointSeriesTerm}(A,H,p-1).
 \]
 
-The index bijection and the two component identities are present and Lean CI-validated on head \`0c1abf82b0ab7e60c541c611878929516fd360bb\` (run [49209271514](https://github.com/p-rer/MorphoPhysics/actions/runs/49209271514)). The combined finite anti-diagonal theorem has **not** yet been added or proved; in particular, the scalar-factor extraction and natural-number exponent normalization still require a Lean proof. The infinite-series identity must not be considered established until that theorem and the subsequent summation over anti-diagonals are proved.
+The index bijection and the two component identities are present and Lean CI-validated on head `0c1abf82b0ab7e60c541c611878929516fd360bb` (run [49209271514](https://github.com/p-rer/MorphoPhysics/actions/runs/49209271514)). The combined finite anti-diagonal theorem has **not** yet been added or proved; in particular, the scalar-factor extraction and natural-number exponent normalization still require a Lean proof. The infinite-series identity must not be considered established until that theorem and the subsequent summation over anti-diagonals are proved.
