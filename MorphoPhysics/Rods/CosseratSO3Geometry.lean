@@ -1564,7 +1564,7 @@ theorem matrixExponentialDerivativeSeriesTerm_apply
     matrixExponentialDerivativeSeriesTerm A n H =
       ((Nat.factorial n : ℝ)⁻¹) •
         ∑ i ∈ Finset.range n, A ^ (n.pred - i) * H * A ^ i := by
-  change ((matrixExponentialDerivativeSeriesTerm A n : _ →ₗ[ℝ] _) H) = _
+  change ((matrixExponentialDerivativeSeriesTerm A n).toLinearMap H) = _
   rw [matrixExponentialDerivativeSeriesTerm,
     ContinuousLinearMap.toLinearMap_smul,
     ContinuousLinearMap.toLinearMap_sum]
