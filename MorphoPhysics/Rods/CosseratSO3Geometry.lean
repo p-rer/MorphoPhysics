@@ -1453,51 +1453,6 @@ theorem cosseratSO3Hat_leftJacobian_eq_world_derivative
   apply cosseratSO3Hat_vee_of_skew
   exact cosseratSO3LeftTrivializedExponentialDerivative_skew v w
 
-/-- The SO(3) left Jacobian is the factorial-scaled series of
-iterated cross products. This is the vector-coordinate form of the
-matrix derivative-times-inverse identity. -/
-theorem cosseratSO3LeftJacobian_eq_crossIterateSeries
-    (v w : CosseratSO3Vector) :
-    cosseratSO3LeftJacobian v w =
-      ∑' k : ℕ,
-        ((Nat.factorial (k + 1) : ℝ)⁻¹) •
-          cosseratSO3CrossIterate v w k := by
-  let A : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat v
-  let H : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat w
-  have hDsum : Summable (matrixExponentialDerivativeSeriesTerm A) :=
-    matrixExponentialDerivativeSeriesTerm_summable A
-  have hEval :
-      (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H =
-        ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H :=
-    tsum_apply hDsum H
-  have hAdjSum : Summable (matrixAdjointSeriesTerm A H) :=
-    matrixAdjointSeriesTerm_summable A H
-  have hMatrix :
-      cosseratSO3Hat (cosseratSO3LeftJacobian v w) =
-        ∑' k : ℕ, matrixAdjointSeriesTerm A H k := by
-    rw [cosseratSO3Hat_leftJacobian_eq_world_derivative]
-    change
-      1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
-        (NormedSpace.exp A)⁻¹ =
-        ∑' k : ℕ, matrixAdjointSeriesTerm A H k
-    rw [one_mul, hEval, ← Matrix.exp_neg A]
-    exact matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries A H
-  calc
-    cosseratSO3LeftJacobian v w =
-        cosseratSO3VeeCLM (cosseratSO3Hat (cosseratSO3LeftJacobian v w)) :=
-      (cosseratSO3Vee_hat (cosseratSO3LeftJacobian v w)).symm
-    _ = cosseratSO3VeeCLM (∑' k : ℕ, matrixAdjointSeriesTerm A H k) := by
-      rw [hMatrix]
-    _ = ∑' k : ℕ, cosseratSO3VeeCLM (matrixAdjointSeriesTerm A H k) :=
-      cosseratSO3VeeCLM.map_tsum hAdjSum
-    _ = ∑' k : ℕ,
-        ((Nat.factorial (k + 1) : ℝ)⁻¹) •
-          cosseratSO3CrossIterate v w k := by
-      apply tsum_congr
-      intro k
-      simp [matrixAdjointSeriesTerm, A, H,
-        matrixAdjointIterate_hat_eq_crossIterate, cosseratSO3Vee_hat]
-
 /-- At zero rotation, the world-left-trivialized differential is
 the identity in rotation-vector coordinates. This fixes the normalization
 of the left Jacobian independently of its nonzero-angle closed form. -/
@@ -1998,5 +1953,51 @@ theorem matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries
       simp
 
 end
+
+
+/-- The SO(3) left Jacobian is the factorial-scaled series of
+iterated cross products. This is the vector-coordinate form of the
+matrix derivative-times-inverse identity. -/
+theorem cosseratSO3LeftJacobian_eq_crossIterateSeries
+    (v w : CosseratSO3Vector) :
+    cosseratSO3LeftJacobian v w =
+      ∑' k : ℕ,
+        ((Nat.factorial (k + 1) : ℝ)⁻¹) •
+          cosseratSO3CrossIterate v w k := by
+  let A : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat v
+  let H : Matrix (Fin 3) (Fin 3) ℝ := cosseratSO3Hat w
+  have hDsum : Summable (matrixExponentialDerivativeSeriesTerm A) :=
+    matrixExponentialDerivativeSeriesTerm_summable A
+  have hEval :
+      (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H =
+        ∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H :=
+    tsum_apply hDsum H
+  have hAdjSum : Summable (matrixAdjointSeriesTerm A H) :=
+    matrixAdjointSeriesTerm_summable A H
+  have hMatrix :
+      cosseratSO3Hat (cosseratSO3LeftJacobian v w) =
+        ∑' k : ℕ, matrixAdjointSeriesTerm A H k := by
+    rw [cosseratSO3Hat_leftJacobian_eq_world_derivative]
+    change
+      1 * ((∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n) H) *
+        (NormedSpace.exp A)⁻¹ =
+        ∑' k : ℕ, matrixAdjointSeriesTerm A H k
+    rw [one_mul, hEval, ← Matrix.exp_neg A]
+    exact matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries A H
+  calc
+    cosseratSO3LeftJacobian v w =
+        cosseratSO3VeeCLM (cosseratSO3Hat (cosseratSO3LeftJacobian v w)) :=
+      (cosseratSO3Vee_hat (cosseratSO3LeftJacobian v w)).symm
+    _ = cosseratSO3VeeCLM (∑' k : ℕ, matrixAdjointSeriesTerm A H k) := by
+      rw [hMatrix]
+    _ = ∑' k : ℕ, cosseratSO3VeeCLM (matrixAdjointSeriesTerm A H k) :=
+      cosseratSO3VeeCLM.map_tsum hAdjSum
+    _ = ∑' k : ℕ,
+        ((Nat.factorial (k + 1) : ℝ)⁻¹) •
+          cosseratSO3CrossIterate v w k := by
+      apply tsum_congr
+      intro k
+      simp [matrixAdjointSeriesTerm, A, H,
+        matrixAdjointIterate_hat_eq_crossIterate, cosseratSO3Vee_hat]
 
 end MorphoPhysics.Rods
