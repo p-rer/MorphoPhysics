@@ -1845,7 +1845,7 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
           ((p - 1).choose r : ℝ) *
           ((-1 : ℝ) ^ r)) •
           (A ^ (p - 1 - r) * H * A ^ r) := by
-        rw [← smul_assoc, smul_eq_mul, ← smul_assoc, smul_eq_mul]
+        rw [← smul_assoc, smul_eq_mul]
         congr 1
         ring
 
@@ -1869,6 +1869,7 @@ theorem matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries
           ((Nat.factorial kl.2 : ℝ)⁻¹) • (-A) ^ kl.2) = 0
     rw [matrixExponentialDerivativeSeries_antiDiagonal_eq_range]
     simp [matrixExponentialDerivativeSeriesTerm]
+    rfl
   have hsucc (p : ℕ) :
       antiDiagonal (p + 1) = matrixAdjointSeriesTerm A H p := by
     change
@@ -1886,12 +1887,12 @@ theorem matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries
     (∑' n : ℕ, matrixExponentialDerivativeSeriesTerm A n H) *
         NormedSpace.exp (-A) = ∑' p : ℕ, antiDiagonal p := by
       rw [matrixExponentialDerivativeSeries_mul_exp_neg_antiDiagonal]
-      rfl
     _ = antiDiagonal 0 + ∑' p : ℕ, antiDiagonal (p + 1) :=
       hsum.tsum_eq_zero_add
     _ = ∑' k : ℕ, matrixAdjointSeriesTerm A H k := by
       rw [hzero]
       simp_rw [hsucc]
+      simp
 
 end
 
