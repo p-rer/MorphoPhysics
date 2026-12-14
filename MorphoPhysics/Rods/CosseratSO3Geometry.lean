@@ -1764,14 +1764,14 @@ scalar factors produced by the derivative/inverse-exponential product. -/
 theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
     (p r : ℕ) (hp : 0 < p) (hr : r < p) :
     (∑ j ∈ Finset.range (r + 1),
-      ((Nat.factorial j : ℝ)⁻¹ *
-        (Nat.factorial (p - j) : ℝ)⁻¹ *
+      ((Nat.factorial (p - j) : ℝ)⁻¹ *
+        (Nat.factorial j : ℝ)⁻¹ *
         ((-1 : ℝ) ^ j))) =
       ((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) *
         (Nat.factorial p : ℝ)⁻¹ := by
   have hterm (j : ℕ) :
-      (Nat.factorial j : ℝ)⁻¹ *
-          (Nat.factorial (p - j) : ℝ)⁻¹ *
+      (Nat.factorial (p - j) : ℝ)⁻¹ *
+          (Nat.factorial j : ℝ)⁻¹ *
           ((-1 : ℝ) ^ j) =
         (((-1 : ℝ) ^ j) /
             ((Nat.factorial (p - j) : ℝ) *
@@ -1782,8 +1782,8 @@ theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
     field_simp
   calc
     (∑ j ∈ Finset.range (r + 1),
-        (Nat.factorial j : ℝ)⁻¹ *
-          (Nat.factorial (p - j) : ℝ)⁻¹ *
+        (Nat.factorial (p - j) : ℝ)⁻¹ *
+          (Nat.factorial j : ℝ)⁻¹ *
           ((-1 : ℝ) ^ j)) =
       (((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) /
         (Nat.factorial p : ℝ)) := by
@@ -1845,6 +1845,7 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
           ((p - 1).choose r : ℝ) *
           ((-1 : ℝ) ^ r)) •
           (A ^ (p - 1 - r) * H * A ^ r) := by
+        rw [smul_smul, smul_smul]
         congr 1
         ring
 
