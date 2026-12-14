@@ -1747,7 +1747,7 @@ theorem matrixExponentialDerivativeSeriesTerm_mul_expTerm
           (A ^ (n.pred - i) * H * A ^ (i + (p - n))) := by
   rw [matrixExponentialDerivativeSeriesTerm_apply]
   rw [Finset.smul_sum, matrixNegPow_eq_smul]
-  simp_rw [smul_mul_assoc, mul_smul_comm, smul_smul]
+  simp only [smul_mul_assoc, mul_smul_comm, smul_smul]
   apply Finset.sum_congr rfl
   intro i hi
   simp only [mul_assoc]
