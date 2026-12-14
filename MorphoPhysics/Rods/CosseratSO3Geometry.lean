@@ -1692,7 +1692,7 @@ theorem matrixExponentialAntiDiagonal_exponents
       (r - k) + k = r := by
   constructor
   · have hkp : k < p := lt_of_le_of_lt hk hr
-    have hpred : (p - k).pred = p - k - 1 := by omega
+    have hpred : (p - k).pred = p - k - 1 := by simp [Nat.pred_eq_sub_one]
     rw [hpred]
     omega
   · exact Nat.sub_add_cancel hk
