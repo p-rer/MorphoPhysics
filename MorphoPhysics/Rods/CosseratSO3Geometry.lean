@@ -1656,6 +1656,19 @@ def cosseratSO3CurvatureStrain
     (cosseratSO3RelativeEdgeRotation left right restRelative) hDomain i /
       restLength
 
+/-- A natural power of a negated matrix is the corresponding
+real scalar sign times the power of the original matrix. -/
+theorem matrixNegPow_eq_smul
+    (A : Matrix (Fin 3) (Fin 3) ℝ) (n : ℕ) :
+    (-A) ^ n = ((-1 : ℝ) ^ n) • A ^ n := by
+  induction n with
+  | zero =>
+      simp
+  | succ n ih =>
+      rw [pow_succ, ih, neg_eq_neg_one_smul, pow_succ]
+      rw [smul_mul_assoc, mul_smul_comm, smul_smul]
+      simp [pow_succ, mul_comm, mul_left_comm, mul_assoc]
+
 /-- Evaluating the n-th Fréchet derivative-series term in a direction
 exposes its finite sum of noncommutative matrix monomials. -/
 theorem matrixExponentialDerivativeSeriesTerm_apply
