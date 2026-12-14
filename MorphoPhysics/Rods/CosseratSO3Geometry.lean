@@ -1758,6 +1758,78 @@ theorem matrixExponentialDerivativeSeriesTerm_mul_expTerm
   ring
 
 
+
+/-- The coefficient identity in inverse-factorial form, matching the
+scalar factors produced by the derivative/inverse-exponential product. -/
+theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
+    (p r : ℕ) (hp : 0 < p) (hr : r < p) :
+    (∑ j ∈ Finset.range (r + 1),
+      ((Nat.factorial p : ℝ)⁻¹ *
+        (Nat.factorial j : ℝ)⁻¹ *
+        (Nat.factorial (p - j) : ℝ)⁻¹ *
+        ((-1 : ℝ) ^ j))) =
+      ((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) *
+        (Nat.factorial p : ℝ)⁻¹ := by
+  have hterm (j : ℕ) :
+      (Nat.factorial p : ℝ)⁻¹ *
+          (Nat.factorial j : ℝ)⁻¹ *
+          (Nat.factorial (p - j) : ℝ)⁻¹ *
+          ((-1 : ℝ) ^ j) =
+        (Nat.factorial p : ℝ)⁻¹ *
+          (((-1 : ℝ) ^ j) /
+            ((Nat.factorial (p - j) : ℝ) *
+              (Nat.factorial j : ℝ))) := by
+    have hp0 : (Nat.factorial p : ℝ) ≠ 0 := by positivity
+    have hj0 : (Nat.factorial j : ℝ) ≠ 0 := by positivity
+    have hq0 : (Nat.factorial (p - j) : ℝ) ≠ 0 := by positivity
+    field_simp
+    ring
+  calc
+    (∑ j ∈ Finset.range (r + 1),
+        (Nat.factorial p : ℝ)⁻¹ *
+          (Nat.factorial j : ℝ)⁻¹ *
+          (Nat.factorial (p - j) : ℝ)⁻¹ *
+          ((-1 : ℝ) ^ j)) =
+      (Nat.factorial p : ℝ)⁻¹ *
+        (∑ j ∈ Finset.range (r + 1),
+          ((-1 : ℝ) ^ j) /
+            ((Nat.factorial (p - j) : ℝ) *
+              (Nat.factorial j : ℝ))) := by
+        simp_rw [hterm]
+        rw [Finset.mul_sum]
+    _ = (Nat.factorial p : ℝ)⁻¹ *
+        (((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) /
+          (Nat.factorial p : ℝ)) := by
+        rw [matrixExponentialAntiDiagonalCoefficient_sum p r hp hr]
+    _ = ((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) *
+        (Nat.factorial p : ℝ)⁻¹ := by
+        have hp0 : (Nat.factorial p : ℝ) ≠ 0 := by positivity
+        field_simp
+        ring
+
+/-- The finite Cauchy anti-diagonal is the corresponding factorial-scaled
+iterated commutator. This is the finite algebraic identification needed
+before summing over all anti-diagonal degrees. -/
+theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
+    (A H : Matrix (Fin 3) (Fin 3) ℝ) (p : ℕ) (hp : 0 < p) :
+    (∑ n ∈ Finset.range (p + 1),
+      matrixExponentialDerivativeSeriesTerm A n H *
+        ((Nat.factorial (p - n) : ℝ)⁻¹) • (-A) ^ (p - n)) =
+      matrixAdjointSeriesTerm A H (p - 1) := by
+  rw [matrixExponentialDerivativeSeries_antiDiagonal_eq_range]
+  simp_rw [matrixExponentialDerivativeSeriesTerm_mul_expTerm]
+  rw [sum_range_range_reindex_right]
+  rw [matrixAdjointSeriesTerm]
+  have hfact : p - 1 + 1 = p := Nat.sub_add_cancel (by omega)
+  rw [hfact, matrixAdjointIterate_eq_binomial_sum_right]
+  simp_rw [Finset.smul_sum, smul_smul]
+  apply Finset.sum_congr rfl
+  intro r hr
+  have hrp : r < p := Finset.mem_range.mp hr
+  rw [Finset.sum_smul]
+  apply congrArg (fun c : ℝ => c • (A ^ (p - 1 - r) * H * A ^ r))
+  rw [matrixExponentialAntiDiagonalCoefficient_sum_inv p r hp hrp]
+
 end
 
 end MorphoPhysics.Rods
