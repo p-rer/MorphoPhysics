@@ -1789,7 +1789,8 @@ theorem matrixExponentialAntiDiagonalCoefficient_sum_inv
       (((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) /
         (Nat.factorial p : ℝ)) := by
         simp_rw [hterm]
-        exact matrixExponentialAntiDiagonalCoefficient_sum p r hp hr
+        simpa [div_eq_mul_inv, mul_assoc] using
+          (matrixExponentialAntiDiagonalCoefficient_sum p r hp hr)
 
 /-- The finite Cauchy anti-diagonal is the corresponding factorial-scaled
 iterated commutator. This is the finite algebraic identification needed
@@ -1810,9 +1811,41 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
   apply Finset.sum_congr rfl
   intro r hr
   have hrp : r < p := Finset.mem_range.mp hr
-  rw [Finset.sum_smul]
-  apply congrArg (fun c : ℝ => c • (A ^ (p - 1 - r) * H * A ^ r))
-  rw [matrixExponentialAntiDiagonalCoefficient_sum_inv p r hp hrp]
+  calc
+    (∑ k ∈ Finset.range (r + 1),
+        (((Nat.factorial (p - k) : ℝ)⁻¹) *
+          ((Nat.factorial k : ℝ)⁻¹) *
+          ((-1 : ℝ) ^ k)) •
+          (A ^ ((p - k).pred - (r - k)) * H *
+            A ^ ((r - k) + k))) =
+      (∑ k ∈ Finset.range (r + 1),
+        (((Nat.factorial (p - k) : ℝ)⁻¹) *
+          ((Nat.factorial k : ℝ)⁻¹) *
+          ((-1 : ℝ) ^ k)) •
+          (A ^ (p - 1 - r) * H * A ^ r)) := by
+        apply Finset.sum_congr rfl
+        intro k hk
+        have hkr : k ≤ r :=
+          Nat.le_of_lt_succ (Finset.mem_range.mp hk)
+        obtain ⟨hleft, hright⟩ :=
+          matrixExponentialAntiDiagonal_exponents p r k hrp hkr
+        rw [hleft, hright]
+    _ = (∑ k ∈ Finset.range (r + 1),
+          ((Nat.factorial (p - k) : ℝ)⁻¹) *
+            ((Nat.factorial k : ℝ)⁻¹) *
+            ((-1 : ℝ) ^ k)) •
+          (A ^ (p - 1 - r) * H * A ^ r) := by
+        rw [Finset.sum_smul]
+    _ = (((-1 : ℝ) ^ r * ((p - 1).choose r : ℝ)) *
+          (Nat.factorial p : ℝ)⁻¹) •
+          (A ^ (p - 1 - r) * H * A ^ r) := by
+        rw [matrixExponentialAntiDiagonalCoefficient_sum_inv p r hp hrp]
+    _ = ((Nat.factorial p : ℝ)⁻¹ *
+          ((p - 1).choose r : ℝ) *
+          ((-1 : ℝ) ^ r)) •
+          (A ^ (p - 1 - r) * H * A ^ r) := by
+        congr 1
+        ring
 
 end
 
