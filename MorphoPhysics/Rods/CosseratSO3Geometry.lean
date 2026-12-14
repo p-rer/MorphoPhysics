@@ -14,6 +14,8 @@ import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
+import Mathlib.Topology.Sequences
+import Mathlib.Topology.EMetricSpace.Basic
 
 namespace MorphoPhysics.Rods
 
@@ -744,25 +746,20 @@ commuted with the derivative-series sum. -/
 theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
-  letI : AddCommGroup
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-    (inferInstance : Ring
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ)).toAddGroupWithOne.toAddGroup
-  letI : IsTopologicalAddGroup
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-    inferInstance
-  letI : UniformSpace
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  letI : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : IsTopologicalAddGroup (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : UniformSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     IsTopologicalAddGroup.rightUniformSpace _
-  letI : IsUniformAddGroup
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  letI : IsUniformAddGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
     isUniformAddGroup_of_addCommGroup
-  letI : FiniteDimensional ℝ
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
-    ContinuousLinearMap.finiteDimensional
-  letI : CompleteSpace
-      (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  letI : FiniteDimensional ℝ (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     FiniteDimensional.completeSpace ℝ _
+  letI : Filter.IsCountablyGenerated
+      (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
+    EMetric.instIsCountablyGeneratedUniformity
+  letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
+  letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   let R : ℝ := ‖A‖ + 1
   have hR : 0 ≤ R := by
     dsimp [R]
