@@ -11,8 +11,7 @@ import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
-import Mathlib.Topology.Metrizable.Basic
-import Mathlib.Topology.Metrizable.Uniformity
+import Mathlib.Topology.UniformSpace.Cauchy
 import Mathlib.Topology.EMetricSpace.Defs
 import Mathlib.Topology.Sequences
 
@@ -746,8 +745,6 @@ theorem matrixExponentialDerivativeSeriesTerm_summable
     (A : Matrix (Fin 3) (Fin 3) ℝ) :
     Summable (matrixExponentialDerivativeSeriesTerm A) := by
   letI : IsCountablyGenerated (uniformity (Matrix (Fin 3) (Fin 3) ℝ)) :=
-    inferInstance
-  letI : TopologicalSpace.PseudoMetrizableSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
     inferInstance
   letI : FirstCountableTopology (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
   letI : SequentialSpace (Matrix (Fin 3) (Fin 3) ℝ) := inferInstance
