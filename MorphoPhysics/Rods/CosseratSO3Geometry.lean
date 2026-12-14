@@ -273,14 +273,22 @@ theorem matrixAdjointIterate_eq_binomial_sum_right
       have hm' := Finset.mem_range.mp hm
       omega)
   · intro m₁ hm₁ m₂ hm₂ heq
+    have h₁ : m₁ ≤ n :=
+      Nat.le_of_lt_succ (Finset.mem_range.mp hm₁)
+    have h₂ : m₂ ≤ n :=
+      Nat.le_of_lt_succ (Finset.mem_range.mp hm₂)
     omega
   · intro r hr
-    have hrn : r ≤ n := by omega
-    refine ⟨n - r, Finset.mem_range.mpr (by omega), ?_⟩
-    simp [Nat.sub_sub_cancel hrn]
+    have hrn : r ≤ n :=
+      Nat.le_of_lt_succ (Finset.mem_range.mp hr)
+    refine ⟨n - r,
+      Finset.mem_range.mpr (Nat.lt_succ_of_le (Nat.sub_le _ _)), ?_⟩
+    omega
   · intro m hm
-    have hmn : m ≤ n := by omega
-    simp [Nat.choose_symm hmn, Nat.sub_sub_cancel hmn]
+    have hmn : m ≤ n :=
+      Nat.le_of_lt_succ (Finset.mem_range.mp hm)
+    have hsub : n - (n - m) = m := by omega
+    rw [Nat.choose_symm hmn, hsub]
 
 /-- The k-th term of the left-trivialized adjoint series, with
 coefficient 1/(k+1)!. -/
