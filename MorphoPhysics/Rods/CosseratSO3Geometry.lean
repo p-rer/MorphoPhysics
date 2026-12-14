@@ -1843,8 +1843,8 @@ theorem matrixExponentialDerivativeSeries_antiDiagonal_eq_adjoint
           (A ^ (p - 1 - r) * H * A ^ r) := by
         rw [matrixExponentialAntiDiagonalCoefficient_sum_inv p r hp hrp]
     _ = ((Nat.factorial p : ℝ)⁻¹ *
-          ((p - 1).choose r : ℝ) *
-          ((-1 : ℝ) ^ r)) •
+          (((p - 1).choose r : ℝ) *
+            ((-1 : ℝ) ^ r))) •
           (A ^ (p - 1 - r) * H * A ^ r) := by
         apply congrArg (fun c : ℝ =>
           c • (A ^ (p - 1 - r) * H * A ^ r))
