@@ -2297,7 +2297,7 @@ theorem cosseratSO3LeftJacobian_apply_inverseClosedForm
       (-((1 / 2 : ℝ))) + a * (1 - c * θ ^ 2) + b * (θ ^ 2 / 2) = 0 := by
     dsimp [a, b, c]
     field_simp [hθne, hSinNe]
-    linear_combination θ * (Real.sin_sq_add_cos_sq θ)
+    linear_combination (2 * θ) * (Real.sin_sq_add_cos_sq θ)
   have hcoeff2 :
       c - a / 2 + b * (1 - c * θ ^ 2) = 0 := by
     dsimp [a, b, c]
@@ -2308,7 +2308,7 @@ theorem cosseratSO3LeftJacobian_apply_inverseClosedForm
       cosseratSO3LeftJacobian v x =
         x + a • cosseratSO3Cross v x +
           b • cosseratSO3Cross v (cosseratSO3Cross v x) := by
-    simpa [θ, a, b] using hclosed
+    simpa only [θ, a, b, add_assoc] using hclosed
   rw [hclosed', hK2x, hKx]
   calc
     x + a • ((1 - c * θ ^ 2) • Kw + (-((1 / 2 : ℝ))) • K2w) +
