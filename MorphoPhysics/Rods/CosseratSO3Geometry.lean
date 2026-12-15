@@ -2100,4 +2100,55 @@ theorem cosseratSO3LeftJacobian_scalarSeries_smul
     (ContinuousLinearMap.toSpanSingleton ℝ v).continuous
 
 
+/-- The odd-indexed terms of the left-Jacobian adjoint series sum to the
+first-cross-product coefficient in the nonzero-angle closed form. -/
+theorem cosseratSO3LeftJacobian_crossIterate_odd_hasSum
+    (v w : CosseratSO3Vector) (hθ : cosseratSO3Angle v ≠ 0) :
+    HasSum
+      (fun n : ℕ =>
+        ((Nat.factorial (2 * n + 2) : ℝ)⁻¹) •
+          cosseratSO3CrossIterate v w (2 * n + 1))
+      (((1 - Real.cos (cosseratSO3Angle v)) /
+        cosseratSO3Angle v ^ 2) • cosseratSO3Cross v w) := by
+  have hcoeff :=
+    cosseratSO3LeftJacobian_evenCoefficient_hasSum
+      (cosseratSO3Angle v) hθ
+  have hvector :=
+    cosseratSO3LeftJacobian_scalarSeries_smul
+      (cosseratSO3Cross v w) hcoeff
+  convert hvector using 1
+  · ext n
+    rw [cosseratSO3CrossIterate_odd, ← cosseratSO3Angle_sq]
+    simp only [div_eq_mul_inv, smul_smul]
+    congr 1
+    ring
+  · rfl
+
+/-- The positive even-indexed terms of the left-Jacobian adjoint series
+sum to the double-cross-product coefficient in the nonzero-angle
+closed form. -/
+theorem cosseratSO3LeftJacobian_crossIterate_even_hasSum
+    (v w : CosseratSO3Vector) (hθ : cosseratSO3Angle v ≠ 0) :
+    HasSum
+      (fun n : ℕ =>
+        ((Nat.factorial (2 * n + 3) : ℝ)⁻¹) •
+          cosseratSO3CrossIterate v w (2 * n + 2))
+      (((cosseratSO3Angle v - Real.sin (cosseratSO3Angle v)) /
+        cosseratSO3Angle v ^ 3) •
+        cosseratSO3Cross v (cosseratSO3Cross v w)) := by
+  have hcoeff :=
+    cosseratSO3LeftJacobian_oddCoefficient_hasSum
+      (cosseratSO3Angle v) hθ
+  have hvector :=
+    cosseratSO3LeftJacobian_scalarSeries_smul
+      (cosseratSO3Cross v (cosseratSO3Cross v w)) hcoeff
+  convert hvector using 1
+  · ext n
+    rw [cosseratSO3CrossIterate_even, ← cosseratSO3Angle_sq]
+    simp only [div_eq_mul_inv, smul_smul]
+    congr 1
+    ring
+  · rfl
+
+
 end MorphoPhysics.Rods
