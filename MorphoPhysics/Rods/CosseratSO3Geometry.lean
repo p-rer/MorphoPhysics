@@ -1128,17 +1128,29 @@ theorem cosseratSO3Angle_eq_zero_iff (v : CosseratSO3Vector) :
       have h0sq : v 0 ^ 2 = 0 := by
         dsimp [cosseratSO3SquaredAngle] at hsum
         nlinarith [sq_nonneg (v 1), sq_nonneg (v 2)]
-      exact pow_eq_zero h0sq
+      have hmul : v 0 * v 0 = 0 := by
+        simpa [pow_two] using h0sq
+      rcases mul_eq_zero.mp hmul with h | h
+      · exact h
+      · exact h
     have h1 : v 1 = 0 := by
       have h1sq : v 1 ^ 2 = 0 := by
         dsimp [cosseratSO3SquaredAngle] at hsum
         nlinarith [sq_nonneg (v 0), sq_nonneg (v 2)]
-      exact pow_eq_zero h1sq
+      have hmul : v 1 * v 1 = 0 := by
+        simpa [pow_two] using h1sq
+      rcases mul_eq_zero.mp hmul with h | h
+      · exact h
+      · exact h
     have h2 : v 2 = 0 := by
       have h2sq : v 2 ^ 2 = 0 := by
         dsimp [cosseratSO3SquaredAngle] at hsum
         nlinarith [sq_nonneg (v 0), sq_nonneg (v 1)]
-      exact pow_eq_zero h2sq
+      have hmul : v 2 * v 2 = 0 := by
+        simpa [pow_two] using h2sq
+      rcases mul_eq_zero.mp hmul with h | h
+      · exact h
+      · exact h
     ext i
     fin_cases i <;> assumption
   · rintro rfl
@@ -2488,15 +2500,16 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse
       cosseratSO3LeftJacobian_apply_closedForm_leftInverse v w hθ hSin⟩
 
 
-/-- Removable-extension value of the quadratic coefficient in the inverse
-left-Jacobian formula. At zero the value is the analytic limit 1/12; away
-from zero the usual trigonometric expression is used. -/
+/-- Piecewise value of the quadratic coefficient in the inverse
+left-Jacobian formula. At zero it is assigned the analytic removable-limit
+value 1/12; away from zero the trigonometric expression is used. Continuity
+of this scalar extension is not asserted here. -/
 def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
   if θ = 0 then (1 / 12 : ℝ)
   else 1 / θ ^ 2 - (1 + Real.cos θ) / (2 * θ * Real.sin θ)
 
-/-- The inverse-Jacobian candidate with its quadratic coefficient extended
-at zero by the removable value 1/12. -/
+/-- The inverse-Jacobian candidate using the piecewise coefficient, whose
+zero-angle value is assigned to the analytic removable limit 1/12. -/
 def cosseratSO3LeftJacobianInverseCandidate
     (v w : CosseratSO3Vector) : CosseratSO3Vector :=
   w + (-((1 / 2 : ℝ))) • cosseratSO3Cross v w +
