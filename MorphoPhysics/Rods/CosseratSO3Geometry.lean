@@ -2324,4 +2324,109 @@ theorem cosseratSO3LeftJacobian_apply_inverseClosedForm
     _ = w := by rw [hcoeff1, hcoeff2]; simp
 
 
+/-- The same closed-form candidate is also a left inverse of the exact
+world-left SO(3) Jacobian on the non-singular trigonometric domain.
+Together with the right-inverse theorem, this establishes the
+two-sided inverse action. -/
+theorem cosseratSO3LeftJacobian_apply_closedForm_leftInverse
+    (v w : CosseratSO3Vector)
+    (hθ : cosseratSO3Angle v ≠ 0)
+    (hSin : Real.sin (cosseratSO3Angle v) ≠ 0) :
+    cosseratSO3LeftJacobian v w +
+      (-((1 / 2 : ℝ))) •
+        cosseratSO3Cross v (cosseratSO3LeftJacobian v w) +
+      ((1 / cosseratSO3Angle v ^ 2) -
+        (1 + Real.cos (cosseratSO3Angle v)) /
+          (2 * cosseratSO3Angle v * Real.sin (cosseratSO3Angle v))) •
+        cosseratSO3Cross v (cosseratSO3Cross v (cosseratSO3LeftJacobian v w)) = w := by
+  let θ := cosseratSO3Angle v
+  let a := (1 - Real.cos θ) / θ ^ 2
+  let b := (θ - Real.sin θ) / θ ^ 3
+  let c := 1 / θ ^ 2 - (1 + Real.cos θ) / (2 * θ * Real.sin θ)
+  let Kw := cosseratSO3Cross v w
+  let K2w := cosseratSO3Cross v Kw
+  let y := w + a • Kw + b • K2w
+  have hθne : θ ≠ 0 := by simpa [θ] using hθ
+  have hSinNe : Real.sin θ ≠ 0 := by simpa [θ] using hSin
+  have hsquared :
+      v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 = θ ^ 2 := by
+    simpa [θ, cosseratSO3SquaredAngle] using
+      (cosseratSO3Angle_sq v).symm
+  have hK3 : cosseratSO3Cross v K2w = (-θ ^ 2) • Kw := by
+    simpa [Kw, K2w, hsquared] using
+      cosseratSO3Cross_triple_iterate v w
+  have hK4 :
+      cosseratSO3Cross v (cosseratSO3Cross v K2w) =
+        (-θ ^ 2) • K2w := by
+    rw [hK3, cosseratSO3Cross_smul_right]
+  have hKy :
+      cosseratSO3Cross v y =
+        (1 - b * θ ^ 2) • Kw + a • K2w := by
+    calc
+      cosseratSO3Cross v y =
+          cosseratSO3Cross v (w + a • Kw + b • K2w) := rfl
+      _ = cosseratSO3Cross v w +
+          a • cosseratSO3Cross v Kw +
+          b • cosseratSO3Cross v K2w := by
+        rw [cosseratSO3Cross_add_right, cosseratSO3Cross_add_right,
+          cosseratSO3Cross_smul_right, cosseratSO3Cross_smul_right]
+      _ = (1 - b * θ ^ 2) • Kw + a • K2w := by
+        rw [hK3]
+        dsimp [Kw, K2w]
+        ext i
+        fin_cases i <;> simp [Pi.add_apply, Pi.smul_apply] <;> ring
+  have hK2y :
+      cosseratSO3Cross v (cosseratSO3Cross v y) =
+        (-a * θ ^ 2) • Kw + (1 - b * θ ^ 2) • K2w := by
+    calc
+      cosseratSO3Cross v (cosseratSO3Cross v y) =
+          cosseratSO3Cross v
+            ((1 - b * θ ^ 2) • Kw + a • K2w) := by
+        rw [hKy]
+      _ = (1 - b * θ ^ 2) • cosseratSO3Cross v Kw +
+          a • cosseratSO3Cross v K2w := by
+        rw [cosseratSO3Cross_add_right, cosseratSO3Cross_smul_right,
+          cosseratSO3Cross_smul_right]
+      _ = (-a * θ ^ 2) • Kw + (1 - b * θ ^ 2) • K2w := by
+        rw [hK3]
+        dsimp [Kw, K2w]
+        ext i
+        fin_cases i <;> simp [Pi.add_apply, Pi.smul_apply] <;> ring
+  have hcoeff1 :
+      (-((1 / 2 : ℝ))) + a * (1 - c * θ ^ 2) + b * (θ ^ 2 / 2) = 0 := by
+    dsimp [a, b, c]
+    field_simp [hθne, hSinNe]
+    linear_combination -θ * (Real.sin_sq_add_cos_sq θ)
+  have hcoeff2 :
+      c - a / 2 + b * (1 - c * θ ^ 2) = 0 := by
+    dsimp [a, b, c]
+    field_simp [hθne, hSinNe]
+    ring
+  have hclosed := cosseratSO3LeftJacobian_apply_closedForm v w hθ
+  have hclosed' :
+      cosseratSO3LeftJacobian v w = y := by
+    simpa [y, θ, a, b, add_assoc] using hclosed
+  rw [hclosed']
+  calc
+    y + (-((1 / 2 : ℝ))) • cosseratSO3Cross v y +
+        c • cosseratSO3Cross v (cosseratSO3Cross v y) =
+      w +
+        ((-((1 / 2 : ℝ))) + a * (1 - b * θ ^ 2) - c * a * θ ^ 2) • Kw +
+        (b - a / 2 + c * (1 - b * θ ^ 2)) • K2w := by
+      rw [hKy, hK2y]
+      dsimp [y]
+      ext i
+      simp [Pi.add_apply, Pi.smul_apply, smul_smul, add_smul, smul_add]
+      ring
+    _ = w := by
+      have hcoeff1' :
+          (-((1 / 2 : ℝ))) + a * (1 - b * θ ^ 2) - c * a * θ ^ 2 = 0 := by
+        nlinarith [hcoeff1]
+      have hcoeff2' :
+          b - a / 2 + c * (1 - b * θ ^ 2) = 0 := by
+        nlinarith [hcoeff2]
+      rw [hcoeff1', hcoeff2']
+      simp
+
+
 end MorphoPhysics.Rods
