@@ -1,6 +1,7 @@
 import MorphoPhysics.Rods.CosseratStrainMaps
 import Mathlib.LinearAlgebra.UnitaryGroup
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Analysis.Calculus.FDeriv.Pow
 import Mathlib.Analysis.Calculus.FDeriv.Mul
 import Mathlib.Analysis.Normed.Operator.NormedSpace
@@ -2027,5 +2028,63 @@ theorem cosseratSO3LeftJacobian_eq_crossIterateSeries
       intro k
       simp [matrixAdjointSeriesTerm, A, H,
         matrixAdjointIterate_hat_eq_crossIterate, cosseratSO3Vee_hat]
+
+
+/-- The even coefficient series in the SO(3) left-Jacobian reduction.
+The identity follows by shifting the cosine Taylor series by one term
+and scaling by the inverse squared angle. -/
+theorem cosseratSO3LeftJacobian_evenCoefficient_hasSum
+    (θ : ℝ) (hθ : θ ≠ 0) :
+    HasSum
+      (fun n : ℕ =>
+        (-θ ^ 2) ^ n / (Nat.factorial (2 * n + 2) : ℝ))
+      ((1 - Real.cos θ) / θ ^ 2) := by
+  let f : ℕ → ℝ := fun n =>
+    (-1 : ℝ) ^ n * θ ^ (2 * n) / (Nat.factorial (2 * n) : ℝ)
+  have hshift :
+      HasSum (fun n : ℕ => f (n + 1)) (Real.cos θ - 1) := by
+    simpa [f, Finset.sum_range_one] using
+      (hasSum_nat_add_iff' 1).mpr (Real.hasSum_cos θ)
+  have hscaled := hshift.const_smul (-θ⁻²)
+  convert hscaled using 1
+  · ext n
+    simp only [smul_eq_mul, f]
+    rw [show 2 * (n + 1) = 2 * n + 2 by omega]
+    rw [pow_succ, pow_add]
+    field_simp [hθ]
+    simp [neg_mul, mul_pow, pow_mul, pow_two]
+    <;> ring
+  · simp only [smul_eq_mul, div_eq_mul_inv]
+    field_simp [hθ]
+    <;> ring
+
+/-- The odd coefficient series in the SO(3) left-Jacobian reduction.
+The identity follows by shifting the sine Taylor series by one term
+and scaling by the inverse cubed angle. -/
+theorem cosseratSO3LeftJacobian_oddCoefficient_hasSum
+    (θ : ℝ) (hθ : θ ≠ 0) :
+    HasSum
+      (fun n : ℕ =>
+        (-1 : ℝ) ^ n * θ ^ (2 * n) / (Nat.factorial (2 * n + 3) : ℝ))
+      ((θ - Real.sin θ) / θ ^ 3) := by
+  let f : ℕ → ℝ := fun n =>
+    (-1 : ℝ) ^ n * θ ^ (2 * n + 1) / (Nat.factorial (2 * n + 1) : ℝ)
+  have hshift :
+      HasSum (fun n : ℕ => f (n + 1)) (Real.sin θ - θ) := by
+    simpa [f, Finset.sum_range_one] using
+      (hasSum_nat_add_iff' 1).mpr (Real.hasSum_sin θ)
+  have hscaled := hshift.const_smul (-θ⁻³)
+  convert hscaled using 1
+  · ext n
+    simp only [smul_eq_mul, f]
+    rw [show 2 * (n + 1) + 1 = 2 * n + 3 by omega]
+    rw [pow_succ, pow_add]
+    field_simp [hθ]
+    simp [neg_mul, mul_pow, pow_mul, pow_two, pow_three]
+    <;> ring
+  · simp only [smul_eq_mul, div_eq_mul_inv]
+    field_simp [hθ]
+    <;> ring
+
 
 end MorphoPhysics.Rods
