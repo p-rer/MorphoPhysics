@@ -2305,11 +2305,18 @@ theorem cosseratSO3LeftJacobian_apply_inverseClosedForm
     nlinarith [Real.sin_sq_add_cos_sq θ]
   have hclosed := cosseratSO3LeftJacobian_apply_closedForm v x hθ
   rw [hclosed, hKx, hK2x]
-  dsimp [x, Kw, K2w]
-  ext i
-  simp [Pi.add_apply, Pi.smul_apply, smul_smul, add_smul, smul_add]
-  rw [hcoeff1, hcoeff2]
-  ring
+  calc
+    x + a • ((1 - c * θ ^ 2) • Kw + (-((1 / 2 : ℝ))) • K2w) +
+        b • ((θ ^ 2 / 2) • Kw + (1 - c * θ ^ 2) • K2w) =
+      w +
+        ((-((1 / 2 : ℝ))) + a * (1 - c * θ ^ 2) +
+          b * (θ ^ 2 / 2)) • Kw +
+        (c - a / 2 + b * (1 - c * θ ^ 2)) • K2w := by
+      dsimp [x]
+      ext i
+      simp [Pi.add_apply, Pi.smul_apply, smul_smul, add_smul, smul_add]
+      ring
+    _ = w := by rw [hcoeff1, hcoeff2]; simp
 
 
 end MorphoPhysics.Rods
