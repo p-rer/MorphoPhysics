@@ -2,7 +2,7 @@
 
 ## Scope and conventions
 
-This note fixes the analytic route from the general matrix-exponential Fréchet derivative to the world-left SO(3) Jacobian used by the Cosserat rod implementation. It is a derivation and formalization plan, not a claim that the corresponding Lean theorems have already been proved.
+This note fixes the analytic route from the general matrix-exponential Fréchet derivative to the world-left SO(3) Jacobian used by the Cosserat rod implementation. This note records both the mathematical derivation and the Lean results currently proved and CI-validated on PR #108. The verified boundary is stated explicitly below; remaining interface-level and analytic obligations are not presented as completed theorems.
 
 Write A = hat(phi), H = hat(eta), and use the world-left perturbation
 \[
@@ -71,7 +71,7 @@ The stronger identities `cosseratSO3Hat_pow_odd` and `cosseratSO3Hat_pow_even` e
 K^{2n+1}=(-\theta^2)^nK,\qquad
 K^{2n+2}=(-\theta^2)^nK^2.
 \]
-Thus the positive powers reduce explicitly to the span of (K) and (K^2), while the zeroth power contributes (I). These are algebraic reductions only; summing the derivative series into the trigonometric coefficients remains a separate analytic obligation.
+Thus the positive powers reduce explicitly to the span of (K) and (K^2), while the zeroth power contributes (I). The odd/even summation has now also been formalized: the Lean theorem `cosseratSO3LeftJacobian_apply_closedForm` proves the resulting nonzero-angle trigonometric formula
 Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
 \[
 J_l(\phi)
@@ -95,7 +95,7 @@ Its removable zero-angle limit is c(0)=1/12, with expansion
 c(\theta)=\frac1{12}+\frac{\theta^2}{720}
  +\frac{\theta^4}{30240}+O(\theta^6).
 \]
-The exact closed forms are interpreted for 0 < theta < pi; the zero-angle case is handled by continuity or a separate theorem. The exact branch boundary theta=pi is excluded. The runtime rejection band pi-theta<1e-6 is a numerical conditioning policy and must not be encoded as the mathematical branch domain.
+The forward Jacobian formula is proved for every nonzero angle, and its zero-angle value is separately proved as J_l(0)=I. The inverse candidate is proved to be both a left and right inverse when theta≠0 and sin(theta)≠0. In particular, the combined theorem `cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse` discharges these conditions on 0<theta<pi. The inverse formula at theta=0 is not yet formalized as a removable extension; its scalar coefficient has the analytic limit c(0)=1/12. The exact branch boundary theta=pi is excluded. The runtime rejection band pi-theta<1e-6 is a numerical conditioning policy and must not be encoded as the mathematical branch domain.
 
 ## Principal-log differential
 
@@ -116,19 +116,27 @@ This is the convention used by the Python and C++ curvature-strain Jacobians. Fo
 
 ## Ordered Lean proof obligations
 
-1. **Tangent-space preservation — proved.** The world-left-trivialized derivative maps skew directions to skew matrices. The Lean proof differentiates exp(A+tH) exp(A+tH)^T=I along the affine skew line, using an explicit transpose continuous-linear map and the skew-exponential inverse identity. This theorem is compiled and CI-validated on the current PR head.
-2. **Adjoint-series identity.** The finite alternating-binomial coefficient identity is now proved as `matrixAdjointSeriesCoefficient_sum`, using `Int.alternating_sum_range_choose_eq_choose`. The remaining work is to justify the Cauchy product and regrouping of the derivative series with `exp(-A)` using the proved absolute-convergence bounds.
-3. **Coordinate Jacobian.** Tangent-space preservation now justifies the exact hat/vee matrix representation. The remaining task is to identify that represented operator with the adjoint series, preserving the established world-left convention.
-4. **Closed form.** Use K³=-theta²K to reduce the adjoint series and prove the sine/cosine coefficient identities, including separately stated zero-angle limits.
-5. **Concrete principal logarithm.** Define the principal chart as the image of the open radius-pi ball under the exponential (or an equivalent explicit open predicate), prove the inverse/value laws, and exclude the cut locus. A model-supplied domain/value structure is only an interface, not a concrete logarithm.
-6. **Inverse differential.** Prove invertibility of J_l on the stated branch and derive the inverse formula and principal-log derivative by the chain rule.
-7. **Implementation correspondence.** Keep exact-real theorems separate from the existing Python/C++ centered-difference tests, and document the sign, multiplication order, small-angle series, and finite-width numerical rejection band.
+1. **Tangent-space preservation — proved.** The world-left-trivialized derivative maps skew directions to skew matrices. The proof differentiates the exponential orthogonality identity along an affine skew line. The coordinate Jacobian has an exact hat/vee matrix representation under the repository's world-left convention.
+2. **General derivative-to-adjoint-series identity — proved.** The Cauchy product with the inverse exponential, finite anti-diagonal coefficient identity, and summation/reindexing are formalized. The theorem `matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries` identifies the right-trivialized matrix derivative with the convergent iterated-commutator series.
+3. **SO(3) coordinate reduction and forward closed form — proved.** The hat/commutator identity, cubic minimal polynomial, vector triple-product identity, power recurrence, and odd/even power reductions establish the reduction to I,K,K². The theorem `cosseratSO3LeftJacobian_apply_closedForm` proves the nonzero-angle formula
+   \[
+   J_l(\\phi)w=w+\\frac{1-\\cos\\theta}{\\theta^2}K w
+     +\\frac{\\theta-\\sin\\theta}{\\theta^3}K^2w.
+   \]
+   The zero-angle normalization J_l(0)=I is separately proved.
+4. **Inverse Jacobian action — proved away from the singular parameter values.** Theorems `cosseratSO3LeftJacobian_apply_inverseClosedForm` and `cosseratSO3LeftJacobian_apply_closedForm_leftInverse` prove the right- and left-inverse actions when theta≠0 and sin(theta)≠0. The wrapper theorem `cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse` proves both on 0<theta<pi, using positivity of sine on that interval. This is an inverse-action theorem for the explicit candidate; it does not yet establish a concrete logarithm or its differential.
+5. **Zero-angle inverse extension — outstanding.** The forward Jacobian at zero is proved, but the inverse coefficient's removable extension c(0)=1/12 and the corresponding inverse action at zero have not yet been formalized.
+6. **Concrete principal logarithm — outstanding.** `CosseratSO3PrincipalLog` is a model-supplied interface with an open domain and a proof-carrying value. It is not a concrete construction from a rotation matrix. The explicit principal chart, value/inverse laws, and cut-locus characterization remain to be proved.
+7. **Principal-log differential — outstanding.** The chain-rule derivation from the exponential differential and the inverse Jacobian is mathematically identified, but no theorem currently proves the differential of a concrete principal logarithm.
+8. **Implementation correspondence — outstanding.** Exact-real Lean theorems must remain distinct from Python/C++ centered-difference oracle tests. The sign, multiplication order, small-angle implementation, and finite-width numerical rejection band require a documented correspondence audit.
 
 ## Current verified boundary
 
-The current PR #108 head is `746f715fe1cb27c93c101a6fa061538e9162ba72`. Lean proves the general matrix-exponential Fréchet derivative as a convergent derivative series, its zero-matrix normalization, SO(3) membership of the exponential of a skew matrix, tangent-space preservation of the world-left-trivialized derivative, the exact hat/vee representation of the coordinate Jacobian, the SO(3) hat/commutator identity, the cubic hat identity, the vector triple-product action of the squared hat matrix, the cubic power recurrence, odd/even power reductions, and zero-angle coordinate-Jacobian normalization. Lean CI run 48977969778 passed on the current exact head. A source scan found no `sorry`, `axiom`, or `admit` tokens in the geometry file; this is not a transitive axiom audit.
+The current PR #108 head is `6f37786f42277e55d479494a5e93f7dbc8327a2e`. Lean CI run [49660190276](https://github.com/p-rer/MorphoPhysics/actions/runs/49660190276) completed successfully: the `build` job and `leanprover/lean-action@v1` step both succeeded on this exact commit.
 
-The following remain unproved: the analytic Cauchy-product/regrouping step completing the adjoint-series identification, summation of the reduced series into the nonzero-angle Rodrigues/left-Jacobian closed form, a concrete principal logarithm on the open radius-pi branch, and its inverse-left-Jacobian differential. The current CosseratSO3PrincipalLog remains a model-supplied interface.
+The verified results now include the general matrix-exponential Fréchet derivative series, its right-trivialized adjoint-series identity, tangent-space preservation, the exact coordinate representation of the world-left Jacobian, the SO(3) hat/commutator and cubic identities, odd/even power reductions, the nonzero-angle trigonometric forward Jacobian, the zero-angle forward normalization, and both inverse actions on the open interval 0<theta<pi.
+
+The following are not established by this CI run: a zero-angle extension theorem for the inverse candidate; a concrete principal logarithm on the open radius-pi branch; the value and uniqueness laws for that logarithm; its Fréchet derivative; and the exact-real-to-runtime numerical correspondence. The current `CosseratSO3PrincipalLog` remains an interface, not an implemented logarithm. The workflow's axiom-audit step is skipped by its current configuration, so the successful build is not a transitive axiom-audit result. Issue #101 remains open and PR #108 remains Draft.
 
 ## Analytic convergence bound for the adjoint series
 
@@ -278,3 +286,14 @@ where `D_n(A,H)` is the (n)-th term of the Fréchet derivative series. Summabili
 Lean CI passed on exact head `eed68588166510485c78b8d4830a30c2520b90df`, run [49252489627](https://github.com/p-rer/MorphoPhysics/actions/runs/49252489627). The finite and infinite matrix identities are therefore Lean-checked at that revision. The workflow's axiom-audit step is skipped by the current workflow configuration, so this run does not establish an axiom-audit result.
 
 Next, the matrix identity must be transported through the hat/vee correspondence to the vector cross-product series. The remaining mathematical work is the odd/even series reduction to the trigonometric closed form of the SO(3) left Jacobian, its inverse, and the concrete principal logarithm and differential on the open radius-\(\pi\) branch. Issue #101 remains open.
+
+
+## Progress update (2026-12-16, closed-form Jacobian and principal-domain inverse)
+
+- Proved `cosseratSO3LeftJacobian_apply_closedForm`, summing the odd/even cross-product iterate series into the explicit nonzero-angle world-left Jacobian formula. The convention retains the positive coefficient of the first cross-product term, consistent with the world-left perturbation convention fixed at the beginning of this note.
+- Proved both inverse actions for the explicit candidate: `cosseratSO3LeftJacobian_apply_inverseClosedForm` establishes the right-inverse action, and `cosseratSO3LeftJacobian_apply_closedForm_leftInverse` establishes the left-inverse action, under theta≠0 and sin(theta)≠0.
+- Added `cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse`. Its assumptions 0<theta<pi imply theta≠0 and sin(theta)≠0; the latter follows from the pinned Mathlib theorem `Real.sin_pos_of_pos_of_lt_pi`.
+- The first CI attempt for the left-inverse proof exposed a rewrite-order mismatch: after rewriting the nested cross-product expressions, the subsequent rewrite no longer matched the target. The proof was corrected by applying the rewrites in the order matching the actual expression tree, and CI passed on the corrected commit.
+- The combined principal-domain theorem passed Lean CI on exact head `6f37786f42277e55d479494a5e93f7dbc8327a2e`, run [49660190276](https://github.com/p-rer/MorphoPhysics/actions/runs/49660190276).
+
+This closes the forward closed-form and nonzero-angle two-sided inverse-action obligations. It does not close the zero-angle inverse extension, concrete principal-logarithm construction, or principal-logarithm differential.
