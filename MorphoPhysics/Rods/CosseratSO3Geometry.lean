@@ -2163,5 +2163,53 @@ theorem cosseratSO3LeftJacobian_crossIterate_even_hasSum
   congr 1
   ring
 
+/-- The nonzero-angle closed form of the world-left SO(3) left Jacobian.
+The first-cross coefficient is obtained from the even-indexed sine/cosine
+series, and the double-cross coefficient from the odd-indexed series.
+The zero-angle case is stated separately by
+`cosseratSO3LeftJacobian_zero`. -/
+theorem cosseratSO3LeftJacobian_apply_closedForm
+    (v w : CosseratSO3Vector)
+    (hθ : cosseratSO3Angle v ≠ 0) :
+    cosseratSO3LeftJacobian v w =
+      w +
+        (((1 - Real.cos (cosseratSO3Angle v)) /
+            cosseratSO3Angle v ^ 2) • cosseratSO3Cross v w +
+          ((cosseratSO3Angle v - Real.sin (cosseratSO3Angle v)) /
+            cosseratSO3Angle v ^ 3) •
+            cosseratSO3Cross v (cosseratSO3Cross v w)) := by
+  let tail : ℕ → CosseratSO3Vector := fun n =>
+    ((Nat.factorial (n + 2) : ℝ)⁻¹) •
+      cosseratSO3CrossIterate v w (n + 1)
+  have htail :
+      HasSum tail
+        ((((1 - Real.cos (cosseratSO3Angle v)) /
+            cosseratSO3Angle v ^ 2) • cosseratSO3Cross v w) +
+          (((cosseratSO3Angle v - Real.sin (cosseratSO3Angle v)) /
+            cosseratSO3Angle v ^ 3) •
+            cosseratSO3Cross v (cosseratSO3Cross v w))) := by
+    refine HasSum.even_add_odd ?_ ?_
+    · convert
+        cosseratSO3LeftJacobian_crossIterate_odd_hasSum v w hθ using 1 <;>
+        ext n <;> simp [tail]
+    · convert
+        cosseratSO3LeftJacobian_crossIterate_even_hasSum v w hθ using 1 <;>
+        ext n <;> simp [tail]
+  have hfull :
+      HasSum
+        (fun k : ℕ =>
+          ((Nat.factorial (k + 1) : ℝ)⁻¹) •
+            cosseratSO3CrossIterate v w k)
+        (w +
+          (((1 - Real.cos (cosseratSO3Angle v)) /
+              cosseratSO3Angle v ^ 2) • cosseratSO3Cross v w +
+            ((cosseratSO3Angle v - Real.sin (cosseratSO3Angle v)) /
+              cosseratSO3Angle v ^ 3) •
+              cosseratSO3Cross v (cosseratSO3Cross v w))) := by
+    rw [← hasSum_nat_add_iff' 1]
+    simpa [tail, cosseratSO3CrossIterate] using htail
+  rw [cosseratSO3LeftJacobian_eq_crossIterateSeries]
+  exact hfull.tsum_eq
+
 
 end MorphoPhysics.Rods
