@@ -2116,13 +2116,16 @@ theorem cosseratSO3LeftJacobian_crossIterate_odd_hasSum
   have hvector :=
     cosseratSO3LeftJacobian_scalarSeries_smul
       (cosseratSO3Cross v w) hcoeff
+  have hangle :
+      v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 = cosseratSO3Angle v ^ 2 := by
+    simpa [cosseratSO3SquaredAngle] using
+      (cosseratSO3Angle_sq v).symm
   convert hvector using 1
-  · ext n
-    rw [cosseratSO3CrossIterate_odd, ← cosseratSO3Angle_sq]
-    simp only [div_eq_mul_inv, smul_smul]
-    congr 1
-    ring
-  · rfl
+  ext n
+  rw [cosseratSO3CrossIterate_odd, hangle]
+  simp only [div_eq_mul_inv, smul_smul]
+  congr 1
+  ring
 
 /-- The positive even-indexed terms of the left-Jacobian adjoint series
 sum to the double-cross-product coefficient in the nonzero-angle
@@ -2142,13 +2145,23 @@ theorem cosseratSO3LeftJacobian_crossIterate_even_hasSum
   have hvector :=
     cosseratSO3LeftJacobian_scalarSeries_smul
       (cosseratSO3Cross v (cosseratSO3Cross v w)) hcoeff
+  have hangle :
+      v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 = cosseratSO3Angle v ^ 2 := by
+    simpa [cosseratSO3SquaredAngle] using
+      (cosseratSO3Angle_sq v).symm
+  have hpower :
+      (-(cosseratSO3Angle v ^ 2)) ^ n =
+        (-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n) := by
+    have hneg :
+        -(cosseratSO3Angle v ^ 2) =
+          (-1 : ℝ) * cosseratSO3Angle v ^ 2 := by ring
+    rw [hneg, mul_pow, pow_mul]
   convert hvector using 1
-  · ext n
-    rw [cosseratSO3CrossIterate_even, ← cosseratSO3Angle_sq]
-    simp only [div_eq_mul_inv, smul_smul]
-    congr 1
-    ring
-  · rfl
+  ext n
+  rw [cosseratSO3CrossIterate_even, hangle, hpower]
+  simp only [div_eq_mul_inv, smul_smul]
+  congr 1
+  ring
 
 
 end MorphoPhysics.Rods
