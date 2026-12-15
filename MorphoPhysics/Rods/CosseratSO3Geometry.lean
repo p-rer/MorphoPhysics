@@ -1127,7 +1127,7 @@ theorem cosseratSO3Angle_eq_zero_iff (v : CosseratSO3Vector) :
     have h0 : v 0 = 0 := by
       have h0sq : v 0 ^ 2 = 0 := by
         dsimp [cosseratSO3SquaredAngle] at hsum
-        nlinarith [sq_nonneg (v 1), sq_nonneg (v 2)]
+        nlinarith [sq_nonneg (v 0), sq_nonneg (v 1), sq_nonneg (v 2)]
       have hmul : v 0 * v 0 = 0 := by
         simpa [pow_two] using h0sq
       rcases mul_eq_zero.mp hmul with h | h
@@ -1136,7 +1136,7 @@ theorem cosseratSO3Angle_eq_zero_iff (v : CosseratSO3Vector) :
     have h1 : v 1 = 0 := by
       have h1sq : v 1 ^ 2 = 0 := by
         dsimp [cosseratSO3SquaredAngle] at hsum
-        nlinarith [sq_nonneg (v 0), sq_nonneg (v 2)]
+        nlinarith [sq_nonneg (v 0), sq_nonneg (v 1), sq_nonneg (v 2)]
       have hmul : v 1 * v 1 = 0 := by
         simpa [pow_two] using h1sq
       rcases mul_eq_zero.mp hmul with h | h
@@ -1145,7 +1145,7 @@ theorem cosseratSO3Angle_eq_zero_iff (v : CosseratSO3Vector) :
     have h2 : v 2 = 0 := by
       have h2sq : v 2 ^ 2 = 0 := by
         dsimp [cosseratSO3SquaredAngle] at hsum
-        nlinarith [sq_nonneg (v 0), sq_nonneg (v 1)]
+        nlinarith [sq_nonneg (v 0), sq_nonneg (v 1), sq_nonneg (v 2)]
       have hmul : v 2 * v 2 = 0 := by
         simpa [pow_two] using h2sq
       rcases mul_eq_zero.mp hmul with h | h
