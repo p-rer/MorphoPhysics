@@ -1114,6 +1114,36 @@ theorem cosseratSO3Angle_sq (v : CosseratSO3Vector) :
   unfold cosseratSO3Angle
   exact Real.sq_sqrt (by unfold cosseratSO3SquaredAngle; positivity)
 
+/-- The Euclidean rotation angle vanishes exactly at the zero rotation
+vector. The proof uses the nonnegative coordinate-square sum, rather than
+identifying the function-space norm with the intended Euclidean norm. -/
+theorem cosseratSO3Angle_eq_zero_iff (v : CosseratSO3Vector) :
+    cosseratSO3Angle v = 0 ↔ v = 0 := by
+  constructor
+  · intro hzero
+    have hsum : cosseratSO3SquaredAngle v = 0 := by
+      rw [← cosseratSO3Angle_sq v, hzero]
+      norm_num
+    have h0 : v 0 = 0 := by
+      have h0sq : v 0 ^ 2 = 0 := by
+        dsimp [cosseratSO3SquaredAngle] at hsum
+        nlinarith [sq_nonneg (v 1), sq_nonneg (v 2)]
+      exact pow_eq_zero h0sq
+    have h1 : v 1 = 0 := by
+      have h1sq : v 1 ^ 2 = 0 := by
+        dsimp [cosseratSO3SquaredAngle] at hsum
+        nlinarith [sq_nonneg (v 0), sq_nonneg (v 2)]
+      exact pow_eq_zero h1sq
+    have h2 : v 2 = 0 := by
+      have h2sq : v 2 ^ 2 = 0 := by
+        dsimp [cosseratSO3SquaredAngle] at hsum
+        nlinarith [sq_nonneg (v 0), sq_nonneg (v 1)]
+      exact pow_eq_zero h2sq
+    ext i
+    fin_cases i <;> assumption
+  · rintro rfl
+    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
+
 /-- The Euclidean cross product in the rotation-vector coordinates. -/
 def cosseratSO3Cross
     (v w : CosseratSO3Vector) : CosseratSO3Vector :=
@@ -2456,6 +2486,57 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse
   exact
     ⟨cosseratSO3LeftJacobian_apply_inverseClosedForm v w hθ hSin,
       cosseratSO3LeftJacobian_apply_closedForm_leftInverse v w hθ hSin⟩
+
+
+/-- Removable-extension value of the quadratic coefficient in the inverse
+left-Jacobian formula. At zero the value is the analytic limit 1/12; away
+from zero the usual trigonometric expression is used. -/
+def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
+  if θ = 0 then (1 / 12 : ℝ)
+  else 1 / θ ^ 2 - (1 + Real.cos θ) / (2 * θ * Real.sin θ)
+
+/-- The inverse-Jacobian candidate with its quadratic coefficient extended
+at zero by the removable value 1/12. -/
+def cosseratSO3LeftJacobianInverseCandidate
+    (v w : CosseratSO3Vector) : CosseratSO3Vector :=
+  w + (-((1 / 2 : ℝ))) • cosseratSO3Cross v w +
+    cosseratSO3LeftJacobianInverseCoefficient (cosseratSO3Angle v) •
+      cosseratSO3Cross v (cosseratSO3Cross v w)
+
+/-- On the zero-angle point, the extended inverse candidate is the identity
+and is a two-sided inverse action of the exact left Jacobian. -/
+theorem cosseratSO3LeftJacobianInverseCandidate_zero
+    (w : CosseratSO3Vector) :
+    cosseratSO3LeftJacobian (0 : CosseratSO3Vector)
+        (cosseratSO3LeftJacobianInverseCandidate 0 w) = w ∧
+      cosseratSO3LeftJacobianInverseCandidate 0
+        (cosseratSO3LeftJacobian 0 w) = w := by
+  rw [cosseratSO3LeftJacobian_zero]
+  simp [cosseratSO3LeftJacobianInverseCandidate,
+    cosseratSO3LeftJacobianInverseCoefficient, cosseratSO3Cross]
+
+/-- The extended inverse candidate is a two-sided inverse on the complete
+open principal-angle ball 0 ≤ theta < pi, including the zero-angle point.
+The nonzero case uses the already-proved trigonometric inverse theorem. -/
+theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
+    (v w : CosseratSO3Vector)
+    (hθhi : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3LeftJacobian v
+        (cosseratSO3LeftJacobianInverseCandidate v w) = w ∧
+      cosseratSO3LeftJacobianInverseCandidate v
+        (cosseratSO3LeftJacobian v w) = w := by
+  by_cases hzero : cosseratSO3Angle v = 0
+  · have hv : v = 0 :=
+      (cosseratSO3Angle_eq_zero_iff v).mp hzero
+    subst v
+    exact cosseratSO3LeftJacobianInverseCandidate_zero w
+  · have hθlo : 0 < cosseratSO3Angle v :=
+      lt_of_le_of_ne (cosseratSO3Angle_nonneg v) (Ne.symm hzero)
+    have hprincipal :=
+      cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse
+        v w hθlo hθhi
+    simpa [cosseratSO3LeftJacobianInverseCandidate,
+      cosseratSO3LeftJacobianInverseCoefficient, hzero] using hprincipal
 
 
 end MorphoPhysics.Rods
