@@ -2409,7 +2409,7 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_leftInverse
       w +
         ((-((1 / 2 : ℝ))) + a + b * (θ ^ 2 / 2) - c * a * θ ^ 2) • Kw +
         (b - a / 2 + c * (1 - b * θ ^ 2)) • K2w := by
-      rw [hKy, hK2y]
+      rw [hK2y, hKy]
       dsimp [y]
       ext i
       simp [Pi.add_apply, Pi.smul_apply, smul_smul, add_smul, smul_add]
