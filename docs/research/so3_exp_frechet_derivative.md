@@ -71,8 +71,7 @@ The stronger identities `cosseratSO3Hat_pow_odd` and `cosseratSO3Hat_pow_even` e
 K^{2n+1}=(-\theta^2)^nK,\qquad
 K^{2n+2}=(-\theta^2)^nK^2.
 \]
-Thus the positive powers reduce explicitly to the span of (K) and (K^2), while the zeroth power contributes (I). The odd/even summation has now also been formalized: the Lean theorem `cosseratSO3LeftJacobian_apply_closedForm` proves the resulting nonzero-angle trigonometric formula
-Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
+Thus the positive powers reduce explicitly to the span of (K) and (K^2), while the zeroth power contributes (I). The odd/even summation has now also been formalized: the Lean theorem `cosseratSO3LeftJacobian_apply_closedForm` proves the resulting nonzero-angle trigonometric formula. Consequently, every power of K reduces to a linear combination of I,K,K², and the adjoint series has the coordinate form
 \[
 J_l(\phi)
 =I+\frac{1-\cos\theta}{\theta^2}K
