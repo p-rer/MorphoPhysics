@@ -2045,7 +2045,7 @@ theorem cosseratSO3LeftJacobian_evenCoefficient_hasSum
       HasSum (fun n : ℕ => f (n + 1)) (Real.cos θ - 1) := by
     simpa [f, Finset.sum_range_one] using
       (hasSum_nat_add_iff' 1).mpr (Real.hasSum_cos θ)
-  have hscaled := hshift.const_smul (-θ⁻²)
+  have hscaled := hshift.const_smul (-((θ ^ 2)⁻¹))
   convert hscaled using 1
   · ext n
     simp only [smul_eq_mul, f]
@@ -2073,7 +2073,7 @@ theorem cosseratSO3LeftJacobian_oddCoefficient_hasSum
       HasSum (fun n : ℕ => f (n + 1)) (Real.sin θ - θ) := by
     simpa [f, Finset.sum_range_one] using
       (hasSum_nat_add_iff' 1).mpr (Real.hasSum_sin θ)
-  have hscaled := hshift.const_smul (-θ⁻³)
+  have hscaled := hshift.const_smul (-((θ ^ 3)⁻¹))
   convert hscaled using 1
   · ext n
     simp only [smul_eq_mul, f]
