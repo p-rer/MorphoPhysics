@@ -2355,10 +2355,6 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_leftInverse
   have hK3 : cosseratSO3Cross v K2w = (-θ ^ 2) • Kw := by
     simpa [Kw, K2w, hsquared] using
       cosseratSO3Cross_triple_iterate v w
-  have hK4 :
-      cosseratSO3Cross v (cosseratSO3Cross v K2w) =
-        (-θ ^ 2) • K2w := by
-    rw [hK3, cosseratSO3Cross_smul_right]
   have hKy :
       cosseratSO3Cross v y =
         (1 - b * θ ^ 2) • Kw + a • K2w := by
@@ -2411,7 +2407,7 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_leftInverse
     y + (-((1 / 2 : ℝ))) • cosseratSO3Cross v y +
         c • cosseratSO3Cross v (cosseratSO3Cross v y) =
       w +
-        ((-((1 / 2 : ℝ))) + a * (1 - b * θ ^ 2) - c * a * θ ^ 2) • Kw +
+        ((-((1 / 2 : ℝ))) + a + b * (θ ^ 2 / 2) - c * a * θ ^ 2) • Kw +
         (b - a / 2 + c * (1 - b * θ ^ 2)) • K2w := by
       rw [hKy, hK2y]
       dsimp [y]
@@ -2420,11 +2416,11 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_leftInverse
       ring
     _ = w := by
       have hcoeff1' :
-          (-((1 / 2 : ℝ))) + a * (1 - b * θ ^ 2) - c * a * θ ^ 2 = 0 := by
-        nlinarith [hcoeff1]
+          (-((1 / 2 : ℝ))) + a + b * (θ ^ 2 / 2) - c * a * θ ^ 2 = 0 := by
+        convert hcoeff1 using 1 <;> ring
       have hcoeff2' :
           b - a / 2 + c * (1 - b * θ ^ 2) = 0 := by
-        nlinarith [hcoeff2]
+        convert hcoeff2 using 1 <;> ring
       rw [hcoeff1', hcoeff2']
       simp
 
