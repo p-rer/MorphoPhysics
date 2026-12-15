@@ -2297,14 +2297,14 @@ theorem cosseratSO3LeftJacobian_apply_inverseClosedForm
       (-((1 / 2 : ℝ))) + a * (1 - c * θ ^ 2) + b * (θ ^ 2 / 2) = 0 := by
     dsimp [a, b, c]
     field_simp [hθne, hSinNe]
-    nlinarith [Real.sin_sq_add_cos_sq θ]
+    linear_combination θ * (Real.sin_sq_add_cos_sq θ)
   have hcoeff2 :
       c - a / 2 + b * (1 - c * θ ^ 2) = 0 := by
     dsimp [a, b, c]
     field_simp [hθne, hSinNe]
-    nlinarith [Real.sin_sq_add_cos_sq θ]
+    ring
   have hclosed := cosseratSO3LeftJacobian_apply_closedForm v x hθ
-  rw [hclosed, hKx, hK2x]
+  rw [hclosed, hK2x, hKx]
   calc
     x + a • ((1 - c * θ ^ 2) • Kw + (-((1 / 2 : ℝ))) • K2w) +
         b • ((θ ^ 2 / 2) • Kw + (1 - c * θ ^ 2) • K2w) =
