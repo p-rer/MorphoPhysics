@@ -2425,4 +2425,37 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_leftInverse
       simp
 
 
+/-- On the open principal-angle interval, the closed-form candidate is a
+two-sided inverse of the exact world-left SO(3) left Jacobian. Positivity
+of sine on (0, π) discharges the non-singularity hypothesis used by the
+two algebraic inverse-action theorems. The zero-angle case is separate. -/
+theorem cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse
+    (v w : CosseratSO3Vector)
+    (hθlo : 0 < cosseratSO3Angle v)
+    (hθhi : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3LeftJacobian v
+        (w + (-((1 / 2 : ℝ))) • cosseratSO3Cross v w +
+          ((1 / cosseratSO3Angle v ^ 2) -
+            (1 + Real.cos (cosseratSO3Angle v)) /
+              (2 * cosseratSO3Angle v * Real.sin (cosseratSO3Angle v))) •
+            cosseratSO3Cross v (cosseratSO3Cross v w)) = w ∧
+      cosseratSO3LeftJacobian v w +
+        (-((1 / 2 : ℝ))) •
+          cosseratSO3Cross v (cosseratSO3LeftJacobian v w) +
+        ((1 / cosseratSO3Angle v ^ 2) -
+          (1 + Real.cos (cosseratSO3Angle v)) /
+            (2 * cosseratSO3Angle v * Real.sin (cosseratSO3Angle v))) •
+          cosseratSO3Cross v
+            (cosseratSO3Cross v (cosseratSO3LeftJacobian v w)) = w := by
+  have hθ : cosseratSO3Angle v ≠ 0 := ne_of_gt hθlo
+  have hSinPos :
+      0 < Real.sin (cosseratSO3Angle v) :=
+    Real.sin_pos_of_pos_of_lt_pi hθlo hθhi
+  have hSin : Real.sin (cosseratSO3Angle v) ≠ 0 :=
+    ne_of_gt hSinPos
+  exact
+    ⟨cosseratSO3LeftJacobian_apply_inverseClosedForm v w hθ hSin,
+      cosseratSO3LeftJacobian_apply_closedForm_leftInverse v w hθ hSin⟩
+
+
 end MorphoPhysics.Rods
