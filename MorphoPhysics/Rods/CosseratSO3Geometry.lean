@@ -2504,13 +2504,13 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse
 left-Jacobian formula. At zero it is assigned the analytic removable-limit
 value 1/12; away from zero the trigonometric expression is used. Continuity
 of this scalar extension is not asserted here. -/
-def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
+noncomputable def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
   if θ = 0 then (1 / 12 : ℝ)
   else 1 / θ ^ 2 - (1 + Real.cos θ) / (2 * θ * Real.sin θ)
 
 /-- The inverse-Jacobian candidate using the piecewise coefficient, whose
 zero-angle value is assigned to the analytic removable limit 1/12. -/
-def cosseratSO3LeftJacobianInverseCandidate
+noncomputable def cosseratSO3LeftJacobianInverseCandidate
     (v w : CosseratSO3Vector) : CosseratSO3Vector :=
   w + (-((1 / 2 : ℝ))) • cosseratSO3Cross v w +
     cosseratSO3LeftJacobianInverseCoefficient (cosseratSO3Angle v) •
@@ -2527,6 +2527,8 @@ theorem cosseratSO3LeftJacobianInverseCandidate_zero
   rw [cosseratSO3LeftJacobian_zero]
   simp [cosseratSO3LeftJacobianInverseCandidate,
     cosseratSO3LeftJacobianInverseCoefficient, cosseratSO3Cross]
+  ext i
+  fin_cases i <;> simp [Matrix.vecHead, Matrix.vecTail]
 
 /-- The extended inverse candidate is a two-sided inverse on the complete
 open principal-angle ball 0 ≤ theta < pi, including the zero-angle point.
