@@ -2210,24 +2210,30 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
   have hθ' : θ ≠ 0 := by simpa [θ] using hθ
   have hEvenCoeff :=
     cosseratSO3LeftJacobian_evenCoefficient_hasSum θ hθ'
+  have hEvenMapped :
+      HasSum
+        (fun n : ℕ =>
+          ((-(θ ^ 2)) ^ n / (Nat.factorial (2 * n + 2) : ℝ)) •
+            (K * K))
+        (((1 - Real.cos θ) / θ ^ 2) • (K * K)) :=
+    hEvenCoeff.map
+      (ContinuousLinearMap.toSpanSingleton ℝ (K * K)).toLinearMap
+      (ContinuousLinearMap.toSpanSingleton ℝ (K * K)).continuous
   have hEvenTail :
       HasSum
         (fun n : ℕ =>
           NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
             (2 * n + 2) (fun _ => K))
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
-    convert hEvenCoeff.smul_const (K * K) using 1
-    ext n
+    refine HasSum.congr_fun hEvenMapped (fun n => ?_)
     simpa [θ, K] using cosseratSO3ExpSeries_evenTailTerm v n
   have hEvenShift :
       HasSum
         (fun n : ℕ =>
-          (fun m : ℕ =>
-            NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
-              (2 * m) (fun _ => K)) (n + 1))
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            (2 * (n + 1)) (fun _ => K))
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     convert hEvenTail using 1
-    ext n
     congr 1
     omega
   have hEven :
@@ -2237,31 +2243,37 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
             (2 * n) (fun _ => K))
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     have h := (hasSum_nat_add_iff' 1).1 hEvenShift
-    simpa [NormedSpace.expSeries_apply_eq] using h
+    simpa only [show 2 * (n + 1) = 2 * n + 2 by omega,
+      NormedSpace.expSeries_apply_eq, Nat.factorial_zero,
+      pow_zero, inv_one, one_smul] using h
+  have hOddCoeff := (Real.hasSum_sin θ).div_const θ
+  have hOddMapped :
+      HasSum
+        (fun n : ℕ =>
+          (((-1 : ℝ) ^ n * θ ^ (2 * n + 1) /
+            (Nat.factorial (2 * n + 1) : ℝ)) / θ) • K)
+        ((Real.sin θ / θ) • K) :=
+    hOddCoeff.map
+      (ContinuousLinearMap.toSpanSingleton ℝ K).toLinearMap
+      (ContinuousLinearMap.toSpanSingleton ℝ K).continuous
   have hOdd :
       HasSum
         (fun n : ℕ =>
           NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
             (2 * n + 1) (fun _ => K))
         ((Real.sin θ / θ) • K) := by
-    have h := (Real.hasSum_sin θ).div_const θ
-    have h' := h.smul_const K
-    convert h' using 1
-    · ext n
-      rw [cosseratSO3ExpSeries_oddTerm]
-      simp only [smul_eq_mul, div_eq_mul_inv]
-      field_simp [hθ']
-      <;> ring
-    · rfl
+    refine HasSum.congr_fun hOddMapped (fun n => ?_)
+    rw [cosseratSO3ExpSeries_oddTerm]
+    simp only [θ, K, smul_eq_mul, div_eq_mul_inv]
+    field_simp [hθ']
+    <;> ring
   have hfull := HasSum.even_add_odd hEven hOdd
   have hExp :
       NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
           (Real.sin θ / θ) • K := by
     rw [NormedSpace.exp_eq_tsum ℝ]
-    refine HasSum.tsum_eq ?_
-    simp_rw [← NormedSpace.expSeries_apply_eq]
-    exact hfull
+    simpa only [NormedSpace.expSeries_apply_eq] using hfull.tsum_eq
   calc
     NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
@@ -2294,7 +2306,7 @@ theorem cosseratSO3LeftJacobian_crossIterate_odd_hasSum
   rw [cosseratSO3CrossIterate_odd, hangle]
   simp only [div_eq_mul_inv, smul_smul]
   congr 1
-  ring
+  ring_nf
 
 /-- The positive even-indexed terms of the left-Jacobian adjoint series
 sum to the double-cross-product coefficient in the nonzero-angle
@@ -2330,7 +2342,7 @@ theorem cosseratSO3LeftJacobian_crossIterate_even_hasSum
   rw [cosseratSO3CrossIterate_even, hangle, hpower]
   simp only [div_eq_mul_inv, smul_smul]
   congr 1
-  ring
+  ring_nf
 
 /-- The nonzero-angle closed form of the world-left SO(3) left Jacobian.
 The first-cross coefficient is obtained from the even-indexed sine/cosine
