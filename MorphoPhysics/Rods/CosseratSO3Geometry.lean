@@ -1791,10 +1791,10 @@ theorem cosseratSO3_trace_le_three
 
 /-- The half-trace cosine belongs to (-1, 1] on the declared principal
 domain. The lower bound is exactly the exclusion of the π cut locus. -/
-theorem cosseratSO3PrincipalTraceCosine_mem_Ioo
+theorem cosseratSO3PrincipalTraceCosine_mem_Ioc
     (rotation : CosseratSO3)
     (hDomain : cosseratSO3PrincipalDomain rotation) :
-    cosseratSO3PrincipalTraceCosine rotation ∈ Set.Ioo (-1) 1 := by
+    cosseratSO3PrincipalTraceCosine rotation ∈ Set.Ioc (-1) 1 := by
   constructor
   · unfold cosseratSO3PrincipalTraceCosine cosseratSO3PrincipalDomain at *
     linarith
@@ -1863,7 +1863,7 @@ theorem cosseratSO3PrincipalAngle_cos
     (hDomain : cosseratSO3PrincipalDomain rotation) :
     Real.cos (cosseratSO3PrincipalAngle rotation) =
       cosseratSO3PrincipalTraceCosine rotation := by
-  have hcos := cosseratSO3PrincipalTraceCosine_mem_Ioo rotation hDomain
+  have hcos := cosseratSO3PrincipalTraceCosine_mem_Ioc rotation hDomain
   exact Real.cos_arccos hcos.1.le hcos.2.le
 
 /-- The principal angle is zero exactly when the trace is three. -/
