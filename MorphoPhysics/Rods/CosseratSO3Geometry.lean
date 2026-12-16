@@ -2034,16 +2034,16 @@ def cosseratSO3TraceCLM :
       Matrix.trace M)
     fun_prop [Matrix.trace]
 
+/-- Derivative of the ambient half-trace cosine. -/
+def cosseratSO3PrincipalTraceCosineMatrixCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ :=
+  (1 / 2 : ℝ) • cosseratSO3TraceCLM
+
 /-- Ambient half-trace cosine used by the analytic extension of the
 principal logarithm. It agrees with the SO(3) half-trace on rotations. -/
 def cosseratSO3PrincipalTraceCosineMatrix
     (M : Matrix (Fin 3) (Fin 3) ℝ) : ℝ :=
   cosseratSO3PrincipalTraceCosineMatrixCLM M - (1 / 2 : ℝ)
-
-/-- Derivative of the ambient half-trace cosine. -/
-def cosseratSO3PrincipalTraceCosineMatrixCLM :
-    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ :=
-  (1 / 2 : ℝ) • cosseratSO3TraceCLM
 
 /-- The ambient half-trace cosine is affine and has the trace CLM,
 scaled by one half, as its Fréchet derivative. -/
@@ -2055,7 +2055,11 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
       HasFDerivAt cosseratSO3PrincipalTraceCosineMatrixCLM
         cosseratSO3PrincipalTraceCosineMatrixCLM M :=
     cosseratSO3PrincipalTraceCosineMatrixCLM.hasFDerivAt
-  have hshift := hlinear.sub_const (1 / 2 : ℝ)
+  have hconst :
+      HasFDerivAt (fun _ : Matrix (Fin 3) (Fin 3) ℝ => (1 / 2 : ℝ))
+        0 M :=
+    hasFDerivAt_const M (1 / 2 : ℝ)
+  have hshift := hlinear.sub hconst
   simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift
 
 /-- Linear extraction of the vee coordinates of the normalized
@@ -2111,7 +2115,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
         (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
           cosseratSO3PrincipalLogScale
             (cosseratSO3PrincipalTraceCosineMatrix X))
-        ((toSpanSingleton ℝ (cosseratSO3PrincipalLogScaleDerivative c)).comp
+        ((ContinuousLinearMap.toSpanSingleton ℝ (cosseratSO3PrincipalLogScaleDerivative c)).comp
           cosseratSO3PrincipalTraceCosineMatrixCLM) M := by
     exact hscale.hasFDerivAt.comp M hcF
   have hskew :
