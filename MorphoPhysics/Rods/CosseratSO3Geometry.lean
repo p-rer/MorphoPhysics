@@ -3758,6 +3758,193 @@ theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
   rw [hTrace]
   ring
 
+
+/-- On the nonzero principal branch, the Fréchet differential of the
+concrete principal logarithm, evaluated on a world-left tangent direction,
+is exactly the inverse world-left SO(3) left Jacobian. The theorem also
+supplies the Fréchet differentiability witness at the same rotation. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
+    (v eta : CosseratSO3Vector)
+    (hθ : 0 < cosseratSO3Angle v)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
+      (cosseratSO3PrincipalLogMatrixExtensionFDeriv
+        (NormedSpace.exp (cosseratSO3Hat v)))
+      (NormedSpace.exp (cosseratSO3Hat v)) ∧
+    cosseratSO3PrincipalLogMatrixExtensionFDeriv
+        (NormedSpace.exp (cosseratSO3Hat v))
+        (cosseratSO3Hat eta *
+          NormedSpace.exp (cosseratSO3Hat v)) =
+      cosseratSO3LeftJacobianInverseCandidate v eta := by
+  let θ := cosseratSO3Angle v
+  let E := NormedSpace.exp (cosseratSO3Hat v)
+  let H := cosseratSO3Hat eta * E
+  let a := Real.sin θ / θ
+  let b := (1 - Real.cos θ) / θ ^ 2
+  let s := θ ^ 2
+  let α := θ / Real.sin θ
+  let α' := (θ * Real.cos θ - Real.sin θ) /
+      Real.sin θ ^ 3
+  let w₁ := cosseratSO3Cross v eta
+  let w₂ := cosseratSO3Cross v w₁
+  have hθne : θ ≠ 0 := by
+    simpa [θ] using ne_of_gt hθ
+  have hSinPos : 0 < Real.sin θ :=
+    Real.sin_pos_of_pos_of_lt_pi hθ hθπ
+  have hSinNe : Real.sin θ ≠ 0 := ne_of_gt hSinPos
+  have hAngleSq : cosseratSO3SquaredAngle v = s := by
+    simpa [s, θ] using (cosseratSO3Angle_sq v).symm
+  have hRod :
+      E = 1 + a • cosseratSO3Hat v +
+        b • (cosseratSO3Hat v * cosseratSO3Hat v) := by
+    simpa [E, a, b, θ] using
+      cosseratSO3Exponential_matrix_eq_rodrigues v hθne
+  have hCos :
+      cosseratSO3PrincipalTraceCosineMatrix E = Real.cos θ := by
+    simpa [E, θ] using
+      cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
+        v hθne
+  have hCosLower : -1 < Real.cos θ := by
+    have h := Real.cos_lt_cos_of_nonneg_of_le_pi
+      (le_of_lt hθ) le_rfl hθπ
+    simpa using h
+  have hCosUpper : Real.cos θ < 1 := by
+    have h := Real.cos_lt_cos_of_nonneg_of_le_pi
+      (show (0 : ℝ) ≤ 0 by norm_num)
+      (le_of_lt hθπ) hθ
+    simpa using h
+  have hCosIoo :
+      cosseratSO3PrincipalTraceCosineMatrix E ∈ Set.Ioo (-1) 1 := by
+    rw [hCos]
+    exact ⟨hCosLower, hCosUpper⟩
+  have hAmbient :
+      HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
+        (cosseratSO3PrincipalLogMatrixExtensionFDeriv E) E :=
+    cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt E hCosIoo
+  have hScale :
+      cosseratSO3PrincipalLogScale (Real.cos θ) = α := by
+    simpa [α] using cosseratSO3PrincipalLogScale_cos θ hθ hθπ
+  have hSqrt :
+      Real.sqrt (1 - Real.cos θ ^ 2) = Real.sin θ := by
+    have hRad : 1 - Real.cos θ ^ 2 = Real.sin θ ^ 2 := by
+      nlinarith [Real.sin_sq_add_cos_sq θ]
+    rw [hRad, Real.sqrt_sq_eq_abs, abs_of_pos hSinPos]
+  have hScaleDerivative :
+      cosseratSO3PrincipalLogScaleDerivative (Real.cos θ) = α' := by
+    change
+      (Real.cos θ * Real.arccos (Real.cos θ) -
+        Real.sqrt (1 - Real.cos θ ^ 2)) /
+          Real.sqrt (1 - Real.cos θ ^ 2) ^ 3 = _
+    rw [Real.arccos_cos (le_of_lt hθ) (le_of_lt hθπ), hSqrt]
+    rfl
+  have hTraceDirection :
+      cosseratSO3PrincipalTraceCosineMatrixCLM H =
+        -a * cosseratSO3Dot v eta := by
+    simpa [H, E, a, b, θ] using
+      cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
+        v eta a b hRod
+  have hSkewDirection :
+      cosseratSO3PrincipalSkewCoordinatesCLM H =
+        (1 - b * s) • eta +
+          (-(a / 2)) • w₁ + (-(b / 2)) • w₂ := by
+    have h := cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
+      v eta a b hRod
+    simpa [H, E, s, θ, w₁, w₂, hAngleSq] using h
+  have hSkewExponential :
+      cosseratSO3PrincipalSkewCoordinatesCLM E = a • v := by
+    simpa [E, a, θ] using
+      cosseratSO3PrincipalSkewCoordinatesCLM_exponential v hθne
+  have hDotCross :
+      cosseratSO3Dot v eta • v = w₂ + s • eta := by
+    ext i
+    have hi := congrFun (cosseratSO3Cross_triple_product v eta) i
+    change cosseratSO3Dot v eta * v i =
+      cosseratSO3Cross v (cosseratSO3Cross v eta) i +
+        s * eta i
+    rw [hi]
+    dsimp [cosseratSO3Dot, s]
+    ring
+  have hCoeffEta :
+      α * (1 - b * s) - α' * a ^ 2 * s = 1 := by
+    dsimp [α, α', a, b, s]
+    field_simp [hθne, hSinNe]
+    ring
+  have hCoeffCross :
+      -(α * a / 2) = -((1 / 2 : ℝ)) := by
+    dsimp [α, a]
+    field_simp [hθne, hSinNe]
+    ring
+  have hCoeffDoubleCross :
+      -(α * b / 2) - α' * a ^ 2 =
+        1 / θ ^ 2 -
+          (1 + Real.cos θ) / (2 * θ * Real.sin θ) := by
+    dsimp [α, α', a, b]
+    field_simp [hθne, hSinNe]
+    ring
+  have hDerivativeEvaluation :
+      cosseratSO3PrincipalLogMatrixExtensionFDeriv E H =
+        α •
+          ((1 - b * s) • eta +
+            (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
+          (α' * (-a * cosseratSO3Dot v eta)) • (a • v) := by
+    change
+      cosseratSO3PrincipalLogScale
+          (cosseratSO3PrincipalTraceCosineMatrix E) •
+        cosseratSO3PrincipalSkewCoordinatesCLM H +
+      (cosseratSO3PrincipalTraceCosineMatrixCLM H *
+          cosseratSO3PrincipalLogScaleDerivative
+            (cosseratSO3PrincipalTraceCosineMatrix E)) •
+        cosseratSO3PrincipalSkewCoordinatesCLM E = _
+    rw [hCos, hScale, hScaleDerivative,
+      hTraceDirection, hSkewDirection, hSkewExponential]
+  have hSecondTerm :
+      (α' * (-a * cosseratSO3Dot v eta)) • (a • v) =
+        (-α' * a ^ 2) • (cosseratSO3Dot v eta • v) := by
+    ext i
+    simp [Pi.smul_apply, smul_smul]
+    ring
+  have hCoefficientCombination :
+      α •
+          ((1 - b * s) • eta +
+            (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
+        (α' * (-a * cosseratSO3Dot v eta)) • (a • v) =
+      eta + (-(1 / 2 : ℝ)) • w₁ +
+        (1 / θ ^ 2 -
+          (1 + Real.cos θ) / (2 * θ * Real.sin θ)) • w₂ := by
+    rw [hSecondTerm, hDotCross]
+    calc
+      α •
+          ((1 - b * s) • eta +
+            (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
+        (-α' * a ^ 2) • (w₂ + s • eta) =
+      (α * (1 - b * s) - α' * a ^ 2 * s) • eta +
+        (-(α * a / 2)) • w₁ +
+        (-(α * b / 2) - α' * a ^ 2) • w₂ := by
+          ext i
+          simp [Pi.smul_apply, smul_add, add_smul, smul_smul]
+          ring
+      _ = eta + (-(1 / 2 : ℝ)) • w₁ +
+          (1 / θ ^ 2 -
+            (1 + Real.cos θ) / (2 * θ * Real.sin θ)) • w₂ := by
+          rw [hCoeffEta, hCoeffCross, hCoeffDoubleCross]
+  constructor
+  · exact hAmbient
+  · calc
+      cosseratSO3PrincipalLogMatrixExtensionFDeriv E H =
+          α •
+            ((1 - b * s) • eta +
+              (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
+            (α' * (-a * cosseratSO3Dot v eta)) • (a • v) :=
+        hDerivativeEvaluation
+      _ = eta + (-(1 / 2 : ℝ)) • w₁ +
+          (1 / θ ^ 2 -
+            (1 + Real.cos θ) / (2 * θ * Real.sin θ)) • w₂ :=
+        hCoefficientCombination
+      _ = cosseratSO3LeftJacobianInverseCandidate v eta := by
+        simp [cosseratSO3LeftJacobianInverseCandidate,
+          cosseratSO3LeftJacobianInverseCoefficient, w₁, w₂, θ,
+          hθne]
+
 end PrincipalLogDifferential
 
 end MorphoPhysics.Rods
