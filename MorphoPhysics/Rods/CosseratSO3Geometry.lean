@@ -2192,6 +2192,8 @@ private theorem cosseratSO3ExpSeries_evenTailTerm
   simp only [div_eq_mul_inv]
   ring
 
+set_option diagnostics true in
+
 /-- The matrix exponential of a three-dimensional skew hat matrix is
 given by the Rodrigues closed form. This is an exact-real theorem for
 nonzero angle; the zero-angle value is handled by exp_zero. -/
