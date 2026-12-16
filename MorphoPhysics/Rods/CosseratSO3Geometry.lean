@@ -3068,10 +3068,6 @@ local instance : SeminormedAddCommGroup
 local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
-local instance : AddCommGroup CosseratSO3Vector :=
-  Pi.normedAddCommGroup.toAddCommGroup
-local instance : Module ℝ CosseratSO3Vector :=
-  Pi.normedSpace.toModule
 local instance : NormedAddCommGroup
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
   ContinuousLinearMap.toNormedAddCommGroup
