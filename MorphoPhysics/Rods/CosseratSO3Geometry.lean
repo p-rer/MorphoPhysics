@@ -3731,7 +3731,6 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
   simp only [sub_neg_eq_add]
   rw [hHalf]
   simp only [map_add, map_smul, cosseratSO3PrincipalVeeCLM_hat]
-  simp [U, K]
 
 /-- The ambient half-trace derivative in a world-left tangent direction
 is minus the first Rodrigues coefficient times the coordinate dot product. -/
