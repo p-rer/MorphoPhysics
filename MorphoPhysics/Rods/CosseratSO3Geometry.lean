@@ -2283,10 +2283,7 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
       NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
           (Real.sin θ / θ) • K := by
-    exact
-      (NormedSpace.expSeries_hasSum_exp K).tsum_eq.symm.trans
-        (by
-          simpa only [NormedSpace.expSeries_apply_eq] using hfull.tsum_eq)
+    exact (NormedSpace.expSeries_hasSum_exp K).unique hfull
   calc
     NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
