@@ -3220,8 +3220,9 @@ noncomputable def cosseratSO3PrincipalLogMatrixExtensionFDeriv
 /-- The ambient principal-log extension is Fréchet differentiable when
 its half-trace cosine lies in (-1,1). -/
 theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
-    [NormedAddCommGroup CosseratSO3Vector]
-    [NormedSpace ℝ CosseratSO3Vector]
+    [AddCommGroup CosseratSO3Vector]
+    [Module ℝ CosseratSO3Vector]
+    [TopologicalSpace CosseratSO3Vector]
     (M : Matrix (Fin 3) (Fin 3) ℝ)
     (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
     HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
@@ -3469,8 +3470,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
 /-- The principal logarithm composed with the exponential chart has
 identity Fréchet derivative on the entire open radius-pi ball. -/
 theorem cosseratSO3PrincipalLogMatrixExtension_expChart_hasFDerivAt
-    [NormedAddCommGroup CosseratSO3Vector]
-    [NormedSpace ℝ CosseratSO3Vector]
+    [AddCommGroup CosseratSO3Vector]
+    [Module ℝ CosseratSO3Vector]
+    [TopologicalSpace CosseratSO3Vector]
     (v : CosseratSO3Vector)
     (hθπ : cosseratSO3Angle v < Real.pi) :
     HasFDerivAt
@@ -3628,6 +3630,12 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
         (cosseratSO3Hat eta *
           NormedSpace.exp (cosseratSO3Hat v)) =
       cosseratSO3LeftJacobianInverseCandidate v eta := by
+  letI : AddCommGroup CosseratSO3Vector :=
+    Pi.normedAddCommGroup.toAddCommGroup
+  letI : Module ℝ CosseratSO3Vector :=
+    Pi.normedSpace.toModule
+  letI : TopologicalSpace CosseratSO3Vector :=
+    PseudoMetricSpace.toUniformSpace.toTopologicalSpace
   let E := NormedSpace.exp (cosseratSO3Hat v)
   let δ := cosseratSO3LeftJacobianInverseCandidate v eta
   let Dlog := cosseratSO3PrincipalLogMatrixExtensionFDeriv E
