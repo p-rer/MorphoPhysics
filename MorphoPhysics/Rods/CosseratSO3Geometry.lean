@@ -2025,6 +2025,104 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
       (fun y : ℝ => Real.sqrt ((fun x : ℝ => 1 - x ^ 2) y))) _ c
   convert hquotient using 1 <;> simp [id] <;> field_simp [hroot] <;> ring_nf
 
+/-- Continuous-linear representation of the matrix trace. -/
+def cosseratSO3TraceCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ where
+  toLinearMap := Matrix.traceLinearMap (Fin 3) ℝ ℝ
+  cont := by
+    change Continuous (fun M : Matrix (Fin 3) (Fin 3) ℝ =>
+      Matrix.trace M)
+    fun_prop [Matrix.trace]
+
+/-- Ambient half-trace cosine used by the analytic extension of the
+principal logarithm. It agrees with the SO(3) half-trace on rotations. -/
+def cosseratSO3PrincipalTraceCosineMatrix
+    (M : Matrix (Fin 3) (Fin 3) ℝ) : ℝ :=
+  (1 / 2 : ℝ) * Matrix.trace M - (1 / 2 : ℝ)
+
+/-- Derivative of the ambient half-trace cosine. -/
+def cosseratSO3PrincipalTraceCosineMatrixCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ :=
+  (1 / 2 : ℝ) • cosseratSO3TraceCLM
+
+/-- The ambient half-trace cosine is affine and has the trace CLM,
+scaled by one half, as its Fréchet derivative. -/
+theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
+    (M : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
+      cosseratSO3PrincipalTraceCosineMatrixCLM M := by
+  have htrace : HasFDerivAt Matrix.trace cosseratSO3TraceCLM M :=
+    cosseratSO3TraceCLM.hasFDerivAt
+  have hscale := htrace.const_mul (1 / 2 : ℝ)
+  have hshift := hscale.sub_const (1 / 2 : ℝ)
+  simpa [cosseratSO3PrincipalTraceCosineMatrix,
+    cosseratSO3PrincipalTraceCosineMatrixCLM] using hshift
+
+/-- Linear extraction of the vee coordinates of the normalized
+skew-symmetric part of an arbitrary matrix. -/
+def cosseratSO3PrincipalSkewCoordinatesCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector :=
+  cosseratSO3VeeCLM.comp
+    ((1 / 2 : ℝ) •
+      (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ) -
+        cosseratSO3TransposeCLM))
+
+/-- The ambient analytic extension of the nonzero-angle principal-log
+formula. On SO(3) with nonzero principal angle it agrees with the
+principal-log value. At the endpoints of the scalar branch it is merely
+a total extension; no differentiability is asserted there. -/
+noncomputable def cosseratSO3PrincipalLogMatrixExtension
+    (M : Matrix (Fin 3) (Fin 3) ℝ) : CosseratSO3Vector :=
+  cosseratSO3PrincipalLogScale
+      (cosseratSO3PrincipalTraceCosineMatrix M) •
+    cosseratSO3PrincipalSkewCoordinatesCLM M
+
+/-- Derivative coefficient of the scalar principal-log scale. -/
+noncomputable def cosseratSO3PrincipalLogScaleDerivative (c : ℝ) : ℝ :=
+  (c * Real.arccos c - Real.sqrt (1 - c ^ 2)) /
+    Real.sqrt (1 - c ^ 2) ^ 3
+
+/-- The ambient principal-log extension is Fréchet differentiable whenever
+its half-trace cosine lies strictly between -1 and 1. The derivative is
+written as the scalar-chain-rule term composed with the trace CLM, plus
+the derivative of the linear skew-coordinate factor. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
+    (M : Matrix (Fin 3) (Fin 3) ℝ)
+    (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
+    HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
+      (cosseratSO3PrincipalLogScale
+          (cosseratSO3PrincipalTraceCosineMatrix M) •
+          cosseratSO3PrincipalSkewCoordinatesCLM +
+        ((toSpanSingleton ℝ
+            (cosseratSO3PrincipalLogScaleDerivative
+              (cosseratSO3PrincipalTraceCosineMatrix M))).comp
+          cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
+          (cosseratSO3PrincipalSkewCoordinatesCLM M)) M := by
+  let c := cosseratSO3PrincipalTraceCosineMatrix M
+  have hscale : HasDerivAt cosseratSO3PrincipalLogScale
+      (cosseratSO3PrincipalLogScaleDerivative c) c := by
+    simpa [c, cosseratSO3PrincipalLogScaleDerivative] using
+      cosseratSO3PrincipalLogScale_hasDerivAt c hc
+  have hcF : HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
+      cosseratSO3PrincipalTraceCosineMatrixCLM M :=
+    cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt M
+  have hscaleF :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          cosseratSO3PrincipalLogScale
+            (cosseratSO3PrincipalTraceCosineMatrix X))
+        ((toSpanSingleton ℝ (cosseratSO3PrincipalLogScaleDerivative c)).comp
+          cosseratSO3PrincipalTraceCosineMatrixCLM) M := by
+    exact hscale.hasFDerivAt.comp M hcF
+  have hskew :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          cosseratSO3PrincipalSkewCoordinatesCLM X)
+        cosseratSO3PrincipalSkewCoordinatesCLM M :=
+    cosseratSO3PrincipalSkewCoordinatesCLM.hasFDerivAt
+  have h := hscaleF.smul hskew
+  simpa [cosseratSO3PrincipalLogMatrixExtension, c] using h
+
 /-- The concrete principal logarithm as an implementation of the existing
 open-domain interface. The matrix-level totalization remains only an
 adapter; outside this explicit branch the logarithm is not defined. -/
