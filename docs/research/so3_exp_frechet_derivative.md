@@ -398,3 +398,121 @@ The inverse-left-Jacobian candidate is Lean-checked as a two-sided inverse on
 the open interval \(0<\theta<\pi\), but its zero-angle extension is not
 yet formalized. The concrete principal logarithm and its Fréchet
 differential also remain outstanding. Issue #101 stays open.
+
+
+
+## Concrete principal logarithm on the open branch (2026-12-16)
+
+The previously abstract `CosseratSO3PrincipalLog` interface now has a
+concrete implementation.
+
+### Open domain and cut locus
+
+For `R : CosseratSO3`, define the half-trace cosine and principal angle by
+
+\[
+c(R)=\frac{\operatorname{tr}(R)-1}{2},
+\qquad
+\theta(R)=\arccos(c(R)).
+\]
+
+The explicit principal domain is
+
+\[
+\mathcal D_{\mathrm{pr}}
+=\{R\in SO(3):\operatorname{tr}(R)>-1\}.
+\]
+
+It is open in the relative topology of \(SO(3)\), since the matrix trace
+is continuous and the defining condition is a strict inequality. The
+formalized equivalences are
+
+\[
+R\in\mathcal D_{\mathrm{pr}}
+\iff \theta(R)<\pi
+\iff \theta(R)\ne\pi.
+\]
+
+The cut locus is separately defined by \(\theta(R)=\pi\); the source
+proves this is equivalent to \(\operatorname{tr}(R)\le -1\). On the
+principal domain, \(c(R)\in(-1,1]\), so
+\(0\le\theta(R)<\pi\). This includes the identity boundary
+\(c(R)=1\) and excludes the half-turn boundary \(\theta=\pi\).
+The interval is deliberately \((-1,1]\), not \((-1,1)\).
+
+### Explicit value
+
+Let
+\[
+S(R)=\frac12(R-R^{\mathsf T}).
+\]
+The principal logarithm vector is defined on \(\mathcal D_{\mathrm{pr}}\)
+by the piecewise formula
+
+\[
+\operatorname{Log}_{SO(3)}(R)=
+\begin{cases}
+0, & \theta(R)=0,\\[2mm]
+\displaystyle\frac{\theta(R)}{\sin\theta(R)}
+  \operatorname{vee}(S(R)), & 0<\theta(R)<\pi.
+\end{cases}
+\]
+
+Equivalently, its hat-matrix value on the nonzero-angle branch is
+
+\[
+\widehat{\operatorname{Log}_{SO(3)}(R)}
+=\frac{\theta(R)}{\sin\theta(R)}S(R)
+=\frac{\theta(R)}{2\sin\theta(R)}
+  (R-R^{\mathsf T}).
+\]
+
+The Lean source proves:
+- every diagonal entry of a proper rotation is at most one, and hence
+  \(\operatorname{tr}(R)\le3\);
+- the half-trace belongs to \((-1,1]\) on the declared domain;
+- the domain is open and is exactly the complement of the defined π cut
+  locus;
+- the principal angle is nonnegative and strictly below π on the domain;
+- its cosine recovers the half-trace;
+- the angle is zero exactly when the trace is three;
+- the sine is strictly positive, and therefore nonzero, for every nonzero
+  principal angle in the domain;
+- the value takes zero at the zero-angle branch;
+- away from zero, the vector formula is exactly
+  \(\theta/\sin\theta\) times the vee of the normalized skew part;
+- applying the existing hat map to that vector gives the explicit
+  matrix-valued logarithm formula above;
+- `cosseratSO3ConcretePrincipalLog` instantiates the existing
+  `CosseratSO3PrincipalLog` interface with this domain and value.
+
+The formula agrees with standard SO(3) axis-angle logarithm expressions;
+for example, see the SO(3) logarithm formula and π cut-locus discussion in
+the mathematical treatment in [Mai's thesis, Proposition 3.4](https://discovery.ucl.ac.uk/id/eprint/10145851/2/Mai_PhD_Thesis_final.pdf)
+and [Jung, Schwartzman and Groisser, Appendix A](https://arxiv.org/abs/1406.3361).
+
+### Validation and remaining proof obligations
+
+Lean formalization run [528](https://github.com/p-rer/MorphoPhysics/actions/runs/49773823622),
+Python PR checks run [447](https://github.com/p-rer/MorphoPhysics/actions/runs/49773823599),
+and C++ PR checks run [153](https://github.com/p-rer/MorphoPhysics/actions/runs/49773823630)
+all completed successfully on exact PR head
+`b30e2d6af3057e35875fed261a4bb04320499014`. The Lean `build` job
+succeeded; Python unit tests and the execution smoke test succeeded; CMake,
+CTest, and the existing native-reference checks succeeded. The workflow's
+axiom-audit step remains skipped.
+
+This is a concrete definition on an explicit open branch, not yet a complete
+formal verification of all logarithm laws. In particular, the following are
+still outstanding:
+- prove that exponentiating the defined logarithm recovers every
+  \(R\in\mathcal D_{\mathrm{pr}}\);
+- prove the converse principal-chart identity on rotation vectors of norm
+  strictly below π, including uniqueness on that branch;
+- establish the Fréchet derivative of this concrete logarithm and identify
+  it with the inverse world-left Jacobian;
+- prove the smooth/removable zero-angle extension needed for that
+  differential theorem.
+
+No differentiability across the π cut locus is asserted. Issue #101 remains
+open and PR #108 remains Draft.
