@@ -2176,22 +2176,19 @@ private theorem cosseratSO3ExpSeries_evenTailTerm
     (v : CosseratSO3Vector) (n : ℕ) :
     NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
         (2 * n + 2) (fun _ => cosseratSO3Hat v) =
-      (((-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n)) /
+      ((-(cosseratSO3Angle v ^ 2)) ^ n /
         (Nat.factorial (2 * n + 2) : ℝ)) •
           (cosseratSO3Hat v * cosseratSO3Hat v) := by
   rw [NormedSpace.expSeries_apply_eq, cosseratSO3Hat_pow_even]
   simp only [smul_smul]
   apply congrArg (fun c : ℝ =>
     c • (cosseratSO3Hat v * cosseratSO3Hat v))
-  have hangle := (cosseratSO3Angle_sq v).symm
+  have hangle :
+      v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 =
+        cosseratSO3Angle v ^ 2 := by
+    simpa [cosseratSO3SquaredAngle] using
+      (cosseratSO3Angle_sq v).symm
   rw [hangle]
-  have hpow :
-      (-(cosseratSO3Angle v ^ 2)) ^ n =
-        (-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n) := by
-    rw [show -(cosseratSO3Angle v ^ 2) =
-      (-1 : ℝ) * cosseratSO3Angle v ^ 2 by ring]
-    rw [mul_pow, pow_mul]
-  rw [hpow]
   simp only [div_eq_mul_inv]
   ring
 
@@ -2257,18 +2254,20 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
       <;> ring
     · rfl
   have hfull := HasSum.even_add_odd hEven hOdd
-  have hfull' :
-      HasSum
-        (fun n : ℕ =>
-          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
-            n (fun _ => K))
-        (1 + (Real.sin θ / θ) • K +
-          ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
-    convert hfull using 1 <;> abel
-  rw [NormedSpace.exp_eq_tsum ℝ]
-  refine HasSum.tsum_eq ?_
-  simp_rw [← NormedSpace.expSeries_apply_eq]
-  simpa [θ, K] using hfull'
+  have hExp :
+      NormedSpace.exp K =
+        (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
+          (Real.sin θ / θ) • K := by
+    rw [NormedSpace.exp_eq_tsum ℝ]
+    refine HasSum.tsum_eq ?_
+    simp_rw [← NormedSpace.expSeries_apply_eq]
+    exact hfull
+  calc
+    NormedSpace.exp K =
+        (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
+          (Real.sin θ / θ) • K := hExp
+    _ = 1 + (Real.sin θ / θ) • K +
+          ((1 - Real.cos θ) / θ ^ 2) • (K * K) := by abel
 
 /-- The odd-indexed terms of the left-Jacobian adjoint series sum to the
 first-cross-product coefficient in the nonzero-angle closed form. -/
