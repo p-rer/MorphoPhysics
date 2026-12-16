@@ -3256,7 +3256,7 @@ theorem cosseratSO3Hat_mul_self_diag (v : CosseratSO3Vector) :
     change (∑ k : Fin 3,
       cosseratSO3Hat v 0 k * cosseratSO3Hat v k 0) = _
     rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
-    simp [cosseratSO3Hat]
+    simp [cosseratSO3Hat] <;> ring
   have h11 :
       (cosseratSO3Hat v * cosseratSO3Hat v) 1 1 =
         -(v 0 ^ 2 + v 2 ^ 2) := by
@@ -3264,7 +3264,7 @@ theorem cosseratSO3Hat_mul_self_diag (v : CosseratSO3Vector) :
     change (∑ k : Fin 3,
       cosseratSO3Hat v 1 k * cosseratSO3Hat v k 1) = _
     rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
-    simp [cosseratSO3Hat]
+    simp [cosseratSO3Hat] <;> ring
   have h22 :
       (cosseratSO3Hat v * cosseratSO3Hat v) 2 2 =
         -(v 0 ^ 2 + v 1 ^ 2) := by
@@ -3272,7 +3272,7 @@ theorem cosseratSO3Hat_mul_self_diag (v : CosseratSO3Vector) :
     change (∑ k : Fin 3,
       cosseratSO3Hat v 2 k * cosseratSO3Hat v k 2) = _
     rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
-    simp [cosseratSO3Hat]
+    simp [cosseratSO3Hat] <;> ring
   exact ⟨h00, h11, h22⟩
 
 /-- Trace of the square of a hat matrix. Its value is twice the
