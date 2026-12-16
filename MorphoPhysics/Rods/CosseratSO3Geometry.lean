@@ -3220,6 +3220,8 @@ noncomputable def cosseratSO3PrincipalLogMatrixExtensionFDeriv
 /-- The ambient principal-log extension is Fréchet differentiable when
 its half-trace cosine lies in (-1,1). -/
 theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
+    [NormedAddCommGroup CosseratSO3Vector]
+    [NormedSpace ℝ CosseratSO3Vector]
     (M : Matrix (Fin 3) (Fin 3) ℝ)
     (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
     HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
@@ -3467,6 +3469,8 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
 /-- The principal logarithm composed with the exponential chart has
 identity Fréchet derivative on the entire open radius-pi ball. -/
 theorem cosseratSO3PrincipalLogMatrixExtension_expChart_hasFDerivAt
+    [NormedAddCommGroup CosseratSO3Vector]
+    [NormedSpace ℝ CosseratSO3Vector]
     (v : CosseratSO3Vector)
     (hθπ : cosseratSO3Angle v < Real.pi) :
     HasFDerivAt
