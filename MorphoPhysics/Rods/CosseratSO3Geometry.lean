@@ -2142,6 +2142,129 @@ theorem cosseratSO3LeftJacobian_scalarSeries_smul
     (ContinuousLinearMap.toSpanSingleton ℝ v).continuous
 
 
+/-- The odd matrix-exponential series term reduces to the first power
+of the skew hat matrix. The scalar coefficient is written in the
+rotation-angle convention used by the Rodrigues formula. -/
+private theorem cosseratSO3ExpSeries_oddTerm
+    (v : CosseratSO3Vector) (n : ℕ) :
+    NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (2 * n + 1) (fun _ => cosseratSO3Hat v) =
+      (((-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n)) /
+        (Nat.factorial (2 * n + 1) : ℝ)) • cosseratSO3Hat v := by
+  rw [NormedSpace.expSeries_apply_eq, cosseratSO3Hat_pow_odd]
+  simp only [smul_smul]
+  apply congrArg (fun c : ℝ => c • cosseratSO3Hat v)
+  have hangle := (cosseratSO3Angle_sq v).symm
+  rw [hangle]
+  have hpow :
+      (-(cosseratSO3Angle v ^ 2)) ^ n =
+        (-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n) := by
+    rw [show -(cosseratSO3Angle v ^ 2) =
+      (-1 : ℝ) * cosseratSO3Angle v ^ 2 by ring]
+    rw [mul_pow, pow_mul]
+  rw [hpow]
+  simp only [div_eq_mul_inv]
+  ring
+
+/-- The positive even matrix-exponential series term reduces to the
+square of the skew hat matrix. -/
+private theorem cosseratSO3ExpSeries_evenTailTerm
+    (v : CosseratSO3Vector) (n : ℕ) :
+    NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (2 * n + 2) (fun _ => cosseratSO3Hat v) =
+      (((-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n)) /
+        (Nat.factorial (2 * n + 2) : ℝ)) •
+          (cosseratSO3Hat v * cosseratSO3Hat v) := by
+  rw [NormedSpace.expSeries_apply_eq, cosseratSO3Hat_pow_even]
+  simp only [smul_smul]
+  apply congrArg (fun c : ℝ =>
+    c • (cosseratSO3Hat v * cosseratSO3Hat v))
+  have hangle := (cosseratSO3Angle_sq v).symm
+  rw [hangle]
+  have hpow :
+      (-(cosseratSO3Angle v ^ 2)) ^ n =
+        (-1 : ℝ) ^ n * cosseratSO3Angle v ^ (2 * n) := by
+    rw [show -(cosseratSO3Angle v ^ 2) =
+      (-1 : ℝ) * cosseratSO3Angle v ^ 2 by ring]
+    rw [mul_pow, pow_mul]
+  rw [hpow]
+  simp only [div_eq_mul_inv]
+  ring
+
+/-- The matrix exponential of a three-dimensional skew hat matrix is
+given by the Rodrigues closed form. This is an exact-real theorem for
+nonzero angle; the zero-angle value is handled by exp_zero. -/
+theorem cosseratSO3Exponential_matrix_eq_rodrigues
+    (v : CosseratSO3Vector)
+    (hθ : cosseratSO3Angle v ≠ 0) :
+    NormedSpace.exp (cosseratSO3Hat v) =
+      1 +
+        (Real.sin (cosseratSO3Angle v) / cosseratSO3Angle v) •
+          cosseratSO3Hat v +
+        ((1 - Real.cos (cosseratSO3Angle v)) /
+          cosseratSO3Angle v ^ 2) •
+          (cosseratSO3Hat v * cosseratSO3Hat v) := by
+  let θ := cosseratSO3Angle v
+  let K := cosseratSO3Hat v
+  have hθ' : θ ≠ 0 := by simpa [θ] using hθ
+  have hEvenCoeff :=
+    cosseratSO3LeftJacobian_evenCoefficient_hasSum θ hθ'
+  have hEvenTail :
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            (2 * n + 2) (fun _ => K))
+        (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
+    convert hEvenCoeff.smul_const (K * K) using 1
+    ext n
+    simpa [θ, K] using cosseratSO3ExpSeries_evenTailTerm v n
+  have hEvenShift :
+      HasSum
+        (fun n : ℕ =>
+          (fun m : ℕ =>
+            NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+              (2 * m) (fun _ => K)) (n + 1))
+        (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
+    convert hEvenTail using 1
+    ext n
+    congr 1
+    omega
+  have hEven :
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            (2 * n) (fun _ => K))
+        (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
+    have h := (hasSum_nat_add_iff' 1).1 hEvenShift
+    simpa [NormedSpace.expSeries_apply_eq] using h
+  have hOdd :
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            (2 * n + 1) (fun _ => K))
+        ((Real.sin θ / θ) • K) := by
+    have h := (Real.hasSum_sin θ).div_const θ
+    have h' := h.smul_const K
+    convert h' using 1
+    · ext n
+      simp only [smul_eq_mul]
+      have hterm := cosseratSO3ExpSeries_oddTerm v n
+      simpa [θ, K, div_eq_mul_inv, pow_succ, mul_assoc] using hterm
+    · rfl
+  have hfull := HasSum.even_add_odd hEven hOdd
+  have hfull' :
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            n (fun _ => K))
+        (1 + (Real.sin θ / θ) • K +
+          ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
+    convert hfull using 1 <;> abel
+  rw [NormedSpace.exp_eq_tsum ℝ]
+  refine HasSum.tsum_eq ?_
+  simp_rw [← NormedSpace.expSeries_apply_eq]
+  simpa [θ, K] using hfull'
+
 /-- The odd-indexed terms of the left-Jacobian adjoint series sum to the
 first-cross-product coefficient in the nonzero-angle closed form. -/
 theorem cosseratSO3LeftJacobian_crossIterate_odd_hasSum
