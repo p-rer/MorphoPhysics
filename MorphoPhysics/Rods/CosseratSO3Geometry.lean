@@ -2300,7 +2300,7 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
     letI : NormedRing (Matrix (Fin 3) (Fin 3) ℝ) :=
       Matrix.linftyOpNormedRing
     letI : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-      Matrix.instCompleteSpace
+      Matrix.instCompleteSpace (Fin 3) (Fin 3) ℝ
     exact (NormedSpace.expSeries_hasSum_exp K).unique hfull
   calc
     NormedSpace.exp K =
