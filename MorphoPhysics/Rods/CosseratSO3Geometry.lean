@@ -17,7 +17,6 @@ import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 import Mathlib.LinearAlgebra.Matrix.Trace
-import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -3240,7 +3239,6 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
   let K := cosseratSO3Hat v
   let a := Real.sin θ / θ
   let b := (1 - Real.cos θ) / θ ^ 2
-  have hθ' : θ ≠ 0 := by simpa [θ] using hθ
   have hRod :
       NormedSpace.exp K = 1 + a • K + b • (K * K) := by
     simpa [θ, K, a, b] using
