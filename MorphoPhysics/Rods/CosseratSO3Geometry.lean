@@ -2038,7 +2038,7 @@ def cosseratSO3TraceCLM :
 principal logarithm. It agrees with the SO(3) half-trace on rotations. -/
 def cosseratSO3PrincipalTraceCosineMatrix
     (M : Matrix (Fin 3) (Fin 3) ℝ) : ℝ :=
-  (1 / 2 : ℝ) * Matrix.trace M - (1 / 2 : ℝ)
+  cosseratSO3PrincipalTraceCosineMatrixCLM M - (1 / 2 : ℝ)
 
 /-- Derivative of the ambient half-trace cosine. -/
 def cosseratSO3PrincipalTraceCosineMatrixCLM :
@@ -2051,12 +2051,12 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
     (M : Matrix (Fin 3) (Fin 3) ℝ) :
     HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
       cosseratSO3PrincipalTraceCosineMatrixCLM M := by
-  have htrace : HasFDerivAt Matrix.trace cosseratSO3TraceCLM M :=
-    cosseratSO3TraceCLM.hasFDerivAt
-  have hscale := htrace.const_mul (1 / 2 : ℝ)
-  have hshift := hscale.sub_const (1 / 2 : ℝ)
-  simpa [cosseratSO3PrincipalTraceCosineMatrix,
-    cosseratSO3PrincipalTraceCosineMatrixCLM] using hshift
+  have hlinear :
+      HasFDerivAt cosseratSO3PrincipalTraceCosineMatrixCLM
+        cosseratSO3PrincipalTraceCosineMatrixCLM M :=
+    cosseratSO3PrincipalTraceCosineMatrixCLM.hasFDerivAt
+  have hshift := hlinear.sub_const (1 / 2 : ℝ)
+  simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift
 
 /-- Linear extraction of the vee coordinates of the normalized
 skew-symmetric part of an arbitrary matrix. -/
@@ -2093,7 +2093,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
       (cosseratSO3PrincipalLogScale
           (cosseratSO3PrincipalTraceCosineMatrix M) •
           cosseratSO3PrincipalSkewCoordinatesCLM +
-        ((toSpanSingleton ℝ
+        ((ContinuousLinearMap.toSpanSingleton ℝ
             (cosseratSO3PrincipalLogScaleDerivative
               (cosseratSO3PrincipalTraceCosineMatrix M))).comp
           cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
