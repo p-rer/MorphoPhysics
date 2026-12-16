@@ -2003,31 +2003,25 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
     HasDerivAt cosseratSO3PrincipalLogScale
       ((c * Real.arccos c - Real.sqrt (1 - c ^ 2)) /
         Real.sqrt (1 - c ^ 2) ^ 3) c := by
+  have hleft : 0 < 1 - c := by linarith [hc.2]
+  have hright : 0 < 1 + c := by linarith [hc.1]
   have hrad : 0 < 1 - c ^ 2 := by
-    have hleft : 0 < 1 - c := by linarith [hc.2]
-    have hright : 0 < 1 + c := by linarith [hc.1]
-    nlinarith
+    nlinarith [mul_pos hleft hright]
   have hroot : Real.sqrt (1 - c ^ 2) ≠ 0 :=
     ne_of_gt (Real.sqrt_pos.2 hrad)
-  have hpoly :
-      HasDerivAt (fun x : ℝ => 1 - x ^ 2) (-2 * c) c := by
-    have hpow : HasDerivAt (fun x : ℝ => x ^ 2) (2 * c) c := by
-      simpa using (hasDerivAt_id c).pow 2
-    simpa using (hasDerivAt_const c (1 : ℝ)).sub hpow
-  have hroot' :
-      HasDerivAt (fun x : ℝ => Real.sqrt (1 - x ^ 2))
-        (-c / Real.sqrt (1 - c ^ 2)) c := by
-    have h := hpoly.sqrt hroot
-    convert h using 1 <;> field_simp
+  have hpow := (hasDerivAt_id c).pow 2
+  have hpoly := (hasDerivAt_const c (1 : ℝ)).sub hpow
+  have hroot' := hpoly.sqrt (ne_of_gt hrad)
+  have hcne : c ≠ -1 := by linarith [hc.1]
+  have hcne' : c ≠ 1 := by linarith [hc.2]
   have harccos :
       HasDerivAt Real.arccos
         (-(1 / Real.sqrt (1 - c ^ 2))) c :=
-    Real.hasDerivAt_arccos
-      (Ne.symm (ne_of_gt hc.1)) (ne_of_lt hc.2)
+    Real.hasDerivAt_arccos hcne hcne'
   have hquotient := harccos.div hroot' hroot
   change HasDerivAt
     (fun x : ℝ => Real.arccos x / Real.sqrt (1 - x ^ 2)) _ c at hquotient
-  convert hquotient using 1 <;> field_simp <;> ring
+  convert hquotient using 1 <;> field_simp [hroot] <;> ring_nf
 
 /-- The concrete principal logarithm as an implementation of the existing
 open-domain interface. The matrix-level totalization remains only an
