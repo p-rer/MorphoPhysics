@@ -3677,7 +3677,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
         simp [Matrix.transpose_add, Matrix.transpose_smul,
           hKskew, hK2symm, smul_neg]
   have hDiff :
-      U * E - Eᵀ * U =
+      U * E + Eᵀ * U =
         2 • U + a • (U * K - K * U) +
           b • (U * K2 + K2 * U) := by
     rw [hExp, hET]
@@ -3709,7 +3709,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
     simpa [U, K2, K] using
       cosseratSO3Hat_anticommutator_mul_self v eta
   have hHalf :
-      (1 / 2 : ℝ) • (U * E - Eᵀ * U) =
+      (1 / 2 : ℝ) • (U * E + Eᵀ * U) =
         (1 - b * cosseratSO3SquaredAngle v) • U +
           (-(a / 2)) •
             cosseratSO3Hat (cosseratSO3Cross v eta) +
@@ -3721,8 +3721,13 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
     simp [Matrix.add_apply, Matrix.smul_apply,
       smul_add, add_smul, smul_smul]
     ring
+  have hTranspose :
+      (U * E)ᵀ = -(Eᵀ * U) := by
+    rw [Matrix.transpose_mul, hUskew]
+    simp
   change cosseratSO3PrincipalVeeCLM
-      ((1 / 2 : ℝ) • (U * E - Eᵀ * U)) = _
+      ((1 / 2 : ℝ) • (U * E - (U * E)ᵀ)) = _
+  rw [hTranspose]
   rw [hHalf]
   simp only [map_add, map_smul, cosseratSO3PrincipalVeeCLM_hat]
   simp [U, K]
@@ -3862,7 +3867,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       cosseratSO3Cross v (cosseratSO3Cross v eta) i +
         s * eta i
     rw [hi]
-    dsimp [cosseratSO3Dot, s]
+    dsimp [s]
+    rw [← hAngleSq]
+    dsimp [cosseratSO3Dot, cosseratSO3SquaredAngle]
     ring
   have hCoeffEta :
       α * (1 - b * s) - α' * a ^ 2 * s = 1 := by
