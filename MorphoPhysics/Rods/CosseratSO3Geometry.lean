@@ -2227,28 +2227,22 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     refine HasSum.congr_fun hEvenMapped (fun n => ?_)
     simpa [θ, K] using cosseratSO3ExpSeries_evenTailTerm v n
+  let evenTerm : ℕ → Matrix (Fin 3) (Fin 3) ℝ :=
+    fun n => NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+      (2 * n) (fun _ => K)
   have hEvenShift :
-      HasSum
-        (fun n : ℕ =>
-          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
-            (2 * (n + 1)) (fun _ => K))
+      HasSum (fun n : ℕ => evenTerm (n + 1))
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
-    convert hEvenTail using 1
+    refine HasSum.congr_fun hEvenTail (fun n => ?_)
+    dsimp [evenTerm]
     congr 1
     omega
   have hEven :
-      HasSum
-        (fun n : ℕ =>
-          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
-            (2 * n) (fun _ => K))
+      HasSum evenTerm
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     have h := (hasSum_nat_add_iff' 1).1 hEvenShift
-    simpa only
-      [show ∀ n : ℕ, 2 * (n + 1) = 2 * n + 2 from by
-        intro n
-        omega,
-       NormedSpace.expSeries_apply_eq, Nat.factorial_zero,
-       pow_zero, inv_one, one_smul] using h
+    simpa [evenTerm, NormedSpace.expSeries_apply_eq,
+      Nat.factorial_zero, pow_zero, inv_one, one_smul, add_comm] using h
   have hOddCoeff := (Real.hasSum_sin θ).div_const θ
   have hOddMapped :
       HasSum
