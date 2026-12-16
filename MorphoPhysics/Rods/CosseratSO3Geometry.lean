@@ -3294,15 +3294,6 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
   have hK2symm : (K * K)ᵀ = K * K := by
     rw [Matrix.transpose_mul, hKskew]
     simp
-  have hRodTranspose :
-      (NormedSpace.exp K)ᵀ =
-        1 + (-a) • K + b • (K * K) := by
-    calc
-      (NormedSpace.exp K)ᵀ =
-          (1 + a • K + b • (K * K))ᵀ := by rw [hRod]
-      _ = 1 + (-a) • K + b • (K * K) := by
-        simp [Matrix.transpose_add, Matrix.transpose_smul,
-          hKskew, hK2symm, smul_neg]
   have hSkew :
       (1 / 2 : ℝ) •
         (NormedSpace.exp K - (NormedSpace.exp K)ᵀ) =
@@ -3535,10 +3526,10 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq
     rw [hAngle]
     exact hθ
   have hValue :
-      cosseratSO3PrincipalLogMatrixExtension
-          (cosseratSO3Exponential v).val =
-        cosseratSO3PrincipalLogValue
-          (cosseratSO3Exponential v) hDomain :=
+      cosseratSO3PrincipalLogValue
+          (cosseratSO3Exponential v) hDomain =
+        cosseratSO3PrincipalLogMatrixExtension
+          (cosseratSO3Exponential v).val :=
     (cosseratSO3PrincipalLogMatrixExtension_eq_value
       (cosseratSO3Exponential v) hDomain hAnglePos).symm
   calc
