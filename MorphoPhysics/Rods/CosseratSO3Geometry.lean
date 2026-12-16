@@ -3237,15 +3237,57 @@ theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
 /-- Trace of the SO(3) hat matrix. -/
 theorem cosseratSO3Hat_trace (v : CosseratSO3Vector) :
     Matrix.trace (cosseratSO3Hat v) = 0 := by
-  simp [Matrix.trace, cosseratSO3Hat, Fin.sum_univ_succ]
+  change (∑ i : Fin 3, cosseratSO3Hat v i i) = 0
+  rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
+  simp [cosseratSO3Hat]
 
-/-- Trace of the square of a hat matrix. -/
+/-- The three diagonal entries of the squared SO(3) hat matrix. -/
+theorem cosseratSO3Hat_mul_self_diag (v : CosseratSO3Vector) :
+    (cosseratSO3Hat v * cosseratSO3Hat v) 0 0 =
+        -(v 1 ^ 2 + v 2 ^ 2) ∧
+    (cosseratSO3Hat v * cosseratSO3Hat v) 1 1 =
+        -(v 0 ^ 2 + v 2 ^ 2) ∧
+    (cosseratSO3Hat v * cosseratSO3Hat v) 2 2 =
+        -(v 0 ^ 2 + v 1 ^ 2) := by
+  have h00 :
+      (cosseratSO3Hat v * cosseratSO3Hat v) 0 0 =
+        -(v 1 ^ 2 + v 2 ^ 2) := by
+    rw [Matrix.mul_apply]
+    change (∑ k : Fin 3,
+      cosseratSO3Hat v 0 k * cosseratSO3Hat v k 0) = _
+    rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
+    simp [cosseratSO3Hat]
+  have h11 :
+      (cosseratSO3Hat v * cosseratSO3Hat v) 1 1 =
+        -(v 0 ^ 2 + v 2 ^ 2) := by
+    rw [Matrix.mul_apply]
+    change (∑ k : Fin 3,
+      cosseratSO3Hat v 1 k * cosseratSO3Hat v k 1) = _
+    rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
+    simp [cosseratSO3Hat]
+  have h22 :
+      (cosseratSO3Hat v * cosseratSO3Hat v) 2 2 =
+        -(v 0 ^ 2 + v 1 ^ 2) := by
+    rw [Matrix.mul_apply]
+    change (∑ k : Fin 3,
+      cosseratSO3Hat v 2 k * cosseratSO3Hat v k 2) = _
+    rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
+    simp [cosseratSO3Hat]
+  exact ⟨h00, h11, h22⟩
+
+/-- Trace of the square of a hat matrix. Its value is twice the
+negative squared rotation angle, with the angle normalization fixed
+independently of the ambient function-space norm. -/
 theorem cosseratSO3Hat_mul_self_trace (v : CosseratSO3Vector) :
     Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
       -2 * cosseratSO3Angle v ^ 2 := by
-  simp [Matrix.trace, Matrix.mul_apply, cosseratSO3Hat,
-    cosseratSO3Angle_sq, cosseratSO3SquaredAngle,
-    Fin.sum_univ_succ] <;> ring
+  rcases cosseratSO3Hat_mul_self_diag v with ⟨h00, h11, h22⟩
+  change (∑ i : Fin 3,
+    (cosseratSO3Hat v * cosseratSO3Hat v) i i) = _
+  rw [Fin.sum_univ_succ, Fin.sum_univ_succ, Fin.sum_univ_succ]
+  rw [h00, h11, h22, cosseratSO3Angle_sq]
+  simp [cosseratSO3SquaredAngle]
+  ring
 
 /-- The ambient half-trace cosine of the exponential is cos(theta). -/
 theorem cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
