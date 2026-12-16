@@ -2244,6 +2244,7 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
       dsimp [evenTerm]
       rw [NormedSpace.expSeries_apply_eq K 0]
       simp
+    rw [Finset.range_one, Finset.sum_singleton] at h
     simpa only [hzero] using h
   have hOddCoeff := (Real.hasSum_sin θ).div_const θ
   have hOddMapped :
