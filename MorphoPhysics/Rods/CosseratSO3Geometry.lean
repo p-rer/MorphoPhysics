@@ -1758,7 +1758,7 @@ theorem cosseratSO3_diagonal_le_one
     rotation.val i i ≤ 1 := by
   have hOrthogonal :
       rotation.val * (Matrix.transpose rotation.val) = 1 :=
-    Iff.mp Matrix.mem_orthogonalGroup_iff
+    Iff.mp (Matrix.mem_orthogonalGroup_iff (Fin 3) ℝ)
       (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1
   have hrow :
       ∑ j : Fin 3, (rotation.val i j) ^ 2 = 1 := by
