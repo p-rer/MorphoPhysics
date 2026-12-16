@@ -3052,8 +3052,9 @@ theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
 
 
 
-section PrincipalLogDifferential
+noncomputable section PrincipalLogDifferential
 
+open Filter
 open scoped Matrix Matrix.Norms.Operator
 
 attribute [local instance] Matrix.linftyOpNormedAlgebra
@@ -3067,6 +3068,10 @@ local instance : SeminormedAddCommGroup
 local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
+local instance : AddCommGroup CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup
+local instance : Module ℝ CosseratSO3Vector :=
+  Pi.normedSpace.toModule
 local instance : NormedAddCommGroup
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
   ContinuousLinearMap.toNormedAddCommGroup
@@ -3110,13 +3115,53 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
         (0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ) M :=
     hasFDerivAt_const (1 / 2 : ℝ) M
   have hshift := hlinear.sub hconst
-  simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift
+  have hderiv :
+      cosseratSO3PrincipalTraceCosineMatrixCLM - 0 =
+        cosseratSO3PrincipalTraceCosineMatrixCLM := by
+    ext X
+    simp
+  have hshift' := hshift.congr_fderiv hderiv
+  simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift'
+
+/-- The vee coordinate extraction, constructed with the same normed
+vector-space structure as the exponential chart domain. -/
+def cosseratSO3PrincipalVeeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector where
+  toLinearMap :=
+    { toFun := fun A => ![A 2 1, A 0 2, A 1 0]
+      map_add' := by
+        intro A B
+        ext i
+        fin_cases i <;> simp
+      map_smul' := by
+        intro c A
+        ext i
+        fin_cases i <;> simp }
+  cont := by
+    apply continuous_pi
+    intro i
+    fin_cases i <;> simp <;> fun_prop
+
+/-- The principal-branch vee map has the same pointwise coordinates as
+the earlier algebraic vee map. -/
+theorem cosseratSO3PrincipalVeeCLM_eq_veeCLM
+    (A : Matrix (Fin 3) (Fin 3) ℝ) :
+    cosseratSO3PrincipalVeeCLM A = cosseratSO3VeeCLM A := by
+  ext i
+  fin_cases i <;> rfl
+
+/-- The principal-branch vee map is inverse to hat on rotation vectors. -/
+theorem cosseratSO3PrincipalVeeCLM_hat
+    (v : CosseratSO3Vector) :
+    cosseratSO3PrincipalVeeCLM (cosseratSO3Hat v) = v := by
+  ext i
+  fin_cases i <;> simp [cosseratSO3PrincipalVeeCLM, cosseratSO3Hat]
 
 /-- Continuous-linear extraction of the vee coordinates of the
 normalized skew part, built in the operator-norm matrix topology. -/
 def cosseratSO3PrincipalSkewCoordinatesCLM :
     Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector :=
-  cosseratSO3VeeCLM.comp
+  cosseratSO3PrincipalVeeCLM.comp
     ((1 / 2 : ℝ) •
       (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ) -
         cosseratSO3TransposeCLM))
@@ -3192,7 +3237,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
 /-- Trace of the SO(3) hat matrix. -/
 theorem cosseratSO3Hat_trace (v : CosseratSO3Vector) :
     Matrix.trace (cosseratSO3Hat v) = 0 := by
-  simp [Matrix.trace, cosseratSO3Hat]
+  simp [Matrix.trace, cosseratSO3Hat, Fin.sum_univ_succ]
 
 /-- Trace of the square of a hat matrix. -/
 theorem cosseratSO3Hat_mul_self_trace (v : CosseratSO3Vector) :
@@ -3218,6 +3263,7 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
     simp only [Matrix.trace_add, Matrix.trace_one, Matrix.trace_smul,
       cosseratSO3Hat_trace, cosseratSO3Hat_mul_self_trace]
     simp only [smul_eq_mul, θ]
+    norm_num [Fintype.card_fin]
     field_simp [hθ']
     ring
   change (1 / 2 : ℝ) *
@@ -3261,15 +3307,17 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
       (1 / 2 : ℝ) •
         (NormedSpace.exp K - (NormedSpace.exp K)ᵀ) =
           a • K := by
-    rw [hRod, hRodTranspose]
+    rw [hRod]
+    simp only [Matrix.transpose_add, Matrix.transpose_smul,
+      Matrix.transpose_one, hKskew, hK2symm, smul_neg]
     ext i j
     simp [Matrix.sub_apply, Matrix.add_apply, Matrix.one_apply,
       Matrix.smul_apply, smul_eq_mul]
     ring
-  change cosseratSO3VeeCLM
+  change cosseratSO3PrincipalVeeCLM
       ((1 / 2 : ℝ) •
         (NormedSpace.exp K - (NormedSpace.exp K)ᵀ)) = _
-  rw [hSkew, map_smul, cosseratSO3Vee_hat]
+  rw [hSkew, map_smul, cosseratSO3PrincipalVeeCLM_hat]
   simp [a, θ]
 
 /-- The scalar axis-angle factor equals theta/sin(theta) on the
@@ -3318,7 +3366,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
     have hVee :
         cosseratSO3PrincipalSkewCoordinatesCLM
           (1 : Matrix (Fin 3) (Fin 3) ℝ) = 0 := by
-      change cosseratSO3VeeCLM
+      change cosseratSO3PrincipalVeeCLM
         ((1 / 2 : ℝ) •
           ((1 : Matrix (Fin 3) (Fin 3) ℝ) -
             Matrix.transpose (1 : Matrix (Fin 3) (Fin 3) ℝ))) = 0
@@ -3409,12 +3457,13 @@ theorem cosseratSO3PrincipalLogMatrixExtension_eq_value
         (cosseratSO3PrincipalTraceCosineMatrix rotation.val) /
         Real.sqrt (1 -
           cosseratSO3PrincipalTraceCosineMatrix rotation.val ^ 2) = _
-    rw [← hCosine, cosseratSO3PrincipalAngle, hAngleSin]
+    rw [← hAngleSin, hCosine, cosseratSO3PrincipalAngle]
   change
     cosseratSO3PrincipalLogScale
         (cosseratSO3PrincipalTraceCosineMatrix rotation.val) •
-      cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation) = _
-  rw [hScale]
+      cosseratSO3PrincipalVeeCLM
+        (cosseratSO3PrincipalSkewPart rotation) = _
+  rw [hScale, cosseratSO3PrincipalVeeCLM_eq_veeCLM]
   exact
     (cosseratSO3PrincipalLogValue_eq_formula
       rotation hDomain (ne_of_gt hAngle)).symm
@@ -3429,8 +3478,7 @@ theorem cosseratSO3Exponential_mem_principalDomain
   · have hv : v = 0 :=
       (cosseratSO3Angle_eq_zero_iff v).mp hzero
     subst v
-    simp [cosseratSO3PrincipalDomain, cosseratSO3Exponential_zero,
-      cosseratSO3PrincipalTraceCosine]
+    norm_num [cosseratSO3PrincipalDomain, cosseratSO3Exponential_zero]
   · have hθ : 0 < cosseratSO3Angle v :=
       lt_of_le_of_ne (cosseratSO3Angle_nonneg v) (Ne.symm hzero)
     have hcosLower :
@@ -3445,6 +3493,7 @@ theorem cosseratSO3Exponential_mem_principalDomain
       simp only [Matrix.trace_add, Matrix.trace_one, Matrix.trace_smul,
         cosseratSO3Hat_trace, cosseratSO3Hat_mul_self_trace]
       simp only [smul_eq_mul]
+      norm_num [Fintype.card_fin]
       field_simp [ne_of_gt hθ]
       ring
     change -1 < Matrix.trace
@@ -3467,30 +3516,37 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq
         Real.cos (cosseratSO3Angle v) := by
     have h := cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
       v (ne_of_gt hθ)
-    simpa [cosseratSO3PrincipalTraceCosineMatrix,
-      cosseratSO3PrincipalTraceCosineMatrixCLM,
-      cosseratSO3TraceCLM,
-      cosseratSO3PrincipalTraceCosine] using h
+    change (Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1) / 2 =
+      Real.cos (cosseratSO3Angle v)
+    calc
+      (Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1) / 2 =
+          (1 / 2 : ℝ) *
+            Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1 / 2 := by
+              ring
+      _ = Real.cos (cosseratSO3Angle v) := h
   have hAngle :
       cosseratSO3PrincipalAngle (cosseratSO3Exponential v) =
         cosseratSO3Angle v := by
     unfold cosseratSO3PrincipalAngle
     rw [hCosineTyped]
     exact Real.arccos_cos (le_of_lt hθ) (le_of_lt hθπ)
-  have hCoords :
-      cosseratSO3VeeCLM
-        (cosseratSO3PrincipalSkewPart (cosseratSO3Exponential v)) =
-        (Real.sin (cosseratSO3Angle v) /
-          cosseratSO3Angle v) • v := by
-    simpa [cosseratSO3Exponential] using
-      cosseratSO3PrincipalSkewCoordinatesCLM_exponential v (ne_of_gt hθ)
-  rw [cosseratSO3PrincipalLogValue_eq_formula
-    (cosseratSO3Exponential v) hDomain (ne_of_gt hAngle)]
-  rw [hAngle, hCoords]
-  ext i
-  simp only [Pi.smul_apply, smul_eq_mul]
-  field_simp [ne_of_gt hθ,
-    ne_of_gt (Real.sin_pos_of_pos_of_lt_pi hθ hθπ)]
+  have hAnglePos :
+      0 < cosseratSO3PrincipalAngle (cosseratSO3Exponential v) := by
+    rw [hAngle]
+    exact hθ
+  have hValue :
+      cosseratSO3PrincipalLogMatrixExtension
+          (cosseratSO3Exponential v).val =
+        cosseratSO3PrincipalLogValue
+          (cosseratSO3Exponential v) hDomain :=
+    (cosseratSO3PrincipalLogMatrixExtension_eq_value
+      (cosseratSO3Exponential v) hDomain hAnglePos).symm
+  calc
+    cosseratSO3PrincipalLogValue
+        (cosseratSO3Exponential v) hDomain =
+      cosseratSO3PrincipalLogMatrixExtension
+        (cosseratSO3Exponential v).val := hValue
+    _ = v := cosseratSO3PrincipalLogMatrixExtension_exponential_eq v hθπ
 
 /-- The world-left differential of the principal logarithm on the
 exponential chart is the inverse world-left SO(3) Jacobian. -/
@@ -3552,7 +3608,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       Dlog ((∑' n : ℕ,
         matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
           (cosseratSO3Hat δ)) = δ := by
-    simpa [Dexp, ContinuousLinearMap.comp_apply] using hEval
+    simpa [Dexp, ContinuousLinearMap.comp_apply, cosseratSO3HatCLM] using hEval
   have hJ :
       cosseratSO3LeftJacobian v δ = eta :=
     (cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
@@ -3574,15 +3630,14 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       E ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ :=
     matrixExponential_mem_specialOrthogonalGroup_of_skew
       (cosseratSO3Hat v) (cosseratSO3Hat_skew v)
-  have hExpOrth :
-      Eᵀ * E = 1 :=
-    Matrix.mem_orthogonalGroup_iff'.mp
-      (Matrix.mem_specialOrthogonalGroup_iff.mp hExpSO).1
-  have hExpTransposeInv :=
-    matrixExponential_transpose_eq_nonsing_inv_of_skew
-      (cosseratSO3Hat v) (cosseratSO3Hat_skew v)
-  have hExpInvLeft : E⁻¹ * E = 1 := by
-    simpa [hExpTransposeInv] using hExpOrth
+  have hExpDet :
+      E.det = 1 :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp hExpSO).2
+  have hExpDetUnit : IsUnit E.det := by
+    rw [hExpDet]
+    exact isUnit_one
+  have hExpInvLeft : E⁻¹ * E = 1 :=
+    Matrix.nonsing_inv_mul E hExpDetUnit
   have hDexpValue :
       (∑' n : ℕ,
         matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
