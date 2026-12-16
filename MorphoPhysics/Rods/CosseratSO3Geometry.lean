@@ -2229,21 +2229,24 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     refine HasSum.congr_fun hEvenMapped (fun n => ?_)
     simpa [θ, K] using cosseratSO3ExpSeries_evenTailTerm v n
-  let evenTerm : ℕ → Matrix (Fin 3) (Fin 3) ℝ :=
-    fun n => NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
-      (2 * n) (fun _ => K)
   have hEvenShift :
-      HasSum (fun n : ℕ => evenTerm (n + 1))
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            (2 * (n + 1)) (fun _ => K))
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     exact HasSum.congr_fun hEvenTail (fun n => by
-      dsimp [evenTerm]
       rw [show 2 * (n + 1) = 2 * n + 2 by omega])
-  have hzero : evenTerm 0 = 1 := by
-    dsimp [evenTerm]
+  have hzero :
+      NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+        (2 * 0) (fun _ => K) = 1 := by
     rw [NormedSpace.expSeries_apply_eq K 0]
     simp
   have hEven :
-      HasSum evenTerm
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            (2 * n) (fun _ => K))
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     rw [← hasSum_nat_add_iff' 1]
     simpa [Finset.sum_range_one, hzero] using hEvenShift
@@ -2278,7 +2281,18 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
             (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * θ⁻¹ := by
             rw [pow_succ]
             ring
-  have hfull := HasSum.even_add_odd hEven hOdd
+  have hfull :
+      HasSum
+        (fun n : ℕ =>
+          NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+            n (fun _ => K))
+        ((1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
+          (Real.sin θ / θ) • K) :=
+    HasSum.even_add_odd
+      (f := fun n =>
+        NormedSpace.expSeries ℝ (Matrix (Fin 3) (Fin 3) ℝ)
+          n (fun _ => K))
+      hEven hOdd
   have hExp :
       NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
