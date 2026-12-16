@@ -1942,6 +1942,38 @@ theorem cosseratSO3PrincipalLogValue_eq_formula
         cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation) := by
   simp [cosseratSO3PrincipalLogValue, hAngle]
 
+/-- At the zero-angle point, the concrete principal logarithm
+takes the zero rotation-vector value. -/
+theorem cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation)
+    (hAngle : cosseratSO3PrincipalAngle rotation = 0) :
+    cosseratSO3PrincipalLogValue rotation hDomain = 0 := by
+  simp [cosseratSO3PrincipalLogValue, hAngle]
+
+/-- In hat coordinates, the nonzero-angle principal logarithm is exactly
+the scaled skew part of the rotation matrix. This is the matrix-valued
+axis-angle logarithm formula. -/
+theorem cosseratSO3PrincipalLogValue_hat_eq_formula
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation)
+    (hAngle : cosseratSO3PrincipalAngle rotation ≠ 0) :
+    cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) =
+      (cosseratSO3PrincipalAngle rotation /
+        Real.sin (cosseratSO3PrincipalAngle rotation)) •
+        cosseratSO3PrincipalSkewPart rotation := by
+  rw [cosseratSO3PrincipalLogValue_eq_formula rotation hDomain hAngle]
+  change cosseratSO3HatCLM
+      ((cosseratSO3PrincipalAngle rotation /
+        Real.sin (cosseratSO3PrincipalAngle rotation)) •
+        cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation)) = _
+  rw [map_smul]
+  exact congrArg
+    (fun M : Matrix (Fin 3) (Fin 3) ℝ =>
+      (cosseratSO3PrincipalAngle rotation /
+        Real.sin (cosseratSO3PrincipalAngle rotation)) • M)
+    (cosseratSO3PrincipalSkewPart_hat_vee rotation)
+
 /-- The denominator in the axis-angle formula is nonzero at every
 nonzero angle in the principal domain. -/
 theorem cosseratSO3PrincipalAngle_sin_ne_zero
