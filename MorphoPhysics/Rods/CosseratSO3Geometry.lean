@@ -2264,8 +2264,15 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
     refine HasSum.congr_fun hOddMapped (fun n => ?_)
     rw [cosseratSO3ExpSeries_oddTerm]
     simp only [θ, K, smul_eq_mul, div_eq_mul_inv]
-    field_simp [hθ']
-    <;> ring
+    apply congrArg (fun c : ℝ => c • K)
+    calc
+      θ ^ (2 * n) * (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * (-1 : ℝ) ^ n =
+          (θ * θ⁻¹) *
+            (θ ^ (2 * n) * (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * (-1 : ℝ) ^ n) := by
+        rw [mul_inv_cancel₀ hθ']
+        ring
+      _ = θ * θ ^ (2 * n) *
+            (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * θ⁻¹ * (-1 : ℝ) ^ n := by ring
   have hfull := HasSum.even_add_odd hEven hOdd
   have hExp :
       NormedSpace.exp K =
