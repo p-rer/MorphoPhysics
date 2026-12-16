@@ -3728,6 +3728,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
   change cosseratSO3PrincipalVeeCLM
       ((1 / 2 : ℝ) • (U * E - (U * E)ᵀ)) = _
   rw [hTranspose]
+  simp only [sub_neg_eq_add]
   rw [hHalf]
   simp only [map_add, map_smul, cosseratSO3PrincipalVeeCLM_hat]
   simp [U, K]
@@ -3841,7 +3842,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
         Real.sqrt (1 - Real.cos θ ^ 2)) /
           Real.sqrt (1 - Real.cos θ ^ 2) ^ 3 = _
     rw [Real.arccos_cos (le_of_lt hθ) (le_of_lt hθπ), hSqrt]
-    rfl
+    ring
   have hTraceDirection :
       cosseratSO3PrincipalTraceCosineMatrixCLM H =
         -a * cosseratSO3Dot v eta := by
@@ -3898,9 +3899,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       cosseratSO3PrincipalLogScale
           (cosseratSO3PrincipalTraceCosineMatrix E) •
         cosseratSO3PrincipalSkewCoordinatesCLM H +
-      (cosseratSO3PrincipalTraceCosineMatrixCLM H *
-          cosseratSO3PrincipalLogScaleDerivative
-            (cosseratSO3PrincipalTraceCosineMatrix E)) •
+      (cosseratSO3PrincipalLogScaleDerivative
+          (cosseratSO3PrincipalTraceCosineMatrix E) *
+        cosseratSO3PrincipalTraceCosineMatrixCLM H) •
         cosseratSO3PrincipalSkewCoordinatesCLM E = _
     rw [hCos, hScale, hScaleDerivative,
       hTraceDirection, hSkewDirection, hSkewExponential]
