@@ -27,6 +27,39 @@ class DiscreteCosseratRodTests(unittest.TestCase):
         ):
             np.testing.assert_allclose(so3_log(so3_exp(vector)), vector, atol=2e-12)
 
+    def test_so3_exp_matches_rodrigues_coefficients(self):
+        for vector in (
+            np.array((0.2, -0.4, 0.1)),
+            np.array((-1.1, 0.3, 0.7)),
+            np.array((2.4, -0.2, 0.1)),
+        ):
+            angle = float(np.linalg.norm(vector))
+            x, y, z = vector
+            cross = np.array((
+                (0.0, -z, y),
+                (z, 0.0, -x),
+                (-y, x, 0.0),
+            ))
+            expected = (
+                np.eye(3)
+                + (np.sin(angle) / angle) * cross
+                + ((1.0 - np.cos(angle)) / angle**2) * (cross @ cross)
+            )
+            np.testing.assert_allclose(so3_exp(vector), expected, rtol=2e-14, atol=2e-14)
+
+        vector = np.array((1e-9, -2e-9, 3e-9))
+        angle_squared = float(np.dot(vector, vector))
+        x, y, z = vector
+        cross = np.array((
+            (0.0, -z, y),
+            (z, 0.0, -x),
+            (-y, x, 0.0),
+        ))
+        first = 1.0 - angle_squared / 6.0 + angle_squared**2 / 120.0
+        second = 0.5 - angle_squared / 24.0 + angle_squared**2 / 720.0
+        expected = np.eye(3) + first * cross + second * (cross @ cross)
+        np.testing.assert_allclose(so3_exp(vector), expected, rtol=0.0, atol=2e-16)
+
     def test_straight_curved_and_twisted_rest_states_have_zero_energy(self):
         positions = curved_positions()
         for phase in (0.0, 0.15, -0.22):
