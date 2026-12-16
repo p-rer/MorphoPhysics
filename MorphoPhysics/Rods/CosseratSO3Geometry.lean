@@ -3277,9 +3277,11 @@ theorem cosseratSO3Hat_trace (v : CosseratSO3Vector) :
 theorem cosseratSO3Hat_mul_self_diag (v : CosseratSO3Vector) :
     (cosseratSO3Hat v * cosseratSO3Hat v) 0 0 =
         -(v 1 ^ 2 + v 2 ^ 2) ∧
-    (cosseratSO3Hat v * cosseratSO3Hat v) 1 1 =
+    (cosseratSO3Hat v * cosseratSO3Hat v)
+        (Fin.succ 0) (Fin.succ 0) =
         -(v 0 ^ 2 + v 2 ^ 2) ∧
-    (cosseratSO3Hat v * cosseratSO3Hat v) 2 2 =
+    (cosseratSO3Hat v * cosseratSO3Hat v)
+        (Fin.succ (Fin.succ 0)) (Fin.succ (Fin.succ 0)) =
         -(v 0 ^ 2 + v 1 ^ 2) := by
   have h00 :
       (cosseratSO3Hat v * cosseratSO3Hat v) 0 0 =
