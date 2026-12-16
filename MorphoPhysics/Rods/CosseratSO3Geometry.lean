@@ -2192,6 +2192,22 @@ private theorem cosseratSO3ExpSeries_evenTailTerm
   simp only [div_eq_mul_inv]
   ring
 
+section RodriguesExponential
+
+open scoped Matrix Matrix.Norms.Operator
+
+attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedAddCommGroup
+attribute [local instance] Matrix.linftyOpNormedRing
+attribute [local instance] Matrix.instCompleteSpace
+
+local instance : SeminormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace
+
 set_option diagnostics true in
 
 /-- The matrix exponential of a three-dimensional skew hat matrix is
@@ -2297,10 +2313,6 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
       NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
           (Real.sin θ / θ) • K := by
-    letI : NormedRing (Matrix (Fin 3) (Fin 3) ℝ) :=
-      Matrix.linftyOpNormedRing
-    letI : CompleteSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-      Matrix.instCompleteSpace (Fin 3) (Fin 3) ℝ
     exact (NormedSpace.expSeries_hasSum_exp K).unique hfull
   calc
     NormedSpace.exp K =
@@ -2308,6 +2320,8 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
           (Real.sin θ / θ) • K := hExp
     _ = 1 + (Real.sin θ / θ) • K +
           ((1 - Real.cos θ) / θ ^ 2) • (K * K) := by abel
+
+end RodriguesExponential
 
 /-- The odd-indexed terms of the left-Jacobian adjoint series sum to the
 first-cross-product coefficient in the nonzero-angle closed form. -/
