@@ -3893,7 +3893,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
         α •
           ((1 - b * s) • eta +
             (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
-          (α' * (-a * cosseratSO3Dot v eta)) • (a • v) := by
+          ((-a * cosseratSO3Dot v eta) * α') • (a • v) := by
     change
       cosseratSO3PrincipalLogScale
           (cosseratSO3PrincipalTraceCosineMatrix E) •
@@ -3905,7 +3905,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
     rw [hCos, hScale, hScaleDerivative,
       hTraceDirection, hSkewDirection, hSkewExponential]
   have hSecondTerm :
-      (α' * (-a * cosseratSO3Dot v eta)) • (a • v) =
+      ((-a * cosseratSO3Dot v eta) * α') • (a • v) =
         (-α' * a ^ 2) • (cosseratSO3Dot v eta • v) := by
     ext i
     simp [Pi.smul_apply, smul_smul]
@@ -3914,7 +3914,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       α •
           ((1 - b * s) • eta +
             (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
-        (α' * (-a * cosseratSO3Dot v eta)) • (a • v) =
+        ((-a * cosseratSO3Dot v eta) * α') • (a • v) =
       eta + (-(1 / 2 : ℝ)) • w₁ +
         (1 / θ ^ 2 -
           (1 + Real.cos θ) / (2 * θ * Real.sin θ)) • w₂ := by
@@ -3941,7 +3941,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
           α •
             ((1 - b * s) • eta +
               (-(a / 2)) • w₁ + (-(b / 2)) • w₂) +
-            (α' * (-a * cosseratSO3Dot v eta)) • (a • v) :=
+            ((-a * cosseratSO3Dot v eta) * α') • (a • v) :=
         hDerivativeEvaluation
       _ = eta + (-(1 / 2 : ℝ)) • w₁ +
           (1 / θ ^ 2 -
