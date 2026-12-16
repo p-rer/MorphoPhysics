@@ -2233,16 +2233,15 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
   have hEvenShift :
       HasSum (fun n : ℕ => evenTerm (n + 1))
         (((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
-    refine HasSum.congr_fun hEvenTail (fun n => ?_)
-    dsimp [evenTerm]
-    congr 1
-    omega
+    exact HasSum.congr_fun hEvenTail (fun n => by
+      simp only [evenTerm, Nat.mul_add, Nat.mul_one])
   have hEven :
       HasSum evenTerm
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     have h := (hasSum_nat_add_iff' 1).1 hEvenShift
-    simpa [evenTerm, NormedSpace.expSeries_apply_eq,
-      Nat.factorial_zero, pow_zero, inv_one, one_smul, add_comm] using h
+    have hzero : evenTerm 0 = 1 := by
+      simp [evenTerm, NormedSpace.expSeries_apply_eq]
+    simpa only [hzero, add_comm] using h
   have hOddCoeff := (Real.hasSum_sin θ).div_const θ
   have hOddMapped :
       HasSum
