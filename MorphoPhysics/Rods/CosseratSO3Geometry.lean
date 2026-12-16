@@ -18,6 +18,8 @@ import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 import Mathlib.LinearAlgebra.Matrix.Trace
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
+import Mathlib.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Topology.Sequences
 import Mathlib.Topology.EMetricSpace.Basic
 
@@ -1986,6 +1988,46 @@ theorem cosseratSO3PrincipalAngle_sin_ne_zero
       (Ne.symm hAngle)
   exact ne_of_gt
     (cosseratSO3PrincipalAngle_sin_pos rotation hDomain hpos)
+
+/-- The scalar factor in the nonzero-angle axis-angle logarithm,
+written as a function of the half-trace cosine. The open interval excludes
+both endpoints, so the square-root denominator is nonzero. -/
+noncomputable def cosseratSO3PrincipalLogScale (c : ℝ) : ℝ :=
+  Real.arccos c / Real.sqrt (1 - c ^ 2)
+
+/-- Derivative of the scalar factor in the explicit principal-log formula.
+This is the nonzero-angle branch: the point c = 1 is excluded and is treated
+separately by the removable-limit argument. -/
+theorem cosseratSO3PrincipalLogScale_hasDerivAt
+    (c : ℝ) (hc : c ∈ Set.Ioo (-1) 1) :
+    HasDerivAt cosseratSO3PrincipalLogScale
+      ((c * Real.arccos c - Real.sqrt (1 - c ^ 2)) /
+        Real.sqrt (1 - c ^ 2) ^ 3) c := by
+  have hrad : 0 < 1 - c ^ 2 := by
+    have hleft : 0 < 1 - c := by linarith [hc.2]
+    have hright : 0 < 1 + c := by linarith [hc.1]
+    nlinarith
+  have hroot : Real.sqrt (1 - c ^ 2) ≠ 0 :=
+    ne_of_gt (Real.sqrt_pos.2 hrad)
+  have hpoly :
+      HasDerivAt (fun x : ℝ => 1 - x ^ 2) (-2 * c) c := by
+    have hpow : HasDerivAt (fun x : ℝ => x ^ 2) (2 * c) c := by
+      simpa using (hasDerivAt_id c).pow 2
+    simpa using (hasDerivAt_const c (1 : ℝ)).sub hpow
+  have hroot' :
+      HasDerivAt (fun x : ℝ => Real.sqrt (1 - x ^ 2))
+        (-c / Real.sqrt (1 - c ^ 2)) c := by
+    have h := hpoly.sqrt hroot
+    convert h using 1 <;> field_simp
+  have harccos :
+      HasDerivAt Real.arccos
+        (-(1 / Real.sqrt (1 - c ^ 2))) c :=
+    Real.hasDerivAt_arccos
+      (Ne.symm (ne_of_gt hc.1)) (ne_of_lt hc.2)
+  have hquotient := harccos.div hroot' hroot
+  change HasDerivAt
+    (fun x : ℝ => Real.arccos x / Real.sqrt (1 - x ^ 2)) _ c at hquotient
+  convert hquotient using 1 <;> field_simp <;> ring
 
 /-- The concrete principal logarithm as an implementation of the existing
 open-domain interface. The matrix-level totalization remains only an
