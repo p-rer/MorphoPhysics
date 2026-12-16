@@ -2243,9 +2243,12 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
             (2 * n) (fun _ => K))
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) := by
     have h := (hasSum_nat_add_iff' 1).1 hEvenShift
-    simpa only [show 2 * (n + 1) = 2 * n + 2 by omega,
-      NormedSpace.expSeries_apply_eq, Nat.factorial_zero,
-      pow_zero, inv_one, one_smul] using h
+    simpa only
+      [show ∀ n : ℕ, 2 * (n + 1) = 2 * n + 2 from by
+        intro n
+        omega,
+       NormedSpace.expSeries_apply_eq, Nat.factorial_zero,
+       pow_zero, inv_one, one_smul] using h
   have hOddCoeff := (Real.hasSum_sin θ).div_const θ
   have hOddMapped :
       HasSum
