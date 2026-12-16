@@ -1758,7 +1758,7 @@ theorem cosseratSO3_diagonal_le_one
     rotation.val i i ≤ 1 := by
   have hOrthogonal :
       rotation.val * (Matrix.transpose rotation.val) = 1 :=
-    Matrix.mem_orthogonalGroup_iff.mp
+    Iff.mp Matrix.mem_orthogonalGroup_iff
       (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1
   have hrow :
       ∑ j : Fin 3, (rotation.val i j) ^ 2 = 1 := by
@@ -1864,7 +1864,7 @@ theorem cosseratSO3PrincipalAngle_cos
     Real.cos (cosseratSO3PrincipalAngle rotation) =
       cosseratSO3PrincipalTraceCosine rotation := by
   have hcos := cosseratSO3PrincipalTraceCosine_mem_Ioc rotation hDomain
-  exact Real.cos_arccos hcos.1.le hcos.2.le
+  exact Real.cos_arccos (le_of_lt hcos.1) hcos.2
 
 /-- The principal angle is zero exactly when the trace is three. -/
 theorem cosseratSO3PrincipalAngle_eq_zero_iff
