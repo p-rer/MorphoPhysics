@@ -3899,9 +3899,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       cosseratSO3PrincipalLogScale
           (cosseratSO3PrincipalTraceCosineMatrix E) •
         cosseratSO3PrincipalSkewCoordinatesCLM H +
-      (cosseratSO3PrincipalLogScaleDerivative
-          (cosseratSO3PrincipalTraceCosineMatrix E) *
-        cosseratSO3PrincipalTraceCosineMatrixCLM H) •
+      (cosseratSO3PrincipalTraceCosineMatrixCLM H *
+          cosseratSO3PrincipalLogScaleDerivative
+            (cosseratSO3PrincipalTraceCosineMatrix E)) •
         cosseratSO3PrincipalSkewCoordinatesCLM E = _
     rw [hCos, hScale, hScaleDerivative,
       hTraceDirection, hSkewDirection, hSkewExponential]
