@@ -2020,7 +2020,7 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
     Real.hasDerivAt_arccos hcne hcne'
   have hquotient := harccos.div hroot' hroot
   change HasDerivAt
-    (fun x : ℝ => Real.arccos x / Real.sqrt (1 - x ^ 2)) _ c at hquotient
+    (fun x : ℝ => Real.arccos x / Real.sqrt (1 - x ^ 2)) _ c
   convert hquotient using 1 <;> field_simp [hroot] <;> ring_nf
 
 /-- The concrete principal logarithm as an implementation of the existing
