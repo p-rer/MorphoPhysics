@@ -2154,7 +2154,11 @@ private theorem cosseratSO3ExpSeries_oddTerm
   rw [NormedSpace.expSeries_apply_eq, cosseratSO3Hat_pow_odd]
   simp only [smul_smul]
   apply congrArg (fun c : ℝ => c • cosseratSO3Hat v)
-  have hangle := (cosseratSO3Angle_sq v).symm
+  have hangle :
+      v 0 ^ 2 + v 1 ^ 2 + v 2 ^ 2 =
+        cosseratSO3Angle v ^ 2 := by
+    simpa [cosseratSO3SquaredAngle] using
+      (cosseratSO3Angle_sq v).symm
   rw [hangle]
   have hpow :
       (-(cosseratSO3Angle v ^ 2)) ^ n =
@@ -2247,9 +2251,10 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
     have h' := h.smul_const K
     convert h' using 1
     · ext n
-      simp only [smul_eq_mul]
-      have hterm := cosseratSO3ExpSeries_oddTerm v n
-      simpa [θ, K, div_eq_mul_inv, pow_succ, mul_assoc] using hterm
+      rw [cosseratSO3ExpSeries_oddTerm]
+      simp only [smul_eq_mul, div_eq_mul_inv]
+      field_simp [hθ']
+      <;> ring
     · rfl
   have hfull := HasSum.even_add_odd hEven hOdd
   have hfull' :
