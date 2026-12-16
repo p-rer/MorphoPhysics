@@ -2009,9 +2009,15 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
     nlinarith [mul_pos hleft hright]
   have hroot : Real.sqrt (1 - c ^ 2) ≠ 0 :=
     ne_of_gt (Real.sqrt_pos.2 hrad)
-  have hpow := (hasDerivAt_id c).pow 2
-  have hpoly := (hasDerivAt_const c (1 : ℝ)).sub hpow
-  have hroot' := hpoly.sqrt (ne_of_gt hrad)
+  have hpoly :
+      HasDerivAt (fun x : ℝ => 1 - x ^ 2) (-2 * c) c := by
+    simpa [id] using
+      (hasDerivAt_const c (1 : ℝ)).sub ((hasDerivAt_id c).pow 2)
+  have hroot' :
+      HasDerivAt (fun x : ℝ => Real.sqrt (1 - x ^ 2))
+        (-c / Real.sqrt (1 - c ^ 2)) c := by
+    have h := hpoly.sqrt (ne_of_gt hrad)
+    convert h using 1 <;> field_simp [hroot] <;> ring_nf
   have hcne : c ≠ -1 := by linarith [hc.1]
   have hcne' : c ≠ 1 := by linarith [hc.2]
   have harccos :
