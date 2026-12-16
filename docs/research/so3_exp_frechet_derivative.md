@@ -296,3 +296,105 @@ Next, the matrix identity must be transported through the hat/vee correspondence
 - The combined principal-domain theorem passed Lean CI on exact head `6f37786f42277e55d479494a5e93f7dbc8327a2e`, run [49660190276](https://github.com/p-rer/MorphoPhysics/actions/runs/49660190276).
 
 This closes the forward closed-form and nonzero-angle two-sided inverse-action obligations. It does not close the zero-angle inverse extension, concrete principal-logarithm construction, or principal-logarithm differential.
+
+
+
+## Implementation correspondence: exponential and forward Jacobian (2026-12-16)
+
+### Exact-real Rodrigues statement
+
+The Lean theorem `cosseratSO3Exponential_matrix_eq_rodrigues` proves, for
+`theta = cosseratSO3Angle(phi) != 0` and `K = cosseratSO3Hat phi`,
+
+\[
+\exp(K)
+= I + \frac{\sin\theta}{\theta}K
+  + \frac{1-\cos\theta}{\theta^2}K^2.
+\]
+
+The zero-angle case is not obtained by dividing by zero: it is handled
+separately by `cosseratSO3Exponential_zero` together with
+`NormedSpace.exp_zero`. Thus the exact-real chart has the identity value
+at zero and the Rodrigues quotient formula at every nonzero angle.
+
+### Python and C++ source correspondence
+
+The runtime implementations were read directly:
+
+- Python: `experiments/strand_dynamics/cosserat_rod.py::so3_exp`.
+- C++: `cpp/include/morphophysics/geometry/so3.hpp::exp_so3`.
+
+Both construct the same skew matrix
+`K = [[0,-z,y],[z,0,-x],[-y,x,0]]`, form `K @ K` / `K*K`, and in
+their ordinary-angle branch use
+
+`a = sin(theta) / theta`,
+`b = (1 - cos(theta)) / theta^2`,
+
+returning `I + a K + b K^2`. This matches the Lean theorem coefficient by
+coefficient, including the sign of the first-order skew term and the order
+of multiplication. The nodal update in the Python/C++ dynamics code is
+world-left multiplication, `Exp(delta_theta) * R`, matching the convention
+used in the Lean world-left trivialization.
+
+Both implementations switch to a Taylor branch when `theta < 1e-4`. That
+branch uses
+
+\[
+a = 1 - \frac{\theta^2}{6} + \frac{\theta^4}{120},
+\qquad
+b = \frac12 - \frac{\theta^2}{24}
+      + \frac{\theta^4}{720}.
+\]
+
+These are truncations of the two Rodrigues coefficients, not exact
+equalities to the quotient expressions. The exact-real Lean theorem does
+not encode this floating-point threshold or claim bitwise equivalence with
+IEEE-754 evaluation. The Taylor branch is a runtime approximation used to
+avoid cancellation in the quotient expressions.
+
+### Forward left-Jacobian correspondence
+
+The Lean theorem `cosseratSO3LeftJacobian_apply_closedForm` proves, for
+nonzero angle,
+
+\[
+J_l(\phi)w
+= w + \frac{1-\cos\theta}{\theta^2}Kw
+    + \frac{\theta-\sin\theta}{\theta^3}K^2w.
+\]
+
+The zero-angle normalization is separately established by
+`cosseratSO3LeftJacobian_zero`. The Python function
+`experiments/strand_dynamics/cosserat_dynamics.py::so3_left_jacobian`
+and C++ function `geometry::left_jacobian_so3` use the same two
+coefficients and the same positive first-cross term. Their small-angle
+branch is used for `theta < 1e-3` and evaluates the Taylor coefficients
+\[
+\frac12-\frac{\theta^2}{24}+\frac{\theta^4}{720},
+\qquad
+\frac16-\frac{\theta^2}{120}+\frac{\theta^4}{5040}.
+\]
+Again, this branch is a numerical approximation to the exact-real formula.
+
+### Regression checks and validation boundary
+
+The Python test
+`tests/test_cosserat_rod.py::test_so3_exp_matches_rodrigues_coefficients`
+and the C++ test `cpp/tests/test_so3.cpp` now independently assemble the
+general-angle Rodrigues expression and the small-angle Taylor polynomial,
+then compare them with the corresponding runtime implementations.
+
+All three PR checks passed on exact head
+`cf2993f852176822dfb37d8c91a2b67c17438003`:
+
+- Lean formalization: run [521](https://github.com/p-rer/MorphoPhysics/actions/runs/49766677243), including the successful `build` job.
+- Python PR checks: run [440](https://github.com/p-rer/MorphoPhysics/actions/runs/49766677264); 233 unit tests passed and the three-frame execution smoke test passed.
+- C++ PR checks: run [146](https://github.com/p-rer/MorphoPhysics/actions/runs/49766677280); CMake configuration/build, CTest, and native assembly/block-solve reference checks passed.
+
+These results establish three distinct facts: the exact-real matrix exponential identity is Lean-checked; both runtime sources implement the same symbolic coefficient formula in their ordinary-angle branch; and the selected floating-point branches pass the added regression tests. They do not constitute a formal verification of IEEE-754 rounding, overflow behavior for all inputs, or generated machine code.
+
+The inverse-left-Jacobian candidate is Lean-checked as a two-sided inverse on
+the open interval \(0<\theta<\pi\), but its zero-angle extension is not
+yet formalized. The concrete principal logarithm and its Fréchet
+differential also remain outstanding. Issue #101 stays open.
