@@ -2192,6 +2192,7 @@ private theorem cosseratSO3ExpSeries_evenTailTerm
   simp only [div_eq_mul_inv]
   ring
 
+noncomputable section
 section RodriguesExponential
 
 open scoped Matrix Matrix.Norms.Operator
@@ -2322,6 +2323,7 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
           ((1 - Real.cos θ) / θ ^ 2) • (K * K) := by abel
 
 end RodriguesExponential
+end
 
 /-- The odd-indexed terms of the left-Jacobian adjoint series sum to the
 first-cross-product coefficient in the nonzero-angle closed form. -/
