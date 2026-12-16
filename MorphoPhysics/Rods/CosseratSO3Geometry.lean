@@ -2023,7 +2023,7 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
   change HasDerivAt
     (Real.arccos /
       (fun y : ℝ => Real.sqrt ((fun x : ℝ => 1 - x ^ 2) y))) _ c
-  convert hquotient using 1 <;> field_simp [hroot] <;> ring_nf
+  convert hquotient using 1 <;> simp [id] <;> field_simp [hroot] <;> ring_nf
 
 /-- The concrete principal logarithm as an implementation of the existing
 open-domain interface. The matrix-level totalization remains only an
