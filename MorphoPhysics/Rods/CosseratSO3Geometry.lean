@@ -2266,20 +2266,25 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
     simp only [θ, K, smul_eq_mul, div_eq_mul_inv]
     apply congrArg (fun c : ℝ => c • K)
     calc
-      θ ^ (2 * n) * (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * (-1 : ℝ) ^ n =
-          (θ * θ⁻¹) *
-            (θ ^ (2 * n) * (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * (-1 : ℝ) ^ n) := by
-        rw [mul_inv_cancel₀ hθ']
-        ring
-      _ = θ * θ ^ (2 * n) *
-            (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * θ⁻¹ * (-1 : ℝ) ^ n := by ring
+      (-1 : ℝ) ^ n * θ ^ (2 * n) *
+          (Nat.factorial (2 * n + 1) : ℝ)⁻¹ =
+        (-1 : ℝ) ^ n * θ ^ (2 * n) * (θ * θ⁻¹) *
+          (Nat.factorial (2 * n + 1) : ℝ)⁻¹ := by
+            rw [mul_inv_cancel₀ hθ']
+            ring
+      _ = (-1 : ℝ) ^ n * θ ^ (2 * n + 1) *
+            (Nat.factorial (2 * n + 1) : ℝ)⁻¹ * θ⁻¹ := by
+            rw [pow_succ]
+            ring
   have hfull := HasSum.even_add_odd hEven hOdd
   have hExp :
       NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
           (Real.sin θ / θ) • K := by
-    rw [NormedSpace.exp_eq_tsum ℝ]
-    simpa only [NormedSpace.expSeries_apply_eq] using hfull.tsum_eq
+    exact
+      (NormedSpace.expSeries_hasSum_exp K).tsum_eq.symm.trans
+        (by
+          simpa only [NormedSpace.expSeries_apply_eq] using hfull.tsum_eq)
   calc
     NormedSpace.exp K =
         (1 + ((1 - Real.cos θ) / θ ^ 2) • (K * K)) +
