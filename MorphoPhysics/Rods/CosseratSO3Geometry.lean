@@ -1993,7 +1993,8 @@ theorem cosseratSO3PrincipalAngle_sin_ne_zero
 written as a function of the half-trace cosine. The open interval excludes
 both endpoints, so the square-root denominator is nonzero. -/
 noncomputable def cosseratSO3PrincipalLogScale (c : ℝ) : ℝ :=
-  Real.arccos c / Real.sqrt (1 - c ^ 2)
+  (Real.arccos /
+    (fun y : ℝ => Real.sqrt ((fun x : ℝ => 1 - x ^ 2) y))) c
 
 /-- Derivative of the scalar factor in the explicit principal-log formula.
 This is the nonzero-angle branch: the point c = 1 is excluded and is treated
@@ -2009,15 +2010,9 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
     nlinarith [mul_pos hleft hright]
   have hroot : Real.sqrt (1 - c ^ 2) ≠ 0 :=
     ne_of_gt (Real.sqrt_pos.2 hrad)
-  have hpoly :
-      HasDerivAt (fun x : ℝ => 1 - x ^ 2) (-2 * c) c := by
-    simpa [id] using
-      (hasDerivAt_const c (1 : ℝ)).sub ((hasDerivAt_id c).pow 2)
-  have hroot' :
-      HasDerivAt (fun x : ℝ => Real.sqrt (1 - x ^ 2))
-        (-c / Real.sqrt (1 - c ^ 2)) c := by
-    have h := hpoly.sqrt (ne_of_gt hrad)
-    convert h using 1 <;> field_simp [hroot] <;> ring_nf
+  have hpow := (hasDerivAt_id c).pow 2
+  have hpoly := hpow.const_sub (1 : ℝ)
+  have hroot' := hpoly.sqrt (ne_of_gt hrad)
   have hcne : c ≠ -1 := by linarith [hc.1]
   have hcne' : c ≠ 1 := by linarith [hc.2]
   have harccos :
@@ -2026,7 +2021,8 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
     Real.hasDerivAt_arccos hcne hcne'
   have hquotient := harccos.div hroot' hroot
   change HasDerivAt
-    (Real.arccos / fun x : ℝ => Real.sqrt (1 - x ^ 2)) _ c
+    (Real.arccos /
+      (fun y : ℝ => Real.sqrt ((fun x : ℝ => 1 - x ^ 2) y))) _ c
   convert hquotient using 1 <;> field_simp [hroot] <;> ring_nf
 
 /-- The concrete principal logarithm as an implementation of the existing
