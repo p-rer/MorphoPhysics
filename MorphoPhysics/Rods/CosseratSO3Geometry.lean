@@ -16,6 +16,8 @@ import Mathlib.Topology.Algebra.InfiniteSum.ContinuousEval
 import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
+import Mathlib.LinearAlgebra.Matrix.Trace
+import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Topology.Sequences
 import Mathlib.Topology.EMetricSpace.Basic
 
@@ -1725,6 +1727,242 @@ structure CosseratSO3PrincipalLog where
   domain_isOpen : IsOpen {rotation | principalDomain rotation}
   value : (rotation : CosseratSO3) → principalDomain rotation →
     CosseratSO3Vector
+
+/-- The half-trace of a proper rotation is the cosine of its principal
+rotation angle. -/
+def cosseratSO3PrincipalTraceCosine
+    (rotation : CosseratSO3) : ℝ :=
+  (Matrix.trace rotation.val - 1) / 2
+
+/-- The principal angle associated with an SO(3) matrix, taking values in
+[0, π]. -/
+noncomputable def cosseratSO3PrincipalAngle
+    (rotation : CosseratSO3) : ℝ :=
+  Real.arccos (cosseratSO3PrincipalTraceCosine rotation)
+
+/-- The π cut locus, characterized by the principal angle reaching π. -/
+def cosseratSO3PrincipalCutLocus
+    (rotation : CosseratSO3) : Prop :=
+  cosseratSO3PrincipalAngle rotation = Real.pi
+
+/-- The principal-logarithm chart domain: proper rotations whose trace is
+strictly greater than -1. This is the open complement of the π cut locus. -/
+def cosseratSO3PrincipalDomain
+    (rotation : CosseratSO3) : Prop :=
+  -1 < Matrix.trace rotation.val
+
+/-- Every diagonal entry of a real orthogonal matrix is at most one.
+The row norm identity follows from A * Aᵀ = I. -/
+theorem cosseratSO3_diagonal_le_one
+    (rotation : CosseratSO3) (i : Fin 3) :
+    rotation.val i i ≤ 1 := by
+  have hOrthogonal :
+      rotation.val * rotation.valᵀ = 1 :=
+    Matrix.mem_orthogonalGroup_iff.mp
+      (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1
+  have hrow :
+      ∑ j : Fin 3, (rotation.val i j) ^ 2 = 1 := by
+    have h := congrArg
+      (fun M : Matrix (Fin 3) (Fin 3) ℝ => M i i) hOrthogonal
+    simpa [Matrix.mul_apply, Matrix.transpose_apply, pow_two] using h
+  have hsingle :
+      (rotation.val i i) ^ 2 ≤
+        ∑ j : Fin 3, (rotation.val i j) ^ 2 :=
+    Finset.single_le_sum
+      (fun j _ => sq_nonneg (rotation.val i j))
+      (Finset.mem_univ i)
+  have hsq : (rotation.val i i) ^ 2 ≤ 1 := by
+    simpa [hrow] using hsingle
+  nlinarith [sq_nonneg (rotation.val i i - 1)]
+
+/-- The trace of a three-dimensional proper rotation is at most three. -/
+theorem cosseratSO3_trace_le_three
+    (rotation : CosseratSO3) :
+    Matrix.trace rotation.val ≤ 3 := by
+  calc
+    Matrix.trace rotation.val =
+        ∑ i : Fin 3, rotation.val i i := by
+      simp [Matrix.trace]
+    _ ≤ ∑ i : Fin 3, (1 : ℝ) := by
+      apply Finset.sum_le_sum
+      intro i hi
+      exact cosseratSO3_diagonal_le_one rotation i
+    _ = 3 := by norm_num
+
+/-- The half-trace cosine belongs to (-1, 1] on the declared principal
+domain. The lower bound is exactly the exclusion of the π cut locus. -/
+theorem cosseratSO3PrincipalTraceCosine_mem_Ioo
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    cosseratSO3PrincipalTraceCosine rotation ∈ Set.Ioo (-1) 1 := by
+  constructor
+  · unfold cosseratSO3PrincipalTraceCosine cosseratSO3PrincipalDomain at *
+    linarith
+  · unfold cosseratSO3PrincipalTraceCosine
+    have htrace := cosseratSO3_trace_le_three rotation
+    linarith
+
+/-- The explicit trace condition is equivalent to having principal angle
+strictly below π. -/
+theorem cosseratSO3PrincipalDomain_iff_angle_lt_pi
+    (rotation : CosseratSO3) :
+    cosseratSO3PrincipalDomain rotation ↔
+      cosseratSO3PrincipalAngle rotation < Real.pi := by
+  rw [cosseratSO3PrincipalAngle, Real.arccos_lt_pi]
+  unfold cosseratSO3PrincipalDomain cosseratSO3PrincipalTraceCosine
+  constructor <;> intro h <;> linarith
+
+/-- The angle reaches π exactly on the trace-defined cut locus. -/
+theorem cosseratSO3PrincipalCutLocus_iff_trace_le_neg_one
+    (rotation : CosseratSO3) :
+    cosseratSO3PrincipalCutLocus rotation ↔
+      Matrix.trace rotation.val ≤ -1 := by
+  rw [cosseratSO3PrincipalCutLocus, cosseratSO3PrincipalAngle,
+    Real.arccos_eq_pi]
+  unfold cosseratSO3PrincipalTraceCosine
+  constructor <;> intro h <;> linarith
+
+/-- The declared principal domain is exactly the complement of the π
+cut locus. -/
+theorem cosseratSO3PrincipalDomain_iff_not_cutLocus
+    (rotation : CosseratSO3) :
+    cosseratSO3PrincipalDomain rotation ↔
+      ¬ cosseratSO3PrincipalCutLocus rotation := by
+  rw [cosseratSO3PrincipalCutLocus_iff_trace_le_neg_one]
+  unfold cosseratSO3PrincipalDomain
+  constructor <;> intro h <;> linarith
+
+/-- The principal-logarithm domain is open in the relative topology of SO(3).
+Its defining function is the continuous matrix trace. -/
+theorem cosseratSO3PrincipalDomain_isOpen :
+    IsOpen {rotation : CosseratSO3 |
+      cosseratSO3PrincipalDomain rotation} := by
+  have htrace : Continuous
+      (fun rotation : CosseratSO3 => Matrix.trace rotation.val) := by
+    fun_prop [Matrix.trace]
+  change IsOpen {rotation : CosseratSO3 |
+    (-1 : ℝ) < Matrix.trace rotation.val}
+  exact isOpen_lt continuous_const htrace
+
+/-- The principal angle is nonnegative. -/
+theorem cosseratSO3PrincipalAngle_nonneg
+    (rotation : CosseratSO3) :
+    0 ≤ cosseratSO3PrincipalAngle rotation :=
+  Real.arccos_nonneg _
+
+/-- The principal angle is strictly below π on the declared domain. -/
+theorem cosseratSO3PrincipalAngle_lt_pi
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    cosseratSO3PrincipalAngle rotation < Real.pi :=
+  (cosseratSO3PrincipalDomain_iff_angle_lt_pi rotation).mp hDomain
+
+/-- Cosine of the principal angle recovers the half-trace on the domain. -/
+theorem cosseratSO3PrincipalAngle_cos
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    Real.cos (cosseratSO3PrincipalAngle rotation) =
+      cosseratSO3PrincipalTraceCosine rotation := by
+  have hcos := cosseratSO3PrincipalTraceCosine_mem_Ioo rotation hDomain
+  exact Real.cos_arccos hcos.1.le hcos.2.le
+
+/-- The principal angle is zero exactly when the trace is three. -/
+theorem cosseratSO3PrincipalAngle_eq_zero_iff
+    (rotation : CosseratSO3) :
+    cosseratSO3PrincipalAngle rotation = 0 ↔
+      Matrix.trace rotation.val = 3 := by
+  rw [cosseratSO3PrincipalAngle, Real.arccos_eq_zero]
+  unfold cosseratSO3PrincipalTraceCosine
+  constructor
+  · intro h
+    have htrace := cosseratSO3_trace_le_three rotation
+    linarith
+  · intro h
+    linarith
+
+/-- The sine of the principal angle is strictly positive away from the
+identity-angle case on the declared domain. -/
+theorem cosseratSO3PrincipalAngle_sin_pos
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation)
+    (hAngle : 0 < cosseratSO3PrincipalAngle rotation) :
+    0 < Real.sin (cosseratSO3PrincipalAngle rotation) :=
+  Real.sin_pos_of_pos_of_lt_pi hAngle
+    (cosseratSO3PrincipalAngle_lt_pi rotation hDomain)
+
+/-- The skew-symmetric part of a rotation matrix, normalized by one half.
+Its vee coordinates are sin(theta) times the rotation axis. -/
+def cosseratSO3PrincipalSkewPart
+    (rotation : CosseratSO3) :
+    Matrix (Fin 3) (Fin 3) ℝ :=
+  (1 / 2 : ℝ) • (rotation.val - rotation.valᵀ)
+
+/-- The normalized skew part is skew-symmetric. -/
+theorem cosseratSO3PrincipalSkewPart_skew
+    (rotation : CosseratSO3) :
+    (cosseratSO3PrincipalSkewPart rotation)ᵀ =
+      -cosseratSO3PrincipalSkewPart rotation := by
+  ext i j
+  simp [cosseratSO3PrincipalSkewPart, Matrix.transpose_apply]
+  ring
+
+/-- On skew matrices, the hat of the vee coordinates reconstructs the
+matrix. -/
+theorem cosseratSO3PrincipalSkewPart_hat_vee
+    (rotation : CosseratSO3) :
+    cosseratSO3Hat
+        (cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation)) =
+      cosseratSO3PrincipalSkewPart rotation :=
+  cosseratSO3Hat_vee_of_skew
+    (cosseratSO3PrincipalSkewPart rotation)
+    (cosseratSO3PrincipalSkewPart_skew rotation)
+
+/-- The concrete principal logarithm vector on the open trace>-1 branch.
+At zero principal angle it is assigned the identity value zero; at positive
+angle it is theta/sin(theta) times the vee coordinates of
+(R - Rᵀ)/2, i.e. theta/(2 sin(theta)) vee(R - Rᵀ). -/
+noncomputable def cosseratSO3PrincipalLogValue
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    CosseratSO3Vector :=
+  let θ := cosseratSO3PrincipalAngle rotation
+  if hθ : θ = 0 then 0 else
+    (θ / Real.sin θ) •
+      cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation)
+
+/-- Away from the identity-angle case, the concrete principal logarithm
+is the standard axis-angle formula. -/
+theorem cosseratSO3PrincipalLogValue_eq_formula
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation)
+    (hAngle : cosseratSO3PrincipalAngle rotation ≠ 0) :
+    cosseratSO3PrincipalLogValue rotation hDomain =
+      (cosseratSO3PrincipalAngle rotation /
+        Real.sin (cosseratSO3PrincipalAngle rotation)) •
+        cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation) := by
+  simp [cosseratSO3PrincipalLogValue, hAngle]
+
+/-- The denominator in the axis-angle formula is nonzero at every
+nonzero angle in the principal domain. -/
+theorem cosseratSO3PrincipalAngle_sin_ne_zero
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation)
+    (hAngle : cosseratSO3PrincipalAngle rotation ≠ 0) :
+    Real.sin (cosseratSO3PrincipalAngle rotation) ≠ 0 := by
+  have hpos : 0 < cosseratSO3PrincipalAngle rotation :=
+    lt_of_le_of_ne (cosseratSO3PrincipalAngle_nonneg rotation)
+      (Ne.symm hAngle)
+  exact ne_of_gt
+    (cosseratSO3PrincipalAngle_sin_pos rotation hDomain hpos)
+
+/-- The concrete principal logarithm as an implementation of the existing
+open-domain interface. The matrix-level totalization remains only an
+adapter; outside this explicit branch the logarithm is not defined. -/
+noncomputable def cosseratSO3ConcretePrincipalLog :
+    CosseratSO3PrincipalLog where
+  principalDomain := cosseratSO3PrincipalDomain
+  domain_isOpen := cosseratSO3PrincipalDomain_isOpen
+  value := cosseratSO3PrincipalLogValue
 
 /-- A total extension of the principal logarithm. Its value is meaningful
 as the principal logarithm only on the explicitly declared open domain. The
