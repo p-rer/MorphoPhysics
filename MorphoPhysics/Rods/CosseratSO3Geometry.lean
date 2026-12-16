@@ -2521,23 +2521,6 @@ local instance : SeminormedAddCommGroup
 local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
-local instance : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup
-local instance : AddCommMonoid (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup.toAddCommMonoid
-local instance : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpNormedSpace.toModule
-local instance : TopologicalSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
-
-local instance : AddCommGroup CosseratSO3Vector :=
-  Pi.normedAddCommGroup.toAddCommGroup
-local instance : AddCommMonoid CosseratSO3Vector :=
-  Pi.normedAddCommGroup.toAddCommGroup.toAddCommMonoid
-local instance : Module ℝ CosseratSO3Vector :=
-  Pi.normedSpace.toModule
-local instance : TopologicalSpace CosseratSO3Vector :=
-  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
 
 set_option diagnostics true in
 
@@ -3085,6 +3068,22 @@ local instance : SeminormedAddCommGroup
 local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
+local instance : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup
+local instance : AddCommMonoid (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup.toAddCommMonoid
+local instance : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace.toModule
+local instance : TopologicalSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
+local instance : AddCommGroup CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup
+local instance : AddCommMonoid CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup.toAddCommMonoid
+local instance : Module ℝ CosseratSO3Vector :=
+  Pi.normedSpace.toModule
+local instance : TopologicalSpace CosseratSO3Vector :=
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
 local instance : NormedAddCommGroup
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
   ContinuousLinearMap.toNormedAddCommGroup
