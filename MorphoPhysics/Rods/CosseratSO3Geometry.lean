@@ -1757,7 +1757,7 @@ theorem cosseratSO3_diagonal_le_one
     (rotation : CosseratSO3) (i : Fin 3) :
     rotation.val i i ≤ 1 := by
   have hOrthogonal :
-      rotation.val * rotation.valᵀ = 1 :=
+      rotation.val * (Matrix.transpose rotation.val) = 1 :=
     Matrix.mem_orthogonalGroup_iff.mp
       (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1
   have hrow :
@@ -1895,12 +1895,12 @@ Its vee coordinates are sin(theta) times the rotation axis. -/
 def cosseratSO3PrincipalSkewPart
     (rotation : CosseratSO3) :
     Matrix (Fin 3) (Fin 3) ℝ :=
-  (1 / 2 : ℝ) • (rotation.val - rotation.valᵀ)
+  (1 / 2 : ℝ) • (rotation.val - Matrix.transpose rotation.val)
 
 /-- The normalized skew part is skew-symmetric. -/
 theorem cosseratSO3PrincipalSkewPart_skew
     (rotation : CosseratSO3) :
-    (cosseratSO3PrincipalSkewPart rotation)ᵀ =
+    Matrix.transpose (cosseratSO3PrincipalSkewPart rotation) =
       -cosseratSO3PrincipalSkewPart rotation := by
   ext i j
   simp [cosseratSO3PrincipalSkewPart, Matrix.transpose_apply]
