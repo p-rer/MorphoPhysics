@@ -2058,7 +2058,7 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
   have hconst :
       HasFDerivAt (fun _ : Matrix (Fin 3) (Fin 3) ℝ => (1 / 2 : ℝ))
         0 M :=
-    hasFDerivAt_const M (1 / 2 : ℝ)
+    hasFDerivAt_const (1 / 2 : ℝ) M
   have hshift := hlinear.sub hconst
   simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift
 
@@ -2085,6 +2085,23 @@ noncomputable def cosseratSO3PrincipalLogMatrixExtension
 noncomputable def cosseratSO3PrincipalLogScaleDerivative (c : ℝ) : ℝ :=
   (c * Real.arccos c - Real.sqrt (1 - c ^ 2)) /
     Real.sqrt (1 - c ^ 2) ^ 3
+
+noncomputable section
+section PrincipalLogMatrixDifferential
+
+open scoped Matrix Matrix.Norms.Operator
+
+attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedAddCommGroup
+attribute [local instance] Matrix.linftyOpNormedRing
+attribute [local instance] Matrix.instCompleteSpace
+
+local instance : SeminormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace
 
 /-- The ambient principal-log extension is Fréchet differentiable whenever
 its half-trace cosine lies strictly between -1 and 1. The derivative is
@@ -2126,6 +2143,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
     cosseratSO3PrincipalSkewCoordinatesCLM.hasFDerivAt
   have h := hscaleF.smul hskew
   simpa [cosseratSO3PrincipalLogMatrixExtension, c] using h
+
+end PrincipalLogMatrixDifferential
+end
 
 /-- The concrete principal logarithm as an implementation of the existing
 open-domain interface. The matrix-level totalization remains only an
@@ -3148,6 +3168,23 @@ theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
 
 
 
+noncomputable section
+section PrincipalLogAffineDirection
+
+open scoped Matrix Matrix.Norms.Operator
+
+attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedAddCommGroup
+attribute [local instance] Matrix.linftyOpNormedRing
+attribute [local instance] Matrix.instCompleteSpace
+
+local instance : SeminormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace
+
 /-- Restrict the ambient Fréchet derivative of the concrete principal-log
 extension to an affine matrix direction. This isolates the chain-rule
 calculation from the SO(3) tangent-space algebra used below. -/
@@ -3190,5 +3227,8 @@ theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt_affine
       (hasFDerivAt_id (0 : ℝ)).smul_const H
     simpa using hScale.const_add M
   simpa [D, Function.comp_def] using hF.comp 0 hPath
+
+end PrincipalLogAffineDirection
+end
 
 end MorphoPhysics.Rods
