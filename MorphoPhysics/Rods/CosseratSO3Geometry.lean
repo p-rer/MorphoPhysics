@@ -3143,4 +3143,48 @@ theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
       cosseratSO3LeftJacobianInverseCoefficient, hzero] using hprincipal
 
 
+
+/-- Restrict the ambient Fréchet derivative of the concrete principal-log
+extension to an affine matrix direction. This isolates the chain-rule
+calculation from the SO(3) tangent-space algebra used below. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt_affine
+    (M H : Matrix (Fin 3) (Fin 3) ℝ)
+    (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
+    let D :=
+      cosseratSO3PrincipalLogScale
+          (cosseratSO3PrincipalTraceCosineMatrix M) •
+          cosseratSO3PrincipalSkewCoordinatesCLM +
+        ((ContinuousLinearMap.toSpanSingleton ℝ
+            (cosseratSO3PrincipalLogScaleDerivative
+              (cosseratSO3PrincipalTraceCosineMatrix M))).comp
+          cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
+          (cosseratSO3PrincipalSkewCoordinatesCLM M)
+    HasFDerivAt
+      (fun t : ℝ =>
+        cosseratSO3PrincipalLogMatrixExtension (M + t • H))
+      (D.comp (ContinuousLinearMap.toSpanSingleton ℝ H)) 0 := by
+  dsimp
+  let D :=
+    cosseratSO3PrincipalLogScale
+        (cosseratSO3PrincipalTraceCosineMatrix M) •
+        cosseratSO3PrincipalSkewCoordinatesCLM +
+      ((ContinuousLinearMap.toSpanSingleton ℝ
+          (cosseratSO3PrincipalLogScaleDerivative
+            (cosseratSO3PrincipalTraceCosineMatrix M))).comp
+        cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
+        (cosseratSO3PrincipalSkewCoordinatesCLM M)
+  have hF :
+      HasFDerivAt cosseratSO3PrincipalLogMatrixExtension D M := by
+    simpa [D] using
+      cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt M hc
+  have hPath :
+      HasFDerivAt (fun t : ℝ => M + t • H)
+        (ContinuousLinearMap.toSpanSingleton ℝ H) 0 := by
+    have hScale :
+        HasFDerivAt (fun t : ℝ => t • H)
+          (ContinuousLinearMap.toSpanSingleton ℝ H) 0 :=
+      (hasFDerivAt_id (0 : ℝ)).smul_const H
+    simpa using hScale.const_add M
+  simpa [D, Function.comp_def] using hF.comp 0 hPath
+
 end MorphoPhysics.Rods
