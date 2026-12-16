@@ -17,6 +17,7 @@ import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 import Mathlib.LinearAlgebra.Matrix.Trace
+import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
 import Mathlib.Analysis.SpecialFunctions.Sqrt
@@ -2025,127 +2026,10 @@ theorem cosseratSO3PrincipalLogScale_hasDerivAt
       (fun y : ℝ => Real.sqrt ((fun x : ℝ => 1 - x ^ 2) y))) _ c
   convert hquotient using 1 <;> simp [id] <;> field_simp [hroot] <;> ring_nf
 
-/-- Continuous-linear representation of the matrix trace. -/
-def cosseratSO3TraceCLM :
-    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ where
-  toLinearMap := Matrix.traceLinearMap (Fin 3) ℝ ℝ
-  cont := by
-    change Continuous (fun M : Matrix (Fin 3) (Fin 3) ℝ =>
-      Matrix.trace M)
-    fun_prop [Matrix.trace]
-
-/-- Derivative of the ambient half-trace cosine. -/
-def cosseratSO3PrincipalTraceCosineMatrixCLM :
-    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ :=
-  (1 / 2 : ℝ) • cosseratSO3TraceCLM
-
-/-- Ambient half-trace cosine used by the analytic extension of the
-principal logarithm. It agrees with the SO(3) half-trace on rotations. -/
-def cosseratSO3PrincipalTraceCosineMatrix
-    (M : Matrix (Fin 3) (Fin 3) ℝ) : ℝ :=
-  cosseratSO3PrincipalTraceCosineMatrixCLM M - (1 / 2 : ℝ)
-
-/-- The ambient half-trace cosine is affine and has the trace CLM,
-scaled by one half, as its Fréchet derivative. -/
-theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
-    (M : Matrix (Fin 3) (Fin 3) ℝ) :
-    HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
-      cosseratSO3PrincipalTraceCosineMatrixCLM M := by
-  have hlinear :
-      HasFDerivAt cosseratSO3PrincipalTraceCosineMatrixCLM
-        cosseratSO3PrincipalTraceCosineMatrixCLM M :=
-    cosseratSO3PrincipalTraceCosineMatrixCLM.hasFDerivAt
-  have hconst :
-      HasFDerivAt (fun _ : Matrix (Fin 3) (Fin 3) ℝ => (1 / 2 : ℝ))
-        0 M :=
-    hasFDerivAt_const (1 / 2 : ℝ) M
-  have hshift := hlinear.sub hconst
-  simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift
-
-/-- Linear extraction of the vee coordinates of the normalized
-skew-symmetric part of an arbitrary matrix. -/
-def cosseratSO3PrincipalSkewCoordinatesCLM :
-    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector :=
-  cosseratSO3VeeCLM.comp
-    ((1 / 2 : ℝ) •
-      (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ) -
-        cosseratSO3TransposeCLM))
-
-/-- The ambient analytic extension of the nonzero-angle principal-log
-formula. On SO(3) with nonzero principal angle it agrees with the
-principal-log value. At the endpoints of the scalar branch it is merely
-a total extension; no differentiability is asserted there. -/
-noncomputable def cosseratSO3PrincipalLogMatrixExtension
-    (M : Matrix (Fin 3) (Fin 3) ℝ) : CosseratSO3Vector :=
-  cosseratSO3PrincipalLogScale
-      (cosseratSO3PrincipalTraceCosineMatrix M) •
-    cosseratSO3PrincipalSkewCoordinatesCLM M
-
 /-- Derivative coefficient of the scalar principal-log scale. -/
 noncomputable def cosseratSO3PrincipalLogScaleDerivative (c : ℝ) : ℝ :=
   (c * Real.arccos c - Real.sqrt (1 - c ^ 2)) /
     Real.sqrt (1 - c ^ 2) ^ 3
-
-noncomputable section
-section PrincipalLogMatrixDifferential
-
-open scoped Matrix Matrix.Norms.Operator
-
-attribute [local instance] Matrix.linftyOpNormedAlgebra
-attribute [local instance] Matrix.linftyOpNormedAddCommGroup
-attribute [local instance] Matrix.linftyOpNormedRing
-attribute [local instance] Matrix.instCompleteSpace
-
-local instance : SeminormedAddCommGroup
-    (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpSeminormedAddCommGroup
-local instance : NormedSpace ℝ
-    (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpNormedSpace
-
-/-- The ambient principal-log extension is Fréchet differentiable whenever
-its half-trace cosine lies strictly between -1 and 1. The derivative is
-written as the scalar-chain-rule term composed with the trace CLM, plus
-the derivative of the linear skew-coordinate factor. -/
-theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
-    (M : Matrix (Fin 3) (Fin 3) ℝ)
-    (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
-    HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
-      (cosseratSO3PrincipalLogScale
-          (cosseratSO3PrincipalTraceCosineMatrix M) •
-          cosseratSO3PrincipalSkewCoordinatesCLM +
-        ((ContinuousLinearMap.toSpanSingleton ℝ
-            (cosseratSO3PrincipalLogScaleDerivative
-              (cosseratSO3PrincipalTraceCosineMatrix M))).comp
-          cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
-          (cosseratSO3PrincipalSkewCoordinatesCLM M)) M := by
-  let c := cosseratSO3PrincipalTraceCosineMatrix M
-  have hscale : HasDerivAt cosseratSO3PrincipalLogScale
-      (cosseratSO3PrincipalLogScaleDerivative c) c := by
-    simpa [c, cosseratSO3PrincipalLogScaleDerivative] using
-      cosseratSO3PrincipalLogScale_hasDerivAt c hc
-  have hcF : HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
-      cosseratSO3PrincipalTraceCosineMatrixCLM M :=
-    cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt M
-  have hscaleF :
-      HasFDerivAt
-        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
-          cosseratSO3PrincipalLogScale
-            (cosseratSO3PrincipalTraceCosineMatrix X))
-        ((ContinuousLinearMap.toSpanSingleton ℝ (cosseratSO3PrincipalLogScaleDerivative c)).comp
-          cosseratSO3PrincipalTraceCosineMatrixCLM) M := by
-    exact hscale.hasFDerivAt.comp M hcF
-  have hskew :
-      HasFDerivAt
-        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
-          cosseratSO3PrincipalSkewCoordinatesCLM X)
-        cosseratSO3PrincipalSkewCoordinatesCLM M :=
-    cosseratSO3PrincipalSkewCoordinatesCLM.hasFDerivAt
-  have h := hscaleF.smul hskew
-  simpa [cosseratSO3PrincipalLogMatrixExtension, c] using h
-
-end PrincipalLogMatrixDifferential
-end
 
 /-- The concrete principal logarithm as an implementation of the existing
 open-domain interface. The matrix-level totalization remains only an
@@ -3168,8 +3052,8 @@ theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
 
 
 
-noncomputable section
-section PrincipalLogAffineDirection
+
+section PrincipalLogDifferential
 
 open scoped Matrix Matrix.Norms.Operator
 
@@ -3184,51 +3068,543 @@ local instance : SeminormedAddCommGroup
 local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
+local instance : NormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  ContinuousLinearMap.toNormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
+  ContinuousLinearMap.toNormedSpace
 
-/-- Restrict the ambient Fréchet derivative of the concrete principal-log
-extension to an affine matrix direction. This isolates the chain-rule
-calculation from the SO(3) tangent-space algebra used below. -/
-theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt_affine
-    (M H : Matrix (Fin 3) (Fin 3) ℝ)
+/-- Continuous-linear representation of the matrix trace in the same
+operator-norm topology used by the exponential differential. -/
+def cosseratSO3TraceCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ where
+  toLinearMap := Matrix.traceLinearMap (Fin 3) ℝ ℝ
+  cont := by
+    change Continuous (fun M : Matrix (Fin 3) (Fin 3) ℝ => Matrix.trace M)
+    fun_prop [Matrix.trace]
+
+/-- Linear half-trace cosine on the ambient matrix space. -/
+def cosseratSO3PrincipalTraceCosineMatrixCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ :=
+  (1 / 2 : ℝ) • cosseratSO3TraceCLM
+
+/-- Affine half-trace cosine on the ambient matrix space. It agrees with
+the SO(3) half-trace cosine on proper rotations. -/
+def cosseratSO3PrincipalTraceCosineMatrix
+    (M : Matrix (Fin 3) (Fin 3) ℝ) : ℝ :=
+  cosseratSO3PrincipalTraceCosineMatrixCLM M - (1 / 2 : ℝ)
+
+/-- The ambient half-trace cosine has the scaled trace map as its exact
+Fréchet derivative. -/
+theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
+    (M : Matrix (Fin 3) (Fin 3) ℝ) :
+    HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
+      cosseratSO3PrincipalTraceCosineMatrixCLM M := by
+  have hlinear :
+      HasFDerivAt cosseratSO3PrincipalTraceCosineMatrixCLM
+        cosseratSO3PrincipalTraceCosineMatrixCLM M :=
+    cosseratSO3PrincipalTraceCosineMatrixCLM.hasFDerivAt
+  have hconst :
+      HasFDerivAt
+        (fun _ : Matrix (Fin 3) (Fin 3) ℝ => (1 / 2 : ℝ))
+        (0 : Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] ℝ) M :=
+    hasFDerivAt_const (1 / 2 : ℝ) M
+  have hshift := hlinear.sub hconst
+  simpa [cosseratSO3PrincipalTraceCosineMatrix] using hshift
+
+/-- Continuous-linear extraction of the vee coordinates of the
+normalized skew part, built in the operator-norm matrix topology. -/
+def cosseratSO3PrincipalSkewCoordinatesCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector :=
+  cosseratSO3VeeCLM.comp
+    ((1 / 2 : ℝ) •
+      (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ) -
+        cosseratSO3TransposeCLM))
+
+/-- Ambient analytic extension of the nonzero-angle principal logarithm.
+Its restriction to the declared SO(3) branch agrees with the
+proof-carrying principal logarithm. -/
+noncomputable def cosseratSO3PrincipalLogMatrixExtension
+    (M : Matrix (Fin 3) (Fin 3) ℝ) : CosseratSO3Vector :=
+  cosseratSO3PrincipalLogScale
+      (cosseratSO3PrincipalTraceCosineMatrix M) •
+    cosseratSO3PrincipalSkewCoordinatesCLM M
+
+/-- Exact continuous-linear map appearing as the ambient Fréchet
+derivative of the nonzero-angle principal-log extension. -/
+noncomputable def cosseratSO3PrincipalLogMatrixExtensionFDeriv
+    (M : Matrix (Fin 3) (Fin 3) ℝ) :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] CosseratSO3Vector :=
+  cosseratSO3PrincipalLogScale
+      (cosseratSO3PrincipalTraceCosineMatrix M) •
+      cosseratSO3PrincipalSkewCoordinatesCLM +
+    ((ContinuousLinearMap.toSpanSingleton ℝ
+        (cosseratSO3PrincipalLogScaleDerivative
+          (cosseratSO3PrincipalTraceCosineMatrix M))).comp
+      cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
+        (cosseratSO3PrincipalSkewCoordinatesCLM M)
+
+/-- The ambient principal-log extension is Fréchet differentiable when
+its half-trace cosine lies in (-1,1). -/
+theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
+    (M : Matrix (Fin 3) (Fin 3) ℝ)
     (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
-    let D :=
-      cosseratSO3PrincipalLogScale
-          (cosseratSO3PrincipalTraceCosineMatrix M) •
-          cosseratSO3PrincipalSkewCoordinatesCLM +
+    HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
+      (cosseratSO3PrincipalLogMatrixExtensionFDeriv M) M := by
+  let c := cosseratSO3PrincipalTraceCosineMatrix M
+  have hscale : HasDerivAt cosseratSO3PrincipalLogScale
+      (cosseratSO3PrincipalLogScaleDerivative c) c := by
+    simpa [c, cosseratSO3PrincipalLogScaleDerivative] using
+      cosseratSO3PrincipalLogScale_hasDerivAt c hc
+  have hcF :
+      HasFDerivAt cosseratSO3PrincipalTraceCosineMatrix
+        cosseratSO3PrincipalTraceCosineMatrixCLM M :=
+    cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt M
+  have hscaleF :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          cosseratSO3PrincipalLogScale
+            (cosseratSO3PrincipalTraceCosineMatrix X))
         ((ContinuousLinearMap.toSpanSingleton ℝ
-            (cosseratSO3PrincipalLogScaleDerivative
-              (cosseratSO3PrincipalTraceCosineMatrix M))).comp
-          cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
-          (cosseratSO3PrincipalSkewCoordinatesCLM M)
-    HasFDerivAt
-      (fun t : ℝ =>
-        cosseratSO3PrincipalLogMatrixExtension (M + t • H))
-      (D.comp (ContinuousLinearMap.toSpanSingleton ℝ H)) 0 := by
-  dsimp
-  let D :=
-    cosseratSO3PrincipalLogScale
-        (cosseratSO3PrincipalTraceCosineMatrix M) •
+            (cosseratSO3PrincipalLogScaleDerivative c)).comp
+          cosseratSO3PrincipalTraceCosineMatrixCLM) M :=
+    hscale.hasFDerivAt.comp M hcF
+  have hskew :
+      HasFDerivAt
+        (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+          cosseratSO3PrincipalSkewCoordinatesCLM X)
+        cosseratSO3PrincipalSkewCoordinatesCLM M :=
+    cosseratSO3PrincipalSkewCoordinatesCLM.hasFDerivAt
+  have h := hscaleF.smul hskew
+  change HasFDerivAt
+    (fun X : Matrix (Fin 3) (Fin 3) ℝ =>
+      cosseratSO3PrincipalLogScale
+        (cosseratSO3PrincipalTraceCosineMatrix X) •
+        cosseratSO3PrincipalSkewCoordinatesCLM X)
+    (cosseratSO3PrincipalLogScale c •
         cosseratSO3PrincipalSkewCoordinatesCLM +
       ((ContinuousLinearMap.toSpanSingleton ℝ
-          (cosseratSO3PrincipalLogScaleDerivative
-            (cosseratSO3PrincipalTraceCosineMatrix M))).comp
+          (cosseratSO3PrincipalLogScaleDerivative c)).comp
         cosseratSO3PrincipalTraceCosineMatrixCLM).smulRight
-        (cosseratSO3PrincipalSkewCoordinatesCLM M)
-  have hF :
-      HasFDerivAt cosseratSO3PrincipalLogMatrixExtension D M := by
-    simpa [D] using
-      cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt M hc
-  have hPath :
-      HasFDerivAt (fun t : ℝ => M + t • H)
-        (ContinuousLinearMap.toSpanSingleton ℝ H) 0 := by
-    have hScale :
-        HasFDerivAt (fun t : ℝ => t • H)
-          (ContinuousLinearMap.toSpanSingleton ℝ H) 0 :=
-      (hasFDerivAt_id (0 : ℝ)).smul_const H
-    simpa using hScale.const_add M
-  simpa [D, Function.comp_def] using hF.comp 0 hPath
+          (cosseratSO3PrincipalSkewCoordinatesCLM M)) M
+  exact h
 
-end PrincipalLogAffineDirection
-end
+/-- Trace of the SO(3) hat matrix. -/
+theorem cosseratSO3Hat_trace (v : CosseratSO3Vector) :
+    Matrix.trace (cosseratSO3Hat v) = 0 := by
+  simp [Matrix.trace, cosseratSO3Hat]
+
+/-- Trace of the square of a hat matrix. -/
+theorem cosseratSO3Hat_mul_self_trace (v : CosseratSO3Vector) :
+    Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
+      -2 * cosseratSO3Angle v ^ 2 := by
+  simp [Matrix.trace, Matrix.mul_apply, cosseratSO3Hat,
+    cosseratSO3Angle_sq, cosseratSO3SquaredAngle,
+    Fin.sum_univ_succ] <;> ring
+
+/-- The ambient half-trace cosine of the exponential is cos(theta). -/
+theorem cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
+    (v : CosseratSO3Vector)
+    (hθ : cosseratSO3Angle v ≠ 0) :
+    cosseratSO3PrincipalTraceCosineMatrix
+        (NormedSpace.exp (cosseratSO3Hat v)) =
+      Real.cos (cosseratSO3Angle v) := by
+  let θ := cosseratSO3Angle v
+  have hθ' : θ ≠ 0 := by simpa [θ] using hθ
+  have htrace :
+      Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) =
+        1 + 2 * Real.cos θ := by
+    rw [cosseratSO3Exponential_matrix_eq_rodrigues v hθ]
+    simp only [Matrix.trace_add, Matrix.trace_one, Matrix.trace_smul,
+      cosseratSO3Hat_trace, cosseratSO3Hat_mul_self_trace]
+    simp only [smul_eq_mul, θ]
+    field_simp [hθ']
+    ring
+  change (1 / 2 : ℝ) *
+      Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1 / 2 =
+        Real.cos (cosseratSO3Angle v)
+  rw [htrace]
+  dsimp [θ]
+  ring
+
+/-- The vee coordinates of the normalized skew part of the Rodrigues
+rotation are sin(theta)/theta times the original rotation vector. -/
+theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
+    (v : CosseratSO3Vector)
+    (hθ : cosseratSO3Angle v ≠ 0) :
+    cosseratSO3PrincipalSkewCoordinatesCLM
+        (NormedSpace.exp (cosseratSO3Hat v)) =
+      (Real.sin (cosseratSO3Angle v) / cosseratSO3Angle v) • v := by
+  let θ := cosseratSO3Angle v
+  let K := cosseratSO3Hat v
+  let a := Real.sin θ / θ
+  let b := (1 - Real.cos θ) / θ ^ 2
+  have hθ' : θ ≠ 0 := by simpa [θ] using hθ
+  have hRod :
+      NormedSpace.exp K = 1 + a • K + b • (K * K) := by
+    simpa [θ, K, a, b] using
+      cosseratSO3Exponential_matrix_eq_rodrigues v hθ
+  have hKskew : Kᵀ = -K := by
+    simpa [K] using cosseratSO3Hat_skew v
+  have hK2symm : (K * K)ᵀ = K * K := by
+    rw [Matrix.transpose_mul, hKskew]
+    simp
+  have hRodTranspose :
+      (NormedSpace.exp K)ᵀ =
+        1 + (-a) • K + b • (K * K) := by
+    calc
+      (NormedSpace.exp K)ᵀ =
+          (1 + a • K + b • (K * K))ᵀ := by rw [hRod]
+      _ = 1 + (-a) • K + b • (K * K) := by
+        simp [Matrix.transpose_add, Matrix.transpose_smul,
+          hKskew, hK2symm, smul_neg]
+  have hSkew :
+      (1 / 2 : ℝ) •
+        (NormedSpace.exp K - (NormedSpace.exp K)ᵀ) =
+          a • K := by
+    rw [hRod, hRodTranspose]
+    ext i j
+    simp [Matrix.sub_apply, Matrix.add_apply, Matrix.one_apply,
+      Matrix.smul_apply, smul_eq_mul]
+    ring
+  change cosseratSO3VeeCLM
+      ((1 / 2 : ℝ) •
+        (NormedSpace.exp K - (NormedSpace.exp K)ᵀ)) = _
+  rw [hSkew, map_smul, cosseratSO3Vee_hat]
+  simp [a, θ]
+
+/-- The scalar axis-angle factor equals theta/sin(theta) on the
+nonzero principal interval. -/
+theorem cosseratSO3PrincipalLogScale_cos
+    (θ : ℝ) (hθ : 0 < θ) (hθπ : θ < Real.pi) :
+    cosseratSO3PrincipalLogScale (Real.cos θ) =
+      θ / Real.sin θ := by
+  have hArc : Real.arccos (Real.cos θ) = θ :=
+    Real.arccos_cos (le_of_lt hθ) (le_of_lt hθπ)
+  have hSin : 0 < Real.sin θ :=
+    Real.sin_pos_of_pos_of_lt_pi hθ hθπ
+  have hRad : 1 - Real.cos θ ^ 2 = Real.sin θ ^ 2 := by
+    nlinarith [Real.sin_sq_add_cos_sq θ]
+  have hSqrt :
+      Real.sqrt (1 - Real.cos θ ^ 2) = Real.sin θ := by
+    rw [hRad, Real.sqrt_sq_eq_abs, abs_of_pos hSin]
+  change Real.arccos (Real.cos θ) /
+      Real.sqrt (1 - Real.cos θ ^ 2) = _
+  rw [hArc, hSqrt]
+
+/-- The concrete ambient logarithm is a left inverse of the exponential
+chart throughout the open rotation-vector ball of radius pi. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
+    (v : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3PrincipalLogMatrixExtension
+        (NormedSpace.exp (cosseratSO3Hat v)) = v := by
+  by_cases hzero : cosseratSO3Angle v = 0
+  · have hv : v = 0 :=
+      (cosseratSO3Angle_eq_zero_iff v).mp hzero
+    subst v
+    have hK : cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
+      ext i j
+      fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+    have hExp : NormedSpace.exp (cosseratSO3Hat (0 : CosseratSO3Vector)) =
+        (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
+      rw [hK, NormedSpace.exp_zero]
+    have hCos :
+        cosseratSO3PrincipalTraceCosineMatrix
+          (1 : Matrix (Fin 3) (Fin 3) ℝ) = 1 := by
+      change (1 / 2 : ℝ) * Matrix.trace (1 : Matrix (Fin 3) (Fin 3) ℝ) -
+        1 / 2 = 1
+      simp [Matrix.trace_one]
+      norm_num
+    have hVee :
+        cosseratSO3PrincipalSkewCoordinatesCLM
+          (1 : Matrix (Fin 3) (Fin 3) ℝ) = 0 := by
+      change cosseratSO3VeeCLM
+        ((1 / 2 : ℝ) •
+          ((1 : Matrix (Fin 3) (Fin 3) ℝ) -
+            Matrix.transpose (1 : Matrix (Fin 3) (Fin 3) ℝ))) = 0
+      simp
+    rw [hExp]
+    change cosseratSO3PrincipalLogScale
+        (cosseratSO3PrincipalTraceCosineMatrix
+          (1 : Matrix (Fin 3) (Fin 3) ℝ)) •
+        cosseratSO3PrincipalSkewCoordinatesCLM
+          (1 : Matrix (Fin 3) (Fin 3) ℝ) = 0
+    rw [hCos, hVee]
+    simp [cosseratSO3PrincipalLogScale]
+  · have hθ : 0 < cosseratSO3Angle v :=
+      lt_of_le_of_ne (cosseratSO3Angle_nonneg v) (Ne.symm hzero)
+    have hθne : cosseratSO3Angle v ≠ 0 := ne_of_gt hθ
+    have hCos :=
+      cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos v hθne
+    have hCoords :=
+      cosseratSO3PrincipalSkewCoordinatesCLM_exponential v hθne
+    have hScale := cosseratSO3PrincipalLogScale_cos
+      (cosseratSO3Angle v) hθ hθπ
+    change cosseratSO3PrincipalLogScale
+        (cosseratSO3PrincipalTraceCosineMatrix
+          (NormedSpace.exp (cosseratSO3Hat v))) •
+        cosseratSO3PrincipalSkewCoordinatesCLM
+          (NormedSpace.exp (cosseratSO3Hat v)) = v
+    rw [hCos, hScale, hCoords]
+    ext i
+    simp only [Pi.smul_apply, smul_eq_mul]
+    field_simp [hθne, ne_of_gt
+      (Real.sin_pos_of_pos_of_lt_pi hθ hθπ)]
+
+/-- The principal logarithm composed with the exponential chart has
+identity Fréchet derivative on the entire open radius-pi ball. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_expChart_hasFDerivAt
+    (v : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    HasFDerivAt
+      (fun w : CosseratSO3Vector =>
+        cosseratSO3PrincipalLogMatrixExtension
+          (NormedSpace.exp (cosseratSO3Hat w)))
+      (ContinuousLinearMap.id ℝ CosseratSO3Vector) v := by
+  have hAngleContinuous : Continuous cosseratSO3Angle := by
+    unfold cosseratSO3Angle cosseratSO3SquaredAngle
+    fun_prop
+  have hOpen : IsOpen {w : CosseratSO3Vector |
+      cosseratSO3Angle w < Real.pi} :=
+    isOpen_lt hAngleContinuous continuous_const
+  have hEq :
+      (fun w : CosseratSO3Vector =>
+        cosseratSO3PrincipalLogMatrixExtension
+          (NormedSpace.exp (cosseratSO3Hat w))) =ᶠ[𝓝 v]
+        (fun w : CosseratSO3Vector => w) := by
+    filter_upwards [hOpen.mem_nhds hθπ] with w hw
+    exact cosseratSO3PrincipalLogMatrixExtension_exponential_eq w hw
+  have hId :
+      HasFDerivAt (fun w : CosseratSO3Vector => w)
+        (ContinuousLinearMap.id ℝ CosseratSO3Vector) v :=
+    (ContinuousLinearMap.id ℝ CosseratSO3Vector).hasFDerivAt
+  exact hId.congr_of_eventuallyEq hEq
+
+/-- On the nonzero principal branch, the ambient extension agrees with
+the proof-carrying SO(3) principal logarithm. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_eq_value
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation)
+    (hAngle : 0 < cosseratSO3PrincipalAngle rotation) :
+    cosseratSO3PrincipalLogMatrixExtension rotation.val =
+      cosseratSO3PrincipalLogValue rotation hDomain := by
+  have hCosine :
+      cosseratSO3PrincipalTraceCosineMatrix rotation.val =
+        cosseratSO3PrincipalTraceCosine rotation := by
+    change (1 / 2 : ℝ) * Matrix.trace rotation.val - 1 / 2 =
+      (Matrix.trace rotation.val - 1) / 2
+    ring
+  have hAngleSin :
+      Real.sin (cosseratSO3PrincipalAngle rotation) =
+        Real.sqrt (1 -
+          cosseratSO3PrincipalTraceCosineMatrix rotation.val ^ 2) := by
+    rw [cosseratSO3PrincipalAngle, hCosine]
+    exact Real.sin_arccos _
+  have hScale :
+      cosseratSO3PrincipalLogScale
+          (cosseratSO3PrincipalTraceCosineMatrix rotation.val) =
+        cosseratSO3PrincipalAngle rotation /
+          Real.sin (cosseratSO3PrincipalAngle rotation) := by
+    change Real.arccos
+        (cosseratSO3PrincipalTraceCosineMatrix rotation.val) /
+        Real.sqrt (1 -
+          cosseratSO3PrincipalTraceCosineMatrix rotation.val ^ 2) = _
+    rw [← hCosine, cosseratSO3PrincipalAngle, hAngleSin]
+  change
+    cosseratSO3PrincipalLogScale
+        (cosseratSO3PrincipalTraceCosineMatrix rotation.val) •
+      cosseratSO3VeeCLM (cosseratSO3PrincipalSkewPart rotation) = _
+  rw [hScale]
+  exact
+    (cosseratSO3PrincipalLogValue_eq_formula
+      rotation hDomain (ne_of_gt hAngle)).symm
+
+/-- Principal-domain membership of the exponential chart on the
+radius-pi ball. -/
+theorem cosseratSO3Exponential_mem_principalDomain
+    (v : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3PrincipalDomain (cosseratSO3Exponential v) := by
+  by_cases hzero : cosseratSO3Angle v = 0
+  · have hv : v = 0 :=
+      (cosseratSO3Angle_eq_zero_iff v).mp hzero
+    subst v
+    simp [cosseratSO3PrincipalDomain, cosseratSO3Exponential_zero,
+      cosseratSO3PrincipalTraceCosine]
+  · have hθ : 0 < cosseratSO3Angle v :=
+      lt_of_le_of_ne (cosseratSO3Angle_nonneg v) (Ne.symm hzero)
+    have hcosLower :
+        -1 < Real.cos (cosseratSO3Angle v) := by
+      have h := Real.cos_lt_cos_of_nonneg_of_le_pi
+        (le_of_lt hθ) le_rfl hθπ
+      simpa using h
+    have htrace :
+        Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) =
+          1 + 2 * Real.cos (cosseratSO3Angle v) := by
+      rw [cosseratSO3Exponential_matrix_eq_rodrigues v (ne_of_gt hθ)]
+      simp only [Matrix.trace_add, Matrix.trace_one, Matrix.trace_smul,
+        cosseratSO3Hat_trace, cosseratSO3Hat_mul_self_trace]
+      simp only [smul_eq_mul]
+      field_simp [ne_of_gt hθ]
+      ring
+    change -1 < Matrix.trace
+      (NormedSpace.exp (cosseratSO3Hat v))
+    rw [htrace]
+    linarith
+
+/-- On nonzero principal rotations, the proof-carrying logarithm of the
+exponential chart recovers the original rotation vector. -/
+theorem cosseratSO3PrincipalLogValue_exponential_eq
+    (v : CosseratSO3Vector)
+    (hθ : 0 < cosseratSO3Angle v)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3PrincipalLogValue
+        (cosseratSO3Exponential v)
+        (cosseratSO3Exponential_mem_principalDomain v hθπ) = v := by
+  have hDomain := cosseratSO3Exponential_mem_principalDomain v hθπ
+  have hCosineTyped :
+      cosseratSO3PrincipalTraceCosine (cosseratSO3Exponential v) =
+        Real.cos (cosseratSO3Angle v) := by
+    have h := cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
+      v (ne_of_gt hθ)
+    simpa [cosseratSO3PrincipalTraceCosineMatrix,
+      cosseratSO3PrincipalTraceCosineMatrixCLM,
+      cosseratSO3TraceCLM,
+      cosseratSO3PrincipalTraceCosine] using h
+  have hAngle :
+      cosseratSO3PrincipalAngle (cosseratSO3Exponential v) =
+        cosseratSO3Angle v := by
+    unfold cosseratSO3PrincipalAngle
+    rw [hCosineTyped]
+    exact Real.arccos_cos (le_of_lt hθ) (le_of_lt hθπ)
+  have hCoords :
+      cosseratSO3VeeCLM
+        (cosseratSO3PrincipalSkewPart (cosseratSO3Exponential v)) =
+        (Real.sin (cosseratSO3Angle v) /
+          cosseratSO3Angle v) • v := by
+    simpa [cosseratSO3Exponential] using
+      cosseratSO3PrincipalSkewCoordinatesCLM_exponential v (ne_of_gt hθ)
+  rw [cosseratSO3PrincipalLogValue_eq_formula
+    (cosseratSO3Exponential v) hDomain (ne_of_gt hAngle)]
+  rw [hAngle, hCoords]
+  ext i
+  simp only [Pi.smul_apply, smul_eq_mul]
+  field_simp [ne_of_gt hθ,
+    ne_of_gt (Real.sin_pos_of_pos_of_lt_pi hθ hθπ)]
+
+/-- The world-left differential of the principal logarithm on the
+exponential chart is the inverse world-left SO(3) Jacobian. -/
+theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
+    (v eta : CosseratSO3Vector)
+    (hθ : 0 < cosseratSO3Angle v)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3PrincipalLogMatrixExtensionFDeriv
+        (NormedSpace.exp (cosseratSO3Hat v))
+        (cosseratSO3Hat eta *
+          NormedSpace.exp (cosseratSO3Hat v)) =
+      cosseratSO3LeftJacobianInverseCandidate v eta := by
+  let E := NormedSpace.exp (cosseratSO3Hat v)
+  let δ := cosseratSO3LeftJacobianInverseCandidate v eta
+  let Dlog := cosseratSO3PrincipalLogMatrixExtensionFDeriv E
+  let Dexp : CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
+    (∑' n : ℕ,
+      matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
+        cosseratSO3HatCLM
+  have hθne : cosseratSO3Angle v ≠ 0 := ne_of_gt hθ
+  have hCosIoo :
+      cosseratSO3PrincipalTraceCosineMatrix E ∈ Set.Ioo (-1) 1 := by
+    rw [cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos v hθne]
+    constructor
+    · have h := Real.cos_lt_cos_of_nonneg_of_le_pi
+        (le_of_lt hθ) le_rfl hθπ
+      simpa using h
+    · have h := Real.cos_lt_cos_of_nonneg_of_le_pi
+        (show (0 : ℝ) ≤ 0 by norm_num)
+        (le_of_lt hθπ) hθ
+      simpa using h
+  have hLogF :
+      HasFDerivAt cosseratSO3PrincipalLogMatrixExtension Dlog E := by
+    simpa [Dlog] using
+      cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt E hCosIoo
+  have hExpF :
+      HasFDerivAt
+        (fun w : CosseratSO3Vector =>
+          NormedSpace.exp (cosseratSO3Hat w))
+        Dexp v := by
+    simpa [Dexp] using cosseratSO3Exponential_matrix_hasFDerivAt v
+  have hComp := hLogF.comp v hExpF
+  have hComp' :
+      HasFDerivAt
+        (fun w : CosseratSO3Vector =>
+          cosseratSO3PrincipalLogMatrixExtension
+            (NormedSpace.exp (cosseratSO3Hat w)))
+        (Dlog.comp Dexp) v := by
+    simpa only [Function.comp_def] using hComp
+  have hCompId :=
+    cosseratSO3PrincipalLogMatrixExtension_expChart_hasFDerivAt v hθπ
+  have hDcomp :
+      Dlog.comp Dexp =
+        ContinuousLinearMap.id ℝ CosseratSO3Vector :=
+    hComp'.unique hCompId
+  have hEval := congrArg
+    (fun L : CosseratSO3Vector →L[ℝ] CosseratSO3Vector => L δ) hDcomp
+  have hDlogEval :
+      Dlog ((∑' n : ℕ,
+        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
+          (cosseratSO3Hat δ)) = δ := by
+    simpa [Dexp, ContinuousLinearMap.comp_apply] using hEval
+  have hJ :
+      cosseratSO3LeftJacobian v δ = eta :=
+    (cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
+      v eta hθπ).1
+  have hWorld0 :=
+    cosseratSO3Hat_leftJacobian_eq_world_derivative v δ
+  rw [hJ] at hWorld0
+  have hWorld :
+      cosseratSO3Hat eta =
+        (∑' n : ℕ,
+          matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
+            (cosseratSO3Hat δ) * E⁻¹ := by
+    change cosseratSO3Hat eta =
+      1 * ((∑' n : ℕ,
+        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
+          (cosseratSO3Hat δ)) * E⁻¹ at hWorld0
+    simpa using hWorld0
+  have hExpSO :
+      E ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ :=
+    matrixExponential_mem_specialOrthogonalGroup_of_skew
+      (cosseratSO3Hat v) (cosseratSO3Hat_skew v)
+  have hExpOrth :
+      Eᵀ * E = 1 :=
+    Matrix.mem_orthogonalGroup_iff'.mp
+      (Matrix.mem_specialOrthogonalGroup_iff.mp hExpSO).1
+  have hExpTransposeInv :=
+    matrixExponential_transpose_eq_nonsing_inv_of_skew
+      (cosseratSO3Hat v) (cosseratSO3Hat_skew v)
+  have hExpInvLeft : E⁻¹ * E = 1 := by
+    simpa [hExpTransposeInv] using hExpOrth
+  have hDexpValue :
+      (∑' n : ℕ,
+        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
+          (cosseratSO3Hat δ) =
+        cosseratSO3Hat eta * E := by
+    calc
+      (∑' n : ℕ,
+        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
+          (cosseratSO3Hat δ) =
+          (((∑' n : ℕ,
+            matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
+              (cosseratSO3Hat δ)) * E⁻¹) * E := by
+                rw [Matrix.mul_assoc, hExpInvLeft]
+                simp
+      _ = cosseratSO3Hat eta * E := by rw [hWorld]
+  have hResult : Dlog (cosseratSO3Hat eta * E) = δ := by
+    rw [← hDexpValue]
+    exact hDlogEval
+  simpa [Dlog, δ, E] using hResult
+
+end PrincipalLogDifferential
 
 end MorphoPhysics.Rods
