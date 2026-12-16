@@ -2521,6 +2521,23 @@ local instance : SeminormedAddCommGroup
 local instance : NormedSpace ℝ
     (Matrix (Fin 3) (Fin 3) ℝ) :=
   Matrix.linftyOpNormedSpace
+local instance : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup
+local instance : AddCommMonoid (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup.toAddCommMonoid
+local instance : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace.toModule
+local instance : TopologicalSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
+
+local instance : AddCommGroup CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup
+local instance : AddCommMonoid CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup.toAddCommMonoid
+local instance : Module ℝ CosseratSO3Vector :=
+  Pi.normedSpace.toModule
+local instance : TopologicalSpace CosseratSO3Vector :=
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
 
 set_option diagnostics true in
 
@@ -3123,34 +3140,6 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_hasFDerivAt
     cosseratSO3PrincipalTraceCosineMatrixCLM M
   exact hshift'
 
-/-- The hat map as a continuous-linear map in the local
-normed-vector-space structure used by the principal-log differential.
-This avoids importing the different AddCommGroup instance captured by
-the earlier chart CLM. -/
-def cosseratSO3PrincipalHatCLM :
-    CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
-  toLinearMap :=
-    { toFun := cosseratSO3Hat
-      map_add' := by
-        intro x y
-        ext i j
-        fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> ring
-      map_smul' := by
-        intro c x
-        ext i j
-        fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] }
-  cont := by
-    change Continuous (fun v : CosseratSO3Vector => cosseratSO3Hat v)
-    apply continuous_pi
-    intro i
-    apply continuous_pi
-    intro j
-    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat] <;> continuity
-
-@[simp]
-theorem cosseratSO3PrincipalHatCLM_apply (v : CosseratSO3Vector) :
-    cosseratSO3PrincipalHatCLM v = cosseratSO3Hat v := rfl
-
 /-- The vee coordinate extraction, constructed with the same normed
 vector-space structure as the exponential chart domain. -/
 def cosseratSO3PrincipalVeeCLM :
@@ -3169,6 +3158,20 @@ def cosseratSO3PrincipalVeeCLM :
     apply continuous_pi
     intro i
     fin_cases i <;> simp <;> fun_prop
+
+/-- Transpose as a continuous linear map in the unified matrix structure. -/
+def cosseratSO3PrincipalTransposeCLM :
+    Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ where
+  toLinearMap :=
+    { toFun := Matrix.transpose
+      map_add' := Matrix.transpose_add
+      map_smul' := Matrix.transpose_smul }
+  cont := by
+    apply continuous_pi
+    intro i
+    apply continuous_pi
+    intro j
+    fin_cases i <;> fin_cases j <;> fun_prop
 
 /-- The principal-branch vee map has the same pointwise coordinates as
 the earlier algebraic vee map. -/
@@ -3192,7 +3195,7 @@ def cosseratSO3PrincipalSkewCoordinatesCLM :
   cosseratSO3PrincipalVeeCLM.comp
     ((1 / 2 : ℝ) •
       (ContinuousLinearMap.id ℝ (Matrix (Fin 3) (Fin 3) ℝ) -
-        cosseratSO3TransposeCLM))
+        cosseratSO3PrincipalTransposeCLM))
 
 /-- Ambient analytic extension of the nonzero-angle principal logarithm.
 Its restriction to the declared SO(3) branch agrees with the
@@ -3220,9 +3223,6 @@ noncomputable def cosseratSO3PrincipalLogMatrixExtensionFDeriv
 /-- The ambient principal-log extension is Fréchet differentiable when
 its half-trace cosine lies in (-1,1). -/
 theorem cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt
-    [AddCommGroup CosseratSO3Vector]
-    [Module ℝ CosseratSO3Vector]
-    [TopologicalSpace CosseratSO3Vector]
     (M : Matrix (Fin 3) (Fin 3) ℝ)
     (hc : cosseratSO3PrincipalTraceCosineMatrix M ∈ Set.Ioo (-1) 1) :
     HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
@@ -3467,38 +3467,6 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
     field_simp [hθne, ne_of_gt
       (Real.sin_pos_of_pos_of_lt_pi hθ hθπ)]
 
-/-- The principal logarithm composed with the exponential chart has
-identity Fréchet derivative on the entire open radius-pi ball. -/
-theorem cosseratSO3PrincipalLogMatrixExtension_expChart_hasFDerivAt
-    [AddCommGroup CosseratSO3Vector]
-    [Module ℝ CosseratSO3Vector]
-    [TopologicalSpace CosseratSO3Vector]
-    (v : CosseratSO3Vector)
-    (hθπ : cosseratSO3Angle v < Real.pi) :
-    HasFDerivAt
-      (fun w : CosseratSO3Vector =>
-        cosseratSO3PrincipalLogMatrixExtension
-          (NormedSpace.exp (cosseratSO3Hat w)))
-      (ContinuousLinearMap.id ℝ CosseratSO3Vector) v := by
-  have hAngleContinuous : Continuous cosseratSO3Angle := by
-    unfold cosseratSO3Angle cosseratSO3SquaredAngle
-    fun_prop
-  have hOpen : IsOpen {w : CosseratSO3Vector |
-      cosseratSO3Angle w < Real.pi} :=
-    isOpen_lt hAngleContinuous continuous_const
-  have hEq :
-      (fun w : CosseratSO3Vector =>
-        cosseratSO3PrincipalLogMatrixExtension
-          (NormedSpace.exp (cosseratSO3Hat w))) =ᶠ[𝓝 v]
-        (fun w : CosseratSO3Vector => w) := by
-    filter_upwards [hOpen.mem_nhds hθπ] with w hw
-    exact cosseratSO3PrincipalLogMatrixExtension_exponential_eq w hw
-  have hId :
-      HasFDerivAt (fun w : CosseratSO3Vector => w)
-        (ContinuousLinearMap.id ℝ CosseratSO3Vector) v :=
-    (ContinuousLinearMap.id ℝ CosseratSO3Vector).hasFDerivAt
-  exact hId.congr_of_eventuallyEq hEq
-
 /-- On the nonzero principal branch, the ambient extension agrees with
 the proof-carrying SO(3) principal logarithm. -/
 theorem cosseratSO3PrincipalLogMatrixExtension_eq_value
@@ -3619,132 +3587,177 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq
         (cosseratSO3Exponential v).val := hValue
     _ = v := cosseratSO3PrincipalLogMatrixExtension_exponential_eq v hθπ
 
-/-- The world-left differential of the principal logarithm on the
-exponential chart is the inverse world-left SO(3) Jacobian. -/
-theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
+
+/-- Euclidean coordinate dot product for rotation vectors. -/
+def cosseratSO3Dot (v w : CosseratSO3Vector) : ℝ :=
+  v 0 * w 0 + v 1 * w 1 + v 2 * w 2
+
+/-- Trace of a product of two hat matrices. -/
+theorem cosseratSO3Hat_mul_trace
+    (v w : CosseratSO3Vector) :
+    Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat w) =
+      -2 * cosseratSO3Dot v w := by
+  simp [Matrix.trace, Matrix.mul_apply, cosseratSO3Hat,
+    cosseratSO3Dot, Fin.sum_univ_succ] <;> ring
+
+/-- The product of a skew hat matrix and a symmetric squared hat matrix
+has zero trace. -/
+theorem cosseratSO3Hat_mul_hat_square_trace_zero
+    (v w : CosseratSO3Vector) :
+    Matrix.trace
+      (cosseratSO3Hat w * (cosseratSO3Hat v * cosseratSO3Hat v)) = 0 := by
+  let U := cosseratSO3Hat w
+  let K := cosseratSO3Hat v
+  have hU : Uᵀ = -U := by
+    simpa [U] using cosseratSO3Hat_skew w
+  have hK : Kᵀ = -K := by
+    simpa [K] using cosseratSO3Hat_skew v
+  have hK2 : (K * K)ᵀ = K * K := by
+    rw [Matrix.transpose_mul, hK]
+    simp
+  have hzero :
+      Matrix.trace (U * (K * K)) =
+        -Matrix.trace (U * (K * K)) := by
+    calc
+      Matrix.trace (U * (K * K)) =
+          Matrix.trace ((U * (K * K))ᵀ) := by
+            rw [Matrix.trace_transpose]
+      _ = Matrix.trace ((K * K)ᵀ * Uᵀ) := by
+            rw [Matrix.transpose_mul]
+      _ = Matrix.trace ((K * K) * (-U)) := by rw [hK2, hU]
+      _ = -Matrix.trace ((K * K) * U) := by simp
+      _ = -Matrix.trace (U * (K * K)) := by
+            rw [Matrix.trace_mul_comm]
+  linarith
+
+/-- Anticommutator identity for a hat matrix and the square of another
+hat matrix. This is the matrix form of the vector triple-product identity. -/
+theorem cosseratSO3Hat_anticommutator_mul_self
+    (v w : CosseratSO3Vector) :
+    cosseratSO3Hat w * (cosseratSO3Hat v * cosseratSO3Hat v) +
+        (cosseratSO3Hat v * cosseratSO3Hat v) * cosseratSO3Hat w =
+      -cosseratSO3Hat (cosseratSO3Cross v (cosseratSO3Cross v w)) -
+        (2 * cosseratSO3SquaredAngle v) • cosseratSO3Hat w := by
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [Matrix.mul_apply, cosseratSO3Hat, cosseratSO3Cross,
+      cosseratSO3SquaredAngle, Fin.sum_univ_succ] <;> ring
+
+/-- The normalized skew part of a world-left tangent direction
+hat(eta) * Exp(hat(phi)), expressed in rotation-vector coordinates. -/
+theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
     (v eta : CosseratSO3Vector)
-    (hθ : 0 < cosseratSO3Angle v)
-    (hθπ : cosseratSO3Angle v < Real.pi) :
-    cosseratSO3PrincipalLogMatrixExtensionFDeriv
-        (NormedSpace.exp (cosseratSO3Hat v))
+    (a b : ℝ)
+    (hExp :
+      NormedSpace.exp (cosseratSO3Hat v) =
+        1 + a • cosseratSO3Hat v +
+          b • (cosseratSO3Hat v * cosseratSO3Hat v)) :
+    cosseratSO3PrincipalSkewCoordinatesCLM
         (cosseratSO3Hat eta *
           NormedSpace.exp (cosseratSO3Hat v)) =
-      cosseratSO3LeftJacobianInverseCandidate v eta := by
-  letI : AddCommGroup CosseratSO3Vector :=
-    Pi.normedAddCommGroup.toAddCommGroup
-  letI : Module ℝ CosseratSO3Vector :=
-    Pi.normedSpace.toModule
-  letI : TopologicalSpace CosseratSO3Vector :=
-    PseudoMetricSpace.toUniformSpace.toTopologicalSpace
-  let E := NormedSpace.exp (cosseratSO3Hat v)
-  let δ := cosseratSO3LeftJacobianInverseCandidate v eta
-  let Dlog := cosseratSO3PrincipalLogMatrixExtensionFDeriv E
-  let Dexp : CosseratSO3Vector →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ :=
-    (∑' n : ℕ,
-      matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n).comp
-        cosseratSO3PrincipalHatCLM
-  have hθne : cosseratSO3Angle v ≠ 0 := ne_of_gt hθ
-  have hCosIoo :
-      cosseratSO3PrincipalTraceCosineMatrix E ∈ Set.Ioo (-1) 1 := by
-    rw [cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos v hθne]
-    constructor
-    · have h := Real.cos_lt_cos_of_nonneg_of_le_pi
-        (le_of_lt hθ) le_rfl hθπ
-      simpa using h
-    · have h := Real.cos_lt_cos_of_nonneg_of_le_pi
-        (show (0 : ℝ) ≤ 0 by norm_num)
-        (le_of_lt hθπ) hθ
-      simpa using h
-  have hLogF :
-      HasFDerivAt cosseratSO3PrincipalLogMatrixExtension Dlog E := by
-    simpa [Dlog] using
-      cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt E hCosIoo
-  have hMatrixExpF :
-      HasFDerivAt
-        (fun A : Matrix (Fin 3) (Fin 3) ℝ => NormedSpace.exp A)
-        (∑' n : ℕ,
-          matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-        (cosseratSO3Hat v) :=
-    matrixExponential_hasFDerivAt (cosseratSO3Hat v)
-  have hHatF :
-      HasFDerivAt cosseratSO3Hat cosseratSO3PrincipalHatCLM v :=
-    cosseratSO3PrincipalHatCLM.hasFDerivAt
-  have hExpF :
-      HasFDerivAt
-        (fun w : CosseratSO3Vector =>
-          NormedSpace.exp (cosseratSO3Hat w))
-        Dexp v := by
-    simpa [Dexp, Function.comp_def] using hMatrixExpF.comp v hHatF
-  have hComp := hLogF.comp v hExpF
-  have hComp' :
-      HasFDerivAt
-        (fun w : CosseratSO3Vector =>
-          cosseratSO3PrincipalLogMatrixExtension
-            (NormedSpace.exp (cosseratSO3Hat w)))
-        (Dlog.comp Dexp) v := by
-    simpa only [Function.comp_def] using hComp
-  have hCompId :=
-    cosseratSO3PrincipalLogMatrixExtension_expChart_hasFDerivAt v hθπ
-  have hDcomp :
-      Dlog.comp Dexp =
-        ContinuousLinearMap.id ℝ CosseratSO3Vector :=
-    hComp'.unique hCompId
-  have hEval := congrArg
-    (fun L : CosseratSO3Vector →L[ℝ] CosseratSO3Vector => L δ) hDcomp
-  have hDlogEval :
-      Dlog ((∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-          (cosseratSO3Hat δ)) = δ := by
-    simpa [Dexp, ContinuousLinearMap.comp_apply,
-      cosseratSO3PrincipalHatCLM] using hEval
-  have hJ :
-      cosseratSO3LeftJacobian v δ = eta :=
-    (cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
-      v eta hθπ).1
-  have hWorld0 :=
-    cosseratSO3Hat_leftJacobian_eq_world_derivative v δ
-  rw [hJ] at hWorld0
-  have hWorld :
-      cosseratSO3Hat eta =
-        (∑' n : ℕ,
-          matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-            (cosseratSO3Hat δ) * E⁻¹ := by
-    change cosseratSO3Hat eta =
-      1 * ((∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-          (cosseratSO3Hat δ)) * E⁻¹ at hWorld0
-    simpa using hWorld0
-  have hExpSO :
-      E ∈ Matrix.specialOrthogonalGroup (Fin 3) ℝ :=
-    matrixExponential_mem_specialOrthogonalGroup_of_skew
-      (cosseratSO3Hat v) (cosseratSO3Hat_skew v)
-  have hExpDet :
-      E.det = 1 :=
-    (Matrix.mem_specialOrthogonalGroup_iff.mp hExpSO).2
-  have hExpDetUnit : IsUnit E.det := by
-    rw [hExpDet]
-    exact isUnit_one
-  have hExpInvLeft : E⁻¹ * E = 1 :=
-    Matrix.nonsing_inv_mul E hExpDetUnit
-  have hDexpValue :
-      (∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-          (cosseratSO3Hat δ) =
-        cosseratSO3Hat eta * E := by
+      (1 - b * cosseratSO3SquaredAngle v) • eta +
+        (-(a / 2)) • cosseratSO3Cross v eta +
+        (-(b / 2)) •
+          cosseratSO3Cross v (cosseratSO3Cross v eta) := by
+  let U := cosseratSO3Hat eta
+  let K := cosseratSO3Hat v
+  let K2 := K * K
+  let E := NormedSpace.exp K
+  have hKskew : Kᵀ = -K := by
+    simpa [K] using cosseratSO3Hat_skew v
+  have hUskew : Uᵀ = -U := by
+    simpa [U] using cosseratSO3Hat_skew eta
+  have hK2symm : K2ᵀ = K2 := by
+    rw [Matrix.transpose_mul, hKskew]
+    simp [K2]
+  have hET :
+      Eᵀ = 1 + (-a) • K + b • K2 := by
     calc
-      (∑' n : ℕ,
-        matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-          (cosseratSO3Hat δ) =
-          (((∑' n : ℕ,
-            matrixExponentialDerivativeSeriesTerm (cosseratSO3Hat v) n)
-              (cosseratSO3Hat δ)) * E⁻¹) * E := by
-                rw [Matrix.mul_assoc, hExpInvLeft]
-                simp
-      _ = cosseratSO3Hat eta * E := by rw [hWorld]
-  have hResult : Dlog (cosseratSO3Hat eta * E) = δ := by
-    rw [← hDexpValue]
-    exact hDlogEval
-  simpa [Dlog, δ, E] using hResult
+      Eᵀ = (1 + a • K + b • K2)ᵀ := by rw [hExp]
+      _ = 1 + (-a) • K + b • K2 := by
+        simp [Matrix.transpose_add, Matrix.transpose_smul,
+          hKskew, hK2symm, smul_neg]
+  have hDiff :
+      U * E - Eᵀ * U =
+        2 • U + a • (U * K - K * U) +
+          b • (U * K2 + K2 * U) := by
+    rw [hExp, hET]
+    ext i j
+    simp [U, K, K2, Matrix.mul_add, Matrix.add_mul,
+      Matrix.mul_smul_comm, smul_mul_assoc,
+      Matrix.sub_apply, Matrix.add_apply, Matrix.smul_apply]
+    ring
+  have hComm :
+      U * K - K * U =
+        -cosseratSO3Hat (cosseratSO3Cross v eta) := by
+    have h := cosseratSO3Hat_cross_eq_commutator eta v
+    have hCross :
+        cosseratSO3Cross eta v = -cosseratSO3Cross v eta := by
+      ext i
+      fin_cases i <;> simp [cosseratSO3Cross] <;> ring
+    calc
+      U * K - K * U =
+          cosseratSO3Hat (cosseratSO3Cross eta v) := by
+            simpa [U, K] using h.symm
+      _ = -cosseratSO3Hat (cosseratSO3Cross v eta) := by
+            rw [hCross]
+            simp
+  have hAnti :
+      U * K2 + K2 * U =
+        -cosseratSO3Hat
+            (cosseratSO3Cross v (cosseratSO3Cross v eta)) -
+          (2 * cosseratSO3SquaredAngle v) • U := by
+    simpa [U, K2, K] using
+      cosseratSO3Hat_anticommutator_mul_self v eta
+  have hHalf :
+      (1 / 2 : ℝ) • (U * E - Eᵀ * U) =
+        (1 - b * cosseratSO3SquaredAngle v) • U +
+          (-(a / 2)) •
+            cosseratSO3Hat (cosseratSO3Cross v eta) +
+          (-(b / 2)) •
+            cosseratSO3Hat
+              (cosseratSO3Cross v (cosseratSO3Cross v eta)) := by
+    rw [hDiff, hComm, hAnti]
+    ext i j
+    simp [Matrix.add_apply, Matrix.smul_apply,
+      smul_add, add_smul, smul_smul]
+    ring
+  change cosseratSO3PrincipalVeeCLM
+      ((1 / 2 : ℝ) • (U * E - Eᵀ * U)) = _
+  rw [hHalf]
+  simp only [map_add, map_smul, cosseratSO3PrincipalVeeCLM_hat]
+  simp [U, K]
+
+/-- The ambient half-trace derivative in a world-left tangent direction
+is minus the first Rodrigues coefficient times the coordinate dot product. -/
+theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
+    (v eta : CosseratSO3Vector)
+    (a b : ℝ)
+    (hExp :
+      NormedSpace.exp (cosseratSO3Hat v) =
+        1 + a • cosseratSO3Hat v +
+          b • (cosseratSO3Hat v * cosseratSO3Hat v)) :
+    cosseratSO3PrincipalTraceCosineMatrixCLM
+        (cosseratSO3Hat eta *
+          NormedSpace.exp (cosseratSO3Hat v)) =
+      -a * cosseratSO3Dot v eta := by
+  let U := cosseratSO3Hat eta
+  let K := cosseratSO3Hat v
+  have hTrace :
+      Matrix.trace (U * NormedSpace.exp K) =
+        -2 * a * cosseratSO3Dot v eta := by
+    rw [hExp]
+    simp only [Matrix.mul_add, Matrix.mul_smul_comm,
+      Matrix.trace_add, Matrix.trace_smul, Matrix.mul_one]
+    rw [cosseratSO3Hat_trace, cosseratSO3Hat_mul_trace,
+      cosseratSO3Hat_mul_hat_square_trace_zero]
+    simp [U, K]
+    ring
+  change (1 / 2 : ℝ) *
+      Matrix.trace (cosseratSO3Hat eta *
+        NormedSpace.exp (cosseratSO3Hat v)) = _
+  rw [hTrace]
+  ring
 
 end PrincipalLogDifferential
 
