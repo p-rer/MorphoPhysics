@@ -3468,8 +3468,15 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
           (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
             (4 * (Real.sin (θ / 2) / (θ / 2))))
         (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 12 : ℝ)) := by
-    have htemp := hNumerator.div hDenominator (by norm_num)
-    convert htemp using 1 <;> norm_num
+    have htemp :
+        Filter.Tendsto
+          (fun θ : ℝ =>
+            (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
+              (4 * (Real.sin (θ / 2) / (θ / 2))))
+          (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 ((1 / 3 : ℝ) / 4)) :=
+      hNumerator.div hDenominator (by norm_num)
+    have hRatio : (1 / 3 : ℝ) / 4 = 1 / 12 := by norm_num
+    simpa only [hRatio] using htemp
   have hSinePositive :
       ∀ᶠ θ in nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}, 0 < Real.sin (θ / 2) / (θ / 2) :=
     hSine.eventually (Ioi_mem_nhds (by norm_num))
