@@ -1883,9 +1883,8 @@ theorem cosseratSO3_charpoly_self_reciprocal
     Matrix.inv_eq_right_inv hOrthogonal
   have hChar := Matrix.charpoly_inv M hUnit
   rw [hInv, Matrix.charpoly_transpose] at hChar
-  have hSign : (-1 : Polynomial ℝ) ^ 3 = -1 := by norm_num
-  rw [hSign] at hChar
-  simpa [M, Fintype.card_fin, hdet] using hChar
+  norm_num [Fintype.card_fin, hdet] at hChar
+  simpa [M] using hChar
 
 /-- The linear characteristic-polynomial coefficient of a proper
 three-dimensional rotation equals its trace. -/
@@ -2212,6 +2211,7 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
           (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
             rw [hOrth, hOrthT, pow_two]
             rw [pow_two]
+            module
   have hSkewProduct :
       S * S =
         (1 / 4 : ℝ) •
