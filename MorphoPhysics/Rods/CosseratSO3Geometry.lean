@@ -3711,10 +3711,9 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
         2 • U + a • (U * K - K * U) +
           b • (U * K2 + K2 * U) := by
     rw [hET, hE]
-    ext i j
-    simp [U, K, K2, Matrix.mul_apply, Matrix.smul_apply,
-      Matrix.add_apply, Matrix.sub_apply, Fin.sum_univ_succ]
-    ring_nf
+    simp only [Matrix.mul_add, Matrix.add_mul, Matrix.one_mul,
+      Matrix.mul_one, mul_smul_comm, smul_mul_assoc]
+    module
   have hCross :
       cosseratSO3Cross eta v = -cosseratSO3Cross v eta := by
     ext i
@@ -3749,10 +3748,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
             cosseratSO3Hat
               (cosseratSO3Cross v (cosseratSO3Cross v eta)) := by
     rw [hDiff, hComm, hAnti]
-    ext i j
-    simp [Matrix.add_apply, Matrix.smul_apply,
-      smul_add, add_smul, smul_smul]
-    ring_nf
+    module
   have hTranspose :
       (U * E)ᵀ = -(Eᵀ * U) := by
     rw [Matrix.transpose_mul, hUskew]
