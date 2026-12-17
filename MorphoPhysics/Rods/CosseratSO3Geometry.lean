@@ -1883,7 +1883,7 @@ theorem cosseratSO3_charpoly_self_reciprocal
     Matrix.inv_eq_right_inv hOrthogonal
   have hChar := Matrix.charpoly_inv M hUnit
   rw [hInv, Matrix.charpoly_transpose] at hChar
-  simpa [Fintype.card_fin, hdet] using hChar
+  simpa [M, Fintype.card_fin] using hChar
 
 /-- The linear characteristic-polynomial coefficient of a proper
 three-dimensional rotation equals its trace. -/
@@ -2175,7 +2175,7 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
   have hRightRaw := congrArg (fun A : Matrix (Fin 3) (Fin 3) ℝ => A * MT) hCayley
   have hRight :
       M ^ 2 - t • M + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - MT = 0 := by
-    simpa [t, Matrix.sub_mul, Matrix.add_mul, smul_mul_assoc,
+    simpa [M, t, Matrix.sub_mul, Matrix.add_mul, smul_mul_assoc,
       Matrix.mul_assoc, pow_succ, hOrth] using hRightRaw
   have hLeftRaw := congrArg Matrix.transpose hRight
   have hLeft :
@@ -2193,8 +2193,16 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
       (M - MT) * (M - MT) =
         M ^ 2 + MT ^ 2 -
           (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
-    simp [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc,
-      hOrth, hOrthT, pow_two]
+    calc
+      (M - MT) * (M - MT) =
+          M * (M - MT) - MT * (M - MT) := by
+            rw [Matrix.sub_mul]
+      _ = (M * M - M * MT) - (MT * M - MT * MT) := by
+            rw [Matrix.mul_sub, Matrix.mul_sub]
+      _ = M ^ 2 + MT ^ 2 -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
+            rw [hOrth, hOrthT, pow_two]
+            module
   have hSkewProduct :
       S * S =
         (1 / 4 : ℝ) •
@@ -2226,10 +2234,12 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
         ((t + 1) •
           (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))) := by
       rw [hCombined]
+    _ = ((1 / 4 : ℝ) * (t + 1)) •
+        (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+      rw [smul_smul]
     _ = ((1 + c) / 2) •
         (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-      apply congrArg (fun a : ℝ =>
-        a • (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)))
+      congr 1
       rw [htc]
       ring
 
@@ -2250,75 +2260,9 @@ theorem cosseratSO3PrincipalSkewPart_trace_mul_self
   simp only [Matrix.trace_smul, Matrix.trace_sub, Matrix.trace_add,
     Matrix.trace_transpose, Matrix.trace_one]
   rw [hTrace]
+  norm_num [Fintype.card_fin]
   dsimp [c]
   ring
-
-/-- The rotation-vector angle of the concrete principal logarithm
-equals the principal angle of the input rotation. The zero-angle branch is
-handled separately, so no division by sin(theta) is used at the identity. -/
-theorem cosseratSO3PrincipalLogValue_angle_eq
-    (rotation : CosseratSO3)
-    (hDomain : cosseratSO3PrincipalDomain rotation) :
-    cosseratSO3Angle (cosseratSO3PrincipalLogValue rotation hDomain) =
-      cosseratSO3PrincipalAngle rotation := by
-  let θ := cosseratSO3PrincipalAngle rotation
-  let v := cosseratSO3PrincipalLogValue rotation hDomain
-  let S := cosseratSO3PrincipalSkewPart rotation
-  by_cases hθzero : θ = 0
-  · have hV : v = 0 := by
-      exact cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
-        rotation hDomain (by simpa [θ] using hθzero)
-    rw [hV, hθzero]
-    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
-  · have hθpos : 0 < θ := by
-      exact lt_of_le_of_ne
-        (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
-        (Ne.symm hθzero)
-    have hθpi : θ < Real.pi := by
-      simpa [θ] using cosseratSO3PrincipalAngle_lt_pi rotation hDomain
-    have hSinPos : 0 < Real.sin θ :=
-      Real.sin_pos_of_pos_of_lt_pi hθpos hθpi
-    have hSinNe : Real.sin θ ≠ 0 := ne_of_gt hSinPos
-    have hCos :
-        Real.cos θ = cosseratSO3PrincipalTraceCosine rotation := by
-      simpa [θ] using
-        cosseratSO3PrincipalAngle_cos rotation hDomain
-    have hTraceS :
-        Matrix.trace (S * S) = -2 * Real.sin θ ^ 2 := by
-      calc
-        Matrix.trace (S * S) =
-            -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
-          simpa [S] using
-            cosseratSO3PrincipalSkewPart_trace_mul_self rotation
-        _ = -2 * Real.sin θ ^ 2 := by
-          rw [← hCos]
-          nlinarith [Real.sin_sq_add_cos_sq θ]
-    have hHat :
-        cosseratSO3Hat v = (θ / Real.sin θ) • S := by
-      simpa [v, θ, S] using
-        cosseratSO3PrincipalLogValue_hat_eq_formula
-          rotation hDomain (by simpa [θ] using hθzero)
-    have hTraceHat :
-        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
-          -2 * θ ^ 2 := by
-      calc
-        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
-            (θ / Real.sin θ) ^ 2 * Matrix.trace (S * S) := by
-          rw [hHat, smul_mul_assoc, mul_smul_comm,
-            smul_smul, Matrix.trace_smul]
-          ring
-        _ = -2 * θ ^ 2 := by
-          rw [hTraceS]
-          field_simp [hSinNe]
-          ring
-    have hAngleTrace := cosseratSO3Hat_mul_self_trace v
-    rw [hTraceHat] at hAngleTrace
-    have hAngleSq :
-        cosseratSO3Angle v ^ 2 = θ ^ 2 := by
-      linarith
-    have hAngleNonneg := cosseratSO3Angle_nonneg v
-    have hθnonneg : 0 ≤ θ := le_of_lt hθpos
-    nlinarith
 
 /-- The denominator in the axis-angle formula is nonzero at every
 nonzero angle in the principal domain. -/
@@ -3696,6 +3640,74 @@ theorem cosseratSO3Hat_mul_self_trace (v : CosseratSO3Vector) :
   rw [h00, h11, h22, cosseratSO3Angle_sq]
   simp [cosseratSO3SquaredAngle]
   ring
+
+/-- The rotation-vector angle of the concrete principal logarithm
+equals the principal angle of the input rotation. The zero-angle branch is
+handled separately, so no division by sin(theta) is used at the identity. -/
+theorem cosseratSO3PrincipalLogValue_angle_eq
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    cosseratSO3Angle (cosseratSO3PrincipalLogValue rotation hDomain) =
+      cosseratSO3PrincipalAngle rotation := by
+  let θ := cosseratSO3PrincipalAngle rotation
+  let v := cosseratSO3PrincipalLogValue rotation hDomain
+  let S := cosseratSO3PrincipalSkewPart rotation
+  change cosseratSO3Angle v = θ
+  by_cases hθzero : θ = 0
+  · have hV : v = 0 := by
+      exact cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
+        rotation hDomain (by simpa [θ] using hθzero)
+    rw [hV, hθzero]
+    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
+  · have hθpos : 0 < θ := by
+      exact lt_of_le_of_ne
+        (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
+        (Ne.symm hθzero)
+    have hθpi : θ < Real.pi := by
+      simpa [θ] using cosseratSO3PrincipalAngle_lt_pi rotation hDomain
+    have hSinPos : 0 < Real.sin θ :=
+      Real.sin_pos_of_pos_of_lt_pi hθpos hθpi
+    have hSinNe : Real.sin θ ≠ 0 := ne_of_gt hSinPos
+    have hCos :
+        Real.cos θ = cosseratSO3PrincipalTraceCosine rotation := by
+      simpa [θ] using
+        cosseratSO3PrincipalAngle_cos rotation hDomain
+    have hTraceS :
+        Matrix.trace (S * S) = -2 * Real.sin θ ^ 2 := by
+      calc
+        Matrix.trace (S * S) =
+            -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
+          simpa [S] using
+            cosseratSO3PrincipalSkewPart_trace_mul_self rotation
+        _ = -2 * Real.sin θ ^ 2 := by
+          rw [← hCos]
+          nlinarith [Real.sin_sq_add_cos_sq θ]
+    have hHat :
+        cosseratSO3Hat v = (θ / Real.sin θ) • S := by
+      simpa [v, θ, S] using
+        cosseratSO3PrincipalLogValue_hat_eq_formula
+          rotation hDomain (by simpa [θ] using hθzero)
+    have hTraceHat :
+        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
+          -2 * θ ^ 2 := by
+      calc
+        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
+            (θ / Real.sin θ) ^ 2 * Matrix.trace (S * S) := by
+          rw [hHat, smul_mul_assoc, mul_smul_comm,
+            smul_smul, Matrix.trace_smul]
+          ring
+        _ = -2 * θ ^ 2 := by
+          rw [hTraceS]
+          field_simp [hSinNe]
+          ring
+    have hAngleTrace := cosseratSO3Hat_mul_self_trace v
+    rw [hTraceHat] at hAngleTrace
+    have hAngleSq :
+        cosseratSO3Angle v ^ 2 = θ ^ 2 := by
+      linarith
+    have hAngleNonneg := cosseratSO3Angle_nonneg v
+    have hθnonneg : 0 ≤ θ := le_of_lt hθpos
+    nlinarith
 
 /-- The ambient half-trace cosine of the exponential is cos(theta). -/
 theorem cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
