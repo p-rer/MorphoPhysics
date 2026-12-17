@@ -2050,6 +2050,26 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
       rw [htc]
       ring
 
+/-- The squared norm of the skew part, expressed invariantly
+through the half-trace cosine. -/
+theorem cosseratSO3PrincipalSkewPart_trace_mul_self
+    (rotation : CosseratSO3) :
+    Matrix.trace
+        (cosseratSO3PrincipalSkewPart rotation *
+          cosseratSO3PrincipalSkewPart rotation) =
+      -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
+  let M := rotation.val
+  let c := cosseratSO3PrincipalTraceCosine rotation
+  have hTrace : Matrix.trace M = 2 * c + 1 := by
+    dsimp [c, cosseratSO3PrincipalTraceCosine]
+    ring
+  rw [cosseratSO3PrincipalSkewPart_mul_self]
+  simp only [Matrix.trace_smul, Matrix.trace_sub, Matrix.trace_add,
+    Matrix.trace_transpose, Matrix.trace_one]
+  rw [hTrace]
+  dsimp [c]
+  ring
+
 /-- The half-trace cosine belongs to (-1, 1] on the declared principal
 domain. The lower bound is exactly the exclusion of the π cut locus. -/
 theorem cosseratSO3PrincipalTraceCosine_mem_Ioc
