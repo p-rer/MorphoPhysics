@@ -1802,66 +1802,64 @@ theorem cosseratSO3_eq_one_of_trace_eq_three
     (hTrace : Matrix.trace rotation.val = 3) :
     rotation.val = 1 := by
   let M := rotation.val
+  have hsum : M 0 0 + (M 1 1 + M 2 2) = 3 := by
+    change (∑ i : Fin 3, M i i) = 3 at hTrace
+    rw [Fin.sum_univ_succ, Fin.sum_univ_succ] at hTrace
+    simpa using hTrace
   have hdiag0 : M 0 0 = 1 := by
-    have hsum : M 0 0 + M 1 1 + M 2 2 = 3 := by
-      simpa [M, Matrix.trace] using hTrace
     have h1 := cosseratSO3_diagonal_le_one rotation 1
     have h2 := cosseratSO3_diagonal_le_one rotation 2
     have h0 := cosseratSO3_diagonal_le_one rotation 0
     linarith
   have hdiag1 : M 1 1 = 1 := by
-    have hsum : M 0 0 + M 1 1 + M 2 2 = 3 := by
-      simpa [M, Matrix.trace] using hTrace
     have h0 := cosseratSO3_diagonal_le_one rotation 0
     have h2 := cosseratSO3_diagonal_le_one rotation 2
     have h1 := cosseratSO3_diagonal_le_one rotation 1
     linarith
   have hdiag2 : M 2 2 = 1 := by
-    have hsum : M 0 0 + M 1 1 + M 2 2 = 3 := by
-      simpa [M, Matrix.trace] using hTrace
     have h0 := cosseratSO3_diagonal_le_one rotation 0
     have h1 := cosseratSO3_diagonal_le_one rotation 1
     have h2 := cosseratSO3_diagonal_le_one rotation 2
     linarith
   have hOrth :
       M * Matrix.transpose M = 1 :=
-    (Matrix.mem_orthogonalGroup_iff.mp
-      (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1)
+    (Matrix.mem_orthogonalGroup_iff (Fin 3) ℝ).mp
+      (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1
   have hRowNorm (i : Fin 3) :
       ∑ j : Fin 3, M i j ^ 2 = 1 := by
     have h := congrArg
       (fun A : Matrix (Fin 3) (Fin 3) ℝ => A i i) hOrth
     simpa [Matrix.mul_apply, Matrix.transpose_apply, pow_two] using h
   have hRow0 :
-      M 0 0 ^ 2 + M 0 1 ^ 2 + M 0 2 ^ 2 = 1 := by
+      M 0 0 ^ 2 + (M 0 1 ^ 2 + M 0 2 ^ 2) = 1 := by
     simpa [Fin.sum_univ_succ] using hRowNorm 0
   have hRow1 :
-      M 1 0 ^ 2 + M 1 1 ^ 2 + M 1 2 ^ 2 = 1 := by
+      M 1 0 ^ 2 + (M 1 1 ^ 2 + M 1 2 ^ 2) = 1 := by
     simpa [Fin.sum_univ_succ] using hRowNorm 1
   have hRow2 :
-      M 2 0 ^ 2 + M 2 1 ^ 2 + M 2 2 ^ 2 = 1 := by
+      M 2 0 ^ 2 + (M 2 1 ^ 2 + M 2 2 ^ 2) = 1 := by
     simpa [Fin.sum_univ_succ] using hRowNorm 2
   have hOff01 : M 0 1 = 0 := by
     rw [hdiag0] at hRow0
-    nlinarith [sq_nonneg (M 0 2)]
+    nlinarith [sq_nonneg (M 0 1), sq_nonneg (M 0 2)]
   have hOff02 : M 0 2 = 0 := by
     rw [hdiag0] at hRow0
-    nlinarith [sq_nonneg (M 0 1)]
+    nlinarith [sq_nonneg (M 0 1), sq_nonneg (M 0 2)]
   have hOff10 : M 1 0 = 0 := by
     rw [hdiag1] at hRow1
-    nlinarith [sq_nonneg (M 1 2)]
+    nlinarith [sq_nonneg (M 1 0), sq_nonneg (M 1 2)]
   have hOff12 : M 1 2 = 0 := by
     rw [hdiag1] at hRow1
-    nlinarith [sq_nonneg (M 1 0)]
+    nlinarith [sq_nonneg (M 1 0), sq_nonneg (M 1 2)]
   have hOff20 : M 2 0 = 0 := by
     rw [hdiag2] at hRow2
-    nlinarith [sq_nonneg (M 2 1)]
+    nlinarith [sq_nonneg (M 2 0), sq_nonneg (M 2 1)]
   have hOff21 : M 2 1 = 0 := by
     rw [hdiag2] at hRow2
-    nlinarith [sq_nonneg (M 2 0)]
+    nlinarith [sq_nonneg (M 2 0), sq_nonneg (M 2 1)]
   ext i j
   fin_cases i <;> fin_cases j <;>
-    simp [M, Matrix.one_apply, hdiag0, hdiag1, hdiag2,
+    simp [M, hdiag0, hdiag1, hdiag2,
       hOff01, hOff02, hOff10, hOff12, hOff20, hOff21]
 
 /-- A proper three-dimensional rotation has a reciprocal
@@ -1874,14 +1872,14 @@ theorem cosseratSO3_charpoly_self_reciprocal
   have hProperty :=
     (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property)
   have hOrthogonal : M * Matrix.transpose M = 1 :=
-    (Matrix.mem_orthogonalGroup_iff.mp hProperty.1)
+    (Matrix.mem_orthogonalGroup_iff (Fin 3) ℝ).mp hProperty.1
   have hdet : M.det = 1 := hProperty.2
   have hUnitDet : IsUnit M.det := by
     rw [hdet]
     exact isUnit_one
   have hUnit : IsUnit M :=
     (Matrix.isUnit_iff_isUnit_det M).2 hUnitDet
-  have hInv : M⁻¹ = Mᵀ :=
+  have hInv : M⁻¹ = Matrix.transpose M :=
     Matrix.inv_eq_right_inv hOrthogonal
   have hChar := Matrix.charpoly_inv M hUnit
   rw [hInv, Matrix.charpoly_transpose] at hChar
@@ -1966,176 +1964,6 @@ theorem cosseratSO3_cayleyHamilton
       simp only [sub_eq_add_neg, neg_smul, one_smul]
       abel
     _ = 0 := hEval'
-
-/-- The square of the skew part of a proper three-dimensional
-rotation is determined by its trace. This is the matrix identity needed
-to reconstruct the Rodrigues formula from the principal logarithm. -/
-theorem cosseratSO3PrincipalSkewPart_mul_self
-    (rotation : CosseratSO3) :
-    cosseratSO3PrincipalSkewPart rotation *
-        cosseratSO3PrincipalSkewPart rotation =
-      ((1 + cosseratSO3PrincipalTraceCosine rotation) / 2) •
-        (rotation.val + Matrix.transpose rotation.val -
-          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-  let M := rotation.val
-  let MT := Matrix.transpose M
-  let t := Matrix.trace M
-  let c := cosseratSO3PrincipalTraceCosine rotation
-  let S := cosseratSO3PrincipalSkewPart rotation
-  have hProperty :=
-    (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property)
-  have hOrth : M * MT = 1 :=
-    (Matrix.mem_orthogonalGroup_iff.mp hProperty.1)
-  have hOrthT : MT * M = 1 :=
-    (Matrix.mem_orthogonalGroup_iff'.mp hProperty.1)
-  have hCayley := cosseratSO3_cayleyHamilton rotation
-  have hRightRaw := congrArg (fun A : Matrix (Fin 3) (Fin 3) ℝ => A * MT) hCayley
-  have hRight :
-      M ^ 2 - t • M + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - MT = 0 := by
-    simpa [t, Matrix.sub_mul, Matrix.add_mul, smul_mul_assoc,
-      Matrix.mul_assoc, pow_succ, hOrth] using hRightRaw
-  have hLeftRaw := congrArg Matrix.transpose hRight
-  have hLeft :
-      MT ^ 2 - t • MT + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - M = 0 := by
-    simpa [MT, Matrix.transpose_sub, Matrix.transpose_add,
-      Matrix.transpose_smul, Matrix.transpose_one,
-      Matrix.transpose_mul, Matrix.transpose_transpose, pow_two] using hLeftRaw
-  have hCombined :
-      M ^ 2 + MT ^ 2 -
-          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) =
-        (t + 1) •
-          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-    module
-  have hSkewExpand :
-      (M - MT) * (M - MT) =
-        M ^ 2 + MT ^ 2 -
-          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
-    simp [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc,
-      hOrth, hOrthT, pow_two]
-  have hSkewProduct :
-      S * S =
-        (1 / 4 : ℝ) •
-          (M ^ 2 + MT ^ 2 -
-            (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-    change
-      ((1 / 2 : ℝ) • (M - MT)) *
-          ((1 / 2 : ℝ) • (M - MT)) = _
-    calc
-      _ = (1 / 4 : ℝ) • ((M - MT) * (M - MT)) := by
-        rw [smul_mul_assoc, mul_smul_comm, smul_smul]
-        norm_num
-      _ = _ := congrArg
-        (fun A : Matrix (Fin 3) (Fin 3) ℝ => (1 / 4 : ℝ) • A)
-        hSkewExpand
-  have htc : t = 2 * c + 1 := by
-    dsimp [c, t, cosseratSO3PrincipalTraceCosine]
-    ring
-  change S * S =
-    ((1 + c) / 2) •
-      (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))
-  calc
-    S * S =
-        (1 / 4 : ℝ) •
-          (M ^ 2 + MT ^ 2 -
-            (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) :=
-      hSkewProduct
-    _ = (1 / 4 : ℝ) •
-        ((t + 1) •
-          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))) := by
-      rw [hCombined]
-    _ = ((1 + c) / 2) •
-        (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-      apply congrArg (fun a : ℝ =>
-        a • (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)))
-      rw [htc]
-      ring
-
-/-- The squared norm of the skew part, expressed invariantly
-through the half-trace cosine. -/
-theorem cosseratSO3PrincipalSkewPart_trace_mul_self
-    (rotation : CosseratSO3) :
-    Matrix.trace
-        (cosseratSO3PrincipalSkewPart rotation *
-          cosseratSO3PrincipalSkewPart rotation) =
-      -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
-  let M := rotation.val
-  let c := cosseratSO3PrincipalTraceCosine rotation
-  have hTrace : Matrix.trace M = 2 * c + 1 := by
-    dsimp [c, cosseratSO3PrincipalTraceCosine]
-    ring
-  rw [cosseratSO3PrincipalSkewPart_mul_self]
-  simp only [Matrix.trace_smul, Matrix.trace_sub, Matrix.trace_add,
-    Matrix.trace_transpose, Matrix.trace_one]
-  rw [hTrace]
-  dsimp [c]
-  ring
-
-/-- The rotation-vector angle of the concrete principal logarithm
-equals the principal angle of the input rotation. The zero-angle branch is
-handled separately, so no division by sin(theta) is used at the identity. -/
-theorem cosseratSO3PrincipalLogValue_angle_eq
-    (rotation : CosseratSO3)
-    (hDomain : cosseratSO3PrincipalDomain rotation) :
-    cosseratSO3Angle (cosseratSO3PrincipalLogValue rotation hDomain) =
-      cosseratSO3PrincipalAngle rotation := by
-  let θ := cosseratSO3PrincipalAngle rotation
-  let v := cosseratSO3PrincipalLogValue rotation hDomain
-  let S := cosseratSO3PrincipalSkewPart rotation
-  by_cases hθzero : θ = 0
-  · have hV : v = 0 := by
-      exact cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
-        rotation hDomain (by simpa [θ] using hθzero)
-    rw [hV, hθzero]
-    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
-  · have hθpos : 0 < θ := by
-      exact lt_of_le_of_ne
-        (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
-        (Ne.symm hθzero)
-    have hθpi : θ < Real.pi := by
-      simpa [θ] using cosseratSO3PrincipalAngle_lt_pi rotation hDomain
-    have hSinPos : 0 < Real.sin θ :=
-      Real.sin_pos_of_pos_of_lt_pi hθpos hθpi
-    have hSinNe : Real.sin θ ≠ 0 := ne_of_gt hSinPos
-    have hCos :
-        Real.cos θ = cosseratSO3PrincipalTraceCosine rotation := by
-      simpa [θ] using
-        cosseratSO3PrincipalAngle_cos rotation hDomain
-    have hTraceS :
-        Matrix.trace (S * S) = -2 * Real.sin θ ^ 2 := by
-      calc
-        Matrix.trace (S * S) =
-            -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
-          simpa [S] using
-            cosseratSO3PrincipalSkewPart_trace_mul_self rotation
-        _ = -2 * Real.sin θ ^ 2 := by
-          rw [← hCos]
-          nlinarith [Real.sin_sq_add_cos_sq θ]
-    have hHat :
-        cosseratSO3Hat v = (θ / Real.sin θ) • S := by
-      simpa [v, θ, S] using
-        cosseratSO3PrincipalLogValue_hat_eq_formula
-          rotation hDomain (by simpa [θ] using hθzero)
-    have hTraceHat :
-        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
-          -2 * θ ^ 2 := by
-      calc
-        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
-            (θ / Real.sin θ) ^ 2 * Matrix.trace (S * S) := by
-          rw [hHat, smul_mul_assoc, mul_smul_comm,
-            smul_smul, Matrix.trace_smul]
-          ring
-        _ = -2 * θ ^ 2 := by
-          rw [hTraceS]
-          field_simp [hSinNe]
-          ring
-    have hAngleTrace := cosseratSO3Hat_mul_self_trace v
-    rw [hTraceHat] at hAngleTrace
-    have hAngleSq :
-        cosseratSO3Angle v ^ 2 = θ ^ 2 := by
-      linarith
-    have hAngleNonneg := cosseratSO3Angle_nonneg v
-    have hθnonneg : 0 ≤ θ := le_of_lt hθpos
-    nlinarith
 
 /-- The half-trace cosine belongs to (-1, 1] on the declared principal
 domain. The lower bound is exactly the exclusion of the π cut locus. -/
@@ -2321,6 +2149,176 @@ theorem cosseratSO3PrincipalLogValue_hat_eq_formula
       (cosseratSO3PrincipalAngle rotation /
         Real.sin (cosseratSO3PrincipalAngle rotation)) • M)
     (cosseratSO3PrincipalSkewPart_hat_vee rotation)
+
+/-- The square of the skew part of a proper three-dimensional
+rotation is determined by its trace. This is the matrix identity needed
+to reconstruct the Rodrigues formula from the principal logarithm. -/
+theorem cosseratSO3PrincipalSkewPart_mul_self
+    (rotation : CosseratSO3) :
+    cosseratSO3PrincipalSkewPart rotation *
+        cosseratSO3PrincipalSkewPart rotation =
+      ((1 + cosseratSO3PrincipalTraceCosine rotation) / 2) •
+        (rotation.val + Matrix.transpose rotation.val -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+  let M := rotation.val
+  let MT := Matrix.transpose M
+  let t := Matrix.trace M
+  let c := cosseratSO3PrincipalTraceCosine rotation
+  let S := cosseratSO3PrincipalSkewPart rotation
+  have hProperty :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property)
+  have hOrth : M * MT = 1 :=
+    (Matrix.mem_orthogonalGroup_iff (Fin 3) ℝ).mp hProperty.1
+  have hOrthT : MT * M = 1 :=
+    (Matrix.mem_orthogonalGroup_iff' (Fin 3) ℝ).mp hProperty.1
+  have hCayley := cosseratSO3_cayleyHamilton rotation
+  have hRightRaw := congrArg (fun A : Matrix (Fin 3) (Fin 3) ℝ => A * MT) hCayley
+  have hRight :
+      M ^ 2 - t • M + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - MT = 0 := by
+    simpa [t, Matrix.sub_mul, Matrix.add_mul, smul_mul_assoc,
+      Matrix.mul_assoc, pow_succ, hOrth] using hRightRaw
+  have hLeftRaw := congrArg Matrix.transpose hRight
+  have hLeft :
+      MT ^ 2 - t • MT + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - M = 0 := by
+    simpa [MT, Matrix.transpose_sub, Matrix.transpose_add,
+      Matrix.transpose_smul, Matrix.transpose_one,
+      Matrix.transpose_mul, Matrix.transpose_transpose, pow_two] using hLeftRaw
+  have hCombined :
+      M ^ 2 + MT ^ 2 -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) =
+        (t + 1) •
+          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    module
+  have hSkewExpand :
+      (M - MT) * (M - MT) =
+        M ^ 2 + MT ^ 2 -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
+    simp [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc,
+      hOrth, hOrthT, pow_two]
+  have hSkewProduct :
+      S * S =
+        (1 / 4 : ℝ) •
+          (M ^ 2 + MT ^ 2 -
+            (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    change
+      ((1 / 2 : ℝ) • (M - MT)) *
+          ((1 / 2 : ℝ) • (M - MT)) = _
+    calc
+      _ = (1 / 4 : ℝ) • ((M - MT) * (M - MT)) := by
+        rw [smul_mul_assoc, mul_smul_comm, smul_smul]
+        norm_num
+      _ = _ := congrArg
+        (fun A : Matrix (Fin 3) (Fin 3) ℝ => (1 / 4 : ℝ) • A)
+        hSkewExpand
+  have htc : t = 2 * c + 1 := by
+    dsimp [c, t, cosseratSO3PrincipalTraceCosine]
+    ring
+  change S * S =
+    ((1 + c) / 2) •
+      (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))
+  calc
+    S * S =
+        (1 / 4 : ℝ) •
+          (M ^ 2 + MT ^ 2 -
+            (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) :=
+      hSkewProduct
+    _ = (1 / 4 : ℝ) •
+        ((t + 1) •
+          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))) := by
+      rw [hCombined]
+    _ = ((1 + c) / 2) •
+        (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+      apply congrArg (fun a : ℝ =>
+        a • (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)))
+      rw [htc]
+      ring
+
+/-- The squared norm of the skew part, expressed invariantly
+through the half-trace cosine. -/
+theorem cosseratSO3PrincipalSkewPart_trace_mul_self
+    (rotation : CosseratSO3) :
+    Matrix.trace
+        (cosseratSO3PrincipalSkewPart rotation *
+          cosseratSO3PrincipalSkewPart rotation) =
+      -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
+  let M := rotation.val
+  let c := cosseratSO3PrincipalTraceCosine rotation
+  have hTrace : Matrix.trace M = 2 * c + 1 := by
+    dsimp [c, cosseratSO3PrincipalTraceCosine]
+    ring
+  rw [cosseratSO3PrincipalSkewPart_mul_self]
+  simp only [Matrix.trace_smul, Matrix.trace_sub, Matrix.trace_add,
+    Matrix.trace_transpose, Matrix.trace_one]
+  rw [hTrace]
+  dsimp [c]
+  ring
+
+/-- The rotation-vector angle of the concrete principal logarithm
+equals the principal angle of the input rotation. The zero-angle branch is
+handled separately, so no division by sin(theta) is used at the identity. -/
+theorem cosseratSO3PrincipalLogValue_angle_eq
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    cosseratSO3Angle (cosseratSO3PrincipalLogValue rotation hDomain) =
+      cosseratSO3PrincipalAngle rotation := by
+  let θ := cosseratSO3PrincipalAngle rotation
+  let v := cosseratSO3PrincipalLogValue rotation hDomain
+  let S := cosseratSO3PrincipalSkewPart rotation
+  by_cases hθzero : θ = 0
+  · have hV : v = 0 := by
+      exact cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
+        rotation hDomain (by simpa [θ] using hθzero)
+    rw [hV, hθzero]
+    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
+  · have hθpos : 0 < θ := by
+      exact lt_of_le_of_ne
+        (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
+        (Ne.symm hθzero)
+    have hθpi : θ < Real.pi := by
+      simpa [θ] using cosseratSO3PrincipalAngle_lt_pi rotation hDomain
+    have hSinPos : 0 < Real.sin θ :=
+      Real.sin_pos_of_pos_of_lt_pi hθpos hθpi
+    have hSinNe : Real.sin θ ≠ 0 := ne_of_gt hSinPos
+    have hCos :
+        Real.cos θ = cosseratSO3PrincipalTraceCosine rotation := by
+      simpa [θ] using
+        cosseratSO3PrincipalAngle_cos rotation hDomain
+    have hTraceS :
+        Matrix.trace (S * S) = -2 * Real.sin θ ^ 2 := by
+      calc
+        Matrix.trace (S * S) =
+            -2 * (1 - cosseratSO3PrincipalTraceCosine rotation ^ 2) := by
+          simpa [S] using
+            cosseratSO3PrincipalSkewPart_trace_mul_self rotation
+        _ = -2 * Real.sin θ ^ 2 := by
+          rw [← hCos]
+          nlinarith [Real.sin_sq_add_cos_sq θ]
+    have hHat :
+        cosseratSO3Hat v = (θ / Real.sin θ) • S := by
+      simpa [v, θ, S] using
+        cosseratSO3PrincipalLogValue_hat_eq_formula
+          rotation hDomain (by simpa [θ] using hθzero)
+    have hTraceHat :
+        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
+          -2 * θ ^ 2 := by
+      calc
+        Matrix.trace (cosseratSO3Hat v * cosseratSO3Hat v) =
+            (θ / Real.sin θ) ^ 2 * Matrix.trace (S * S) := by
+          rw [hHat, smul_mul_assoc, mul_smul_comm,
+            smul_smul, Matrix.trace_smul]
+          ring
+        _ = -2 * θ ^ 2 := by
+          rw [hTraceS]
+          field_simp [hSinNe]
+          ring
+    have hAngleTrace := cosseratSO3Hat_mul_self_trace v
+    rw [hTraceHat] at hAngleTrace
+    have hAngleSq :
+        cosseratSO3Angle v ^ 2 = θ ^ 2 := by
+      linarith
+    have hAngleNonneg := cosseratSO3Angle_nonneg v
+    have hθnonneg : 0 ≤ θ := le_of_lt hθpos
+    nlinarith
 
 /-- The denominator in the axis-angle formula is nonzero at every
 nonzero angle in the principal domain. -/
