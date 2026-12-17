@@ -1883,6 +1883,8 @@ theorem cosseratSO3_charpoly_self_reciprocal
     Matrix.inv_eq_right_inv hOrthogonal
   have hChar := Matrix.charpoly_inv M hUnit
   rw [hInv, Matrix.charpoly_transpose] at hChar
+  have hSign : (-1 : Polynomial ℝ) ^ 3 = -1 := by norm_num
+  rw [hSign] at hChar
   simpa [M, Fintype.card_fin, hdet] using hChar
 
 /-- The linear characteristic-polynomial coefficient of a proper
@@ -2189,8 +2191,13 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
         (t + 1) •
           (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
     ext i j
+    have hRightEntry :=
+      congrArg (fun A : Matrix (Fin 3) (Fin 3) ℝ => A i j) hRight
+    have hLeftEntry :=
+      congrArg (fun A : Matrix (Fin 3) (Fin 3) ℝ => A i j) hLeft
+    simp [Matrix.sub_apply, Matrix.smul_apply] at hRightEntry hLeftEntry
     simp [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply]
-    ring
+    nlinarith [hRightEntry, hLeftEntry]
   have hSkewExpand :
       (M - MT) * (M - MT) =
         M ^ 2 + MT ^ 2 -
@@ -2204,9 +2211,7 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
       _ = M ^ 2 + MT ^ 2 -
           (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
             rw [hOrth, hOrthT, pow_two]
-            ext i j
-            simp [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply]
-            ring
+            rw [pow_two]
   have hSkewProduct :
       S * S =
         (1 / 4 : ℝ) •
