@@ -3465,7 +3465,7 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
               (θ / 2) ^ 3) := by
       filter_upwards [] with θ
       rfl
-    exact hFunctions.congr' hcomp
+    exact Filter.Tendsto.congr' hFunctions hcomp
   have hSine :=
     Real.tendsto_sin_div_nhdsNE_zero.comp hhalf
   have hDenominator :
