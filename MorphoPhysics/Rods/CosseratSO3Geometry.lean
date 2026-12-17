@@ -17,6 +17,7 @@ import Mathlib.Topology.Algebra.Module.Spaces.ContinuousLinearMap
 import Mathlib.Topology.Algebra.Module.FiniteDimension
 import Mathlib.LinearAlgebra.Matrix.FiniteDimensional
 import Mathlib.LinearAlgebra.Matrix.Trace
+import Mathlib.LinearAlgebra.Matrix.Charpoly.Coeff
 import Mathlib.Tactic.Module
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Inverse
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
@@ -1791,6 +1792,74 @@ theorem cosseratSO3_trace_le_three
       intro i hi
       exact cosseratSO3_diagonal_le_one rotation i
     _ = 3 := by norm_num
+
+/-- A proper three-dimensional rotation has a reciprocal
+characteristic polynomial. This is the coefficient-level SO(3)
+constraint obtained from det(R)=1 and R⁻¹=Rᵀ. -/
+theorem cosseratSO3_charpoly_self_reciprocal
+    (rotation : CosseratSO3) :
+    rotation.val.charpoly = -rotation.val.charpolyRev := by
+  let M := rotation.val
+  have hProperty :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property)
+  have hOrthogonal : M * Mᵀ = 1 :=
+    (Matrix.mem_orthogonalGroup_iff.mp hProperty.1)
+  have hdet : M.det = 1 := hProperty.2
+  have hUnitDet : IsUnit M.det := by
+    rw [hdet]
+    exact isUnit_one
+  have hUnit : IsUnit M :=
+    (Matrix.isUnit_iff_isUnit_det M).2 hUnitDet
+  have hInv : M⁻¹ = Mᵀ :=
+    Matrix.inv_eq_right_inv hOrthogonal
+  have hChar := Matrix.charpoly_inv M hUnit
+  rw [hInv, Matrix.charpoly_transpose] at hChar
+  simpa [Fintype.card_fin, hdet] using hChar
+
+/-- The linear characteristic-polynomial coefficient of a proper
+three-dimensional rotation equals its trace. -/
+theorem cosseratSO3_charpoly_coeff_one_eq_trace
+    (rotation : CosseratSO3) :
+    rotation.val.charpoly.coeff 1 = Matrix.trace rotation.val := by
+  have h := congrArg
+    (fun p : Polynomial ℝ => p.coeff 1)
+    (cosseratSO3_charpoly_self_reciprocal rotation)
+  simpa [Matrix.coeff_charpolyRev_eq_neg_trace] using h
+
+/-- The quadratic characteristic-polynomial coefficient is minus the
+trace, by the general trace/coefficient identity. -/
+theorem cosseratSO3_charpoly_coeff_two_eq_neg_trace
+    (rotation : CosseratSO3) :
+    rotation.val.charpoly.coeff 2 = -Matrix.trace rotation.val := by
+  have h := Matrix.trace_eq_neg_charpoly_coeff rotation.val
+  have h' : Matrix.trace rotation.val =
+      -rotation.val.charpoly.coeff 2 := by
+    simpa [Fintype.card_fin] using h
+  linarith
+
+/-- The constant coefficient of the characteristic polynomial of a
+proper three-dimensional rotation is -1. -/
+theorem cosseratSO3_charpoly_coeff_zero
+    (rotation : CosseratSO3) :
+    rotation.val.charpoly.coeff 0 = -1 := by
+  have h := Matrix.det_eq_sign_charpoly_coeff rotation.val
+  have hdet :
+      Matrix.det rotation.val = 1 :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).2
+  rw [hdet] at h
+  norm_num [Fintype.card_fin] at h
+  linarith
+
+/-- The leading characteristic-polynomial coefficient of a proper
+three-dimensional rotation is one. -/
+theorem cosseratSO3_charpoly_coeff_three
+    (rotation : CosseratSO3) :
+    rotation.val.charpoly.coeff 3 = 1 := by
+  have hdeg :
+      rotation.val.charpoly.natDegree = 3 := by
+    simpa using Matrix.charpoly_natDegree_eq_dim rotation.val
+  rw [← hdeg]
+  exact (Matrix.charpoly_monic rotation.val).coeff_natDegree
 
 /-- The half-trace cosine belongs to (-1, 1] on the declared principal
 domain. The lower bound is exactly the exclusion of the π cut locus. -/
