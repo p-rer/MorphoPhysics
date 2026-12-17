@@ -3616,6 +3616,88 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq
     _ = v := cosseratSO3PrincipalLogMatrixExtension_exponential_eq v hθπ
 
 
+/-- The proof-carrying principal logarithm inverts the exponential
+throughout the open radius-pi rotation-vector ball, including the
+zero-angle case. -/
+theorem cosseratSO3PrincipalLogValue_exponential_eq_of_lt_pi
+    (v : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3PrincipalLogValue
+        (cosseratSO3Exponential v)
+        (cosseratSO3Exponential_mem_principalDomain v hθπ) = v := by
+  by_cases hzero : cosseratSO3Angle v = 0
+  · have hv : v = 0 :=
+      (cosseratSO3Angle_eq_zero_iff v).mp hzero
+    subst v
+    have hDomain :=
+      cosseratSO3Exponential_mem_principalDomain
+        (0 : CosseratSO3Vector) hθπ
+    have hTrace :
+        Matrix.trace (cosseratSO3Exponential
+          (0 : CosseratSO3Vector)).val = 3 := by
+      simp [cosseratSO3Exponential_zero, Matrix.trace_one]
+    have hAngle :
+        cosseratSO3PrincipalAngle
+          (cosseratSO3Exponential (0 : CosseratSO3Vector)) = 0 :=
+      (cosseratSO3PrincipalAngle_eq_zero_iff _).2 hTrace
+    exact cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
+      (cosseratSO3Exponential (0 : CosseratSO3Vector))
+      hDomain hAngle
+  · have hθ : 0 < cosseratSO3Angle v :=
+      lt_of_le_of_ne (cosseratSO3Angle_nonneg v) (Ne.symm hzero)
+    exact cosseratSO3PrincipalLogValue_exponential_eq v hθ hθπ
+
+/-- The principal logarithm composed with the exponential chart. Outside
+the open principal radius-pi ball the value is totalized to zero; this
+extension does not alter the local map at the identity. -/
+noncomputable def cosseratSO3PrincipalLogValueExpChart
+    (v : CosseratSO3Vector) : CosseratSO3Vector := by
+  classical
+  exact if hθ : cosseratSO3Angle v < Real.pi then
+    cosseratSO3PrincipalLogValue
+      (cosseratSO3Exponential v)
+      (cosseratSO3Exponential_mem_principalDomain v hθ)
+  else 0
+
+/-- On the open principal chart, logarithm after exponential is the
+identity, including at the identity rotation. -/
+theorem cosseratSO3PrincipalLogValueExpChart_eq_self
+    (v : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    cosseratSO3PrincipalLogValueExpChart v = v := by
+  simp only [cosseratSO3PrincipalLogValueExpChart, dif_pos hθπ]
+  exact cosseratSO3PrincipalLogValue_exponential_eq_of_lt_pi v hθπ
+
+/-- The concrete principal angle is continuous in the Euclidean
+rotation-vector coordinates. -/
+theorem cosseratSO3Angle_continuous :
+    Continuous cosseratSO3Angle := by
+  unfold cosseratSO3Angle cosseratSO3SquaredAngle
+  fun_prop
+
+/-- The exponential/logarithm chart has the identity Fréchet derivative
+at zero. The proof uses the exact inverse-chart identity on an open
+neighborhood, rather than differentiating the totalized ambient extension
+at its removable 0/0 expression. -/
+theorem cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero :
+    HasFDerivAt cosseratSO3PrincipalLogValueExpChart
+      (ContinuousLinearMap.id ℝ CosseratSO3Vector)
+      (0 : CosseratSO3Vector) := by
+  have hOpen :
+      IsOpen {v : CosseratSO3Vector |
+        cosseratSO3Angle v < Real.pi} :=
+    isOpen_lt continuous_const cosseratSO3Angle_continuous
+  have hZero :
+      cosseratSO3Angle (0 : CosseratSO3Vector) < Real.pi := by
+    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
+  have hEq :
+      cosseratSO3PrincipalLogValueExpChart =ᶠ[
+        𝓝 (0 : CosseratSO3Vector)] id := by
+    filter_upwards [hOpen.mem_nhds hZero] with v hv
+    exact cosseratSO3PrincipalLogValueExpChart_eq_self v hv
+  exact (hasFDerivAt_id (0 : CosseratSO3Vector))
+    |>.congr_of_eventuallyEq hEq
+
 /-- Euclidean coordinate dot product for rotation vectors. -/
 def cosseratSO3Dot (v w : CosseratSO3Vector) : ℝ :=
   v 0 * w 0 + v 1 * w 1 + v 2 * w 2
@@ -3995,6 +4077,26 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
         simp [cosseratSO3LeftJacobianInverseCandidate,
           cosseratSO3LeftJacobianInverseCoefficient, w₁, w₂, θ,
           hθne]
+
+/-- At zero rotation, the principal logarithm differential in
+exponential-chart coordinates is the identity, which is exactly the
+zero-angle inverse-left-Jacobian candidate. -/
+theorem cosseratSO3PrincipalLogValueExpChart_fderiv_eq_inverseLeftJacobian_zero
+    (eta : CosseratSO3Vector) :
+    HasFDerivAt cosseratSO3PrincipalLogValueExpChart
+      (ContinuousLinearMap.id ℝ CosseratSO3Vector)
+      (0 : CosseratSO3Vector) ∧
+    (ContinuousLinearMap.id ℝ CosseratSO3Vector) eta =
+      cosseratSO3LeftJacobianInverseCandidate
+        (0 : CosseratSO3Vector) eta := by
+  constructor
+  · exact cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero
+  · have hCandidate :
+        cosseratSO3LeftJacobianInverseCandidate
+          (0 : CosseratSO3Vector) eta = eta := by
+      have h := (cosseratSO3LeftJacobianInverseCandidate_zero eta).1
+      simpa [cosseratSO3LeftJacobian_zero] using h
+    simp [hCandidate]
 
 end PrincipalLogDifferential
 
