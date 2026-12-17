@@ -3675,28 +3675,33 @@ theorem cosseratSO3Angle_continuous :
   unfold cosseratSO3Angle cosseratSO3SquaredAngle
   fun_prop
 
-/-- The exponential/logarithm chart has the identity Fréchet derivative
-at zero. The proof uses the exact inverse-chart identity on an open
-neighborhood, rather than differentiating the totalized ambient extension
-at its removable 0/0 expression. -/
+/-- On the full open radius-pi chart, the principal logarithm after
+the exponential has the identity Fréchet derivative. -/
+theorem cosseratSO3PrincipalLogValueExpChart_hasFDerivAt
+    (v : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    HasFDerivAt cosseratSO3PrincipalLogValueExpChart
+      (ContinuousLinearMap.id ℝ CosseratSO3Vector) v := by
+  have hOpen :
+      IsOpen {w : CosseratSO3Vector |
+        cosseratSO3Angle w < Real.pi} :=
+    isOpen_lt cosseratSO3Angle_continuous continuous_const
+  have hEq :
+      cosseratSO3PrincipalLogValueExpChart =ᶠ[𝓝 v] id := by
+    filter_upwards [hOpen.mem_nhds hθπ] with w hw
+    exact cosseratSO3PrincipalLogValueExpChart_eq_self w hw
+  exact (hasFDerivAt_id v).congr_of_eventuallyEq hEq
+
+/-- The identity differential at zero is the removable endpoint of the
+open principal-chart derivative theorem. The proof avoids differentiating
+the totalized ambient extension at its 0/0 expression. -/
 theorem cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero :
     HasFDerivAt cosseratSO3PrincipalLogValueExpChart
       (ContinuousLinearMap.id ℝ CosseratSO3Vector)
-      (0 : CosseratSO3Vector) := by
-  have hOpen :
-      IsOpen {v : CosseratSO3Vector |
-        cosseratSO3Angle v < Real.pi} :=
-    isOpen_lt cosseratSO3Angle_continuous continuous_const
-  have hZero :
-      cosseratSO3Angle (0 : CosseratSO3Vector) < Real.pi := by
-    simpa [cosseratSO3Angle, cosseratSO3SquaredAngle] using Real.pi_pos
-  have hEq :
-      cosseratSO3PrincipalLogValueExpChart =ᶠ[
-        𝓝 (0 : CosseratSO3Vector)] id := by
-    filter_upwards [hOpen.mem_nhds hZero] with v hv
-    exact cosseratSO3PrincipalLogValueExpChart_eq_self v hv
-  exact (hasFDerivAt_id (0 : CosseratSO3Vector))
-    |>.congr_of_eventuallyEq hEq
+      (0 : CosseratSO3Vector) :=
+  cosseratSO3PrincipalLogValueExpChart_hasFDerivAt
+    (0 : CosseratSO3Vector)
+    (by simpa [cosseratSO3Angle, cosseratSO3SquaredAngle] using Real.pi_pos)
 
 /-- Euclidean coordinate dot product for rotation vectors. -/
 def cosseratSO3Dot (v w : CosseratSO3Vector) : ℝ :=
