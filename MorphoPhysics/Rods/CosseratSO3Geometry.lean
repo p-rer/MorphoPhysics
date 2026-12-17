@@ -29,6 +29,7 @@ import Mathlib.Topology.EMetricSpace.Basic
 namespace MorphoPhysics.Rods
 
 open Finset.HasAntidiagonal
+open Filter Set
 
 noncomputable section
 
@@ -3343,7 +3344,8 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
   let f : ℝ → ℝ := cosseratSO3InverseJacobianTaylorNumerator
   have hD1 : deriv f = fun x => x * Real.sin x := by
     funext x
-    simp [f, cosseratSO3InverseJacobianTaylorNumerator, deriv_sub, deriv_mul]
+    change deriv (fun x : ℝ => Real.sin x - x * Real.cos x) x = _
+    simp [deriv_sub, deriv_mul]
     ring
   have hD2 :
       deriv (fun x : ℝ => x * Real.sin x) =
@@ -4191,7 +4193,7 @@ theorem cosseratSO3PrincipalSkewPart_reconstruction
     _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
           (1 / 2 : ℝ) •
             (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-      rfl
+      rw [show S = (1 / 2 : ℝ) • (M - MT) by rfl]
     _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
           (1 / (1 + c) : ℝ) • (S * S) := by
       rw [← hScaled]
@@ -4224,7 +4226,11 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
         cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
       ext i j
       fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
-    rw [hLog, hHatZero, cosseratSO3MatrixExp_zero, hRotation]
+    have hLogHatZero :
+        cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) = 0 := by
+      rw [hLog]
+      exact hHatZero
+    rw [hLogHatZero, cosseratSO3MatrixExp_zero, hRotation]
   · have hθpos : 0 < θ := by
       exact lt_of_le_of_ne
         (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
@@ -4248,9 +4254,11 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
         cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) *
           cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) =
           (θ / Real.sin θ) ^ 2 • (S * S) := by
-      rw [hLogHat, smul_mul_assoc, mul_smul_comm, smul_smul]
-      congr 1
-      ring
+      calc
+        _ = ((θ / Real.sin θ) * (θ / Real.sin θ)) • (S * S) := by
+          rw [hLogHat, smul_mul_assoc, mul_smul_comm, smul_smul]
+        _ = (θ / Real.sin θ) ^ 2 • (S * S) := by
+          rw [pow_two]
     have hRodrigues := cosseratSO3MatrixExp_hat_eq_rodrigues
       (cosseratSO3PrincipalLogValue rotation hDomain)
       (by rw [hAngle]; exact hzero)
