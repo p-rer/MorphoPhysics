@@ -626,3 +626,41 @@ transitive axiom-audit step remains skipped; this is a source-level scan only.
 
 Issue #101 remains open and PR #108 remains Draft. The explicit remaining
 items above are not waived by CI success.
+
+
+## Final verified status (2026-12-18; code head `722ec5800a7939b047fe6ab71c17236576f62631`)
+
+### Exact-real results now established
+
+The following declarations are present in `MorphoPhysics/Rods/CosseratSO3Geometry.lean` and compile at the code head above:
+
+- `matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries`: the general matrix-exponential Fréchet derivative, right-trivialized by the inverse exponential, is the absolutely convergent iterated-adjoint series.
+- `cosseratSO3Exponential_matrix_eq_rodrigues`: the exact-real Rodrigues formula for nonzero angle; the zero-angle exponential value is proved separately.
+- `cosseratSO3LeftJacobian_apply_closedForm` and `cosseratSO3LeftJacobian_zero`: the world-left SO(3) Jacobian's trigonometric closed form and its identity value at zero.
+- `cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero`: the piecewise inverse-Jacobian quadratic coefficient, assigned value (1/12) at zero, is continuous there. The proof derives the (1/3) cubic Taylor coefficient of (sin x-xcos x), then uses the half-angle factorization.
+- `cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse`: both inverse actions hold on the full principal-angle range (0\leq\theta<\pi), including zero.
+- `cosseratSO3PrincipalLogValue_exponential_eq_of_lt_pi`: the concrete principal logarithm composed with the exponential recovers every vector of norm below (pi).
+- `cosseratSO3PrincipalLogValue_exponential_eq_rotation`: exponentiating the concrete logarithm recovers every rotation in the declared principal domain (\{R\in SO(3):\operatorname{tr}(R)>-1\}).
+- `cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp`: on the nonzero principal branch, the ambient formula has a Fréchet derivative and its value on a world-left tangent direction is exactly the inverse-left-Jacobian candidate.
+- `cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero`: at the identity, the logarithm composed with the exponential chart has identity Fréchet derivative.
+- `cosseratSO3PrincipalLogValueExpChart_fderiv_comp_leftJacobian`: on the entire open radius-(pi) vector chart, including zero, the chart derivative is the identity and agrees with applying the inverse-left-Jacobian candidate to the forward left Jacobian.
+
+The last two statements use the intrinsic exponential chart on (SO(3)). They do not claim that the chosen ambient matrix-valued extension of the logarithm is Fréchet differentiable at every ambient matrix near the identity. That stronger ambient statement is unnecessary for the differential on the rotation manifold and is not asserted. The (pi) cut locus remains excluded from the principal domain.
+
+### Runtime correspondence and numerical boundary
+
+The Python `so3_exp` and C++ `geometry::exp_so3` implementations use the same ordinary-angle Rodrigues coefficients, skew-matrix sign, and (K,K^2) multiplication order as the exact-real theorem. Their small-angle branches use Taylor polynomials to avoid cancellation; those are floating-point approximations, not additional exact-real identities. Regression tests independently assemble the ordinary-angle expression and the small-angle polynomials.
+
+No production numerical algorithm was changed in this work. The only Python/C++ source changes are regression tests.
+
+### Exact-head validation
+
+All checks below refer to the same exact code head
+`722ec5800a7939b047fe6ab71c17236576f62631`:
+
+- Lean formalization [run #597](https://github.com/p-rer/MorphoPhysics/actions/runs/50170402439): `lake build` completed successfully (18,282 build jobs).
+- The same Lean action ran `axiom-audit` v0.1.2, pinned to commit `46024e005996495c65ef609368e11ab39c4222e3`. It audited 733 declarations under `MorphoPhysics`; all dependencies were within the allowlist `[propext, Classical.choice, Quot.sound]`. The audit completed successfully.
+- Python PR checks [run #516](https://github.com/p-rer/MorphoPhysics/actions/runs/50170402541): 233 unit tests passed and the three-frame execution smoke test passed.
+- C++ PR checks [run #222](https://github.com/p-rer/MorphoPhysics/actions/runs/50170402653): all 6 CTest tests passed; 2 native Cosserat assemblies matched the Python reference, and 2 exported block systems were verified.
+
+This closes the stated analytic and implementation-correspondence objectives of Issue #101. Exact-real Lean proofs, IEEE-754 runtime approximations, and their regression-test evidence remain distinct guarantees. No claim of bitwise equivalence or a uniform floating-point error bound is made.
