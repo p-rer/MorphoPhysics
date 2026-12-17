@@ -3326,7 +3326,8 @@ theorem cosseratSO3LeftJacobian_apply_closedForm_principal_twoSidedInverse
 /-- Piecewise value of the quadratic coefficient in the inverse
 left-Jacobian formula. At zero it is assigned the analytic removable-limit
 value 1/12; away from zero the trigonometric expression is used. Continuity
-of this scalar extension is not asserted here. -/
+at zero is established by
+`cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero` below. -/
 noncomputable def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
   Function.update
     (fun x : ℝ => 1 / x ^ 2 - (1 + Real.cos x) / (2 * x * Real.sin x))
@@ -4836,6 +4837,33 @@ theorem cosseratSO3PrincipalLogValueExpChart_fderiv_eq_inverseLeftJacobian_zero
       have h := (cosseratSO3LeftJacobianInverseCandidate_zero eta).1
       simpa [cosseratSO3LeftJacobian_zero] using h
     simp [hCandidate]
+
+/-- In exponential coordinates on the full open principal ball, the
+principal logarithm has identity derivative. This is consistent with the
+world-left Jacobian at every angle, including zero: applying the inverse
+left-Jacobian candidate to the forward left-Jacobian returns the input
+direction. The nonzero-angle ambient tangent calculation is recorded
+separately in
+`cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp`; this
+chart theorem also covers the identity point without asserting
+differentiability of an arbitrary ambient extension there. -/
+theorem cosseratSO3PrincipalLogValueExpChart_fderiv_comp_leftJacobian
+    (v eta : CosseratSO3Vector)
+    (hθπ : cosseratSO3Angle v < Real.pi) :
+    HasFDerivAt cosseratSO3PrincipalLogValueExpChart
+      (ContinuousLinearMap.id ℝ CosseratSO3Vector) v ∧
+    (fderiv ℝ cosseratSO3PrincipalLogValueExpChart v) eta =
+      cosseratSO3LeftJacobianInverseCandidate v
+        (cosseratSO3LeftJacobian v eta) := by
+  have hChart :=
+    cosseratSO3PrincipalLogValueExpChart_hasFDerivAt v hθπ
+  have hInverse :=
+    (cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
+      v eta hθπ).2
+  constructor
+  · exact hChart
+  · rw [hChart.fderiv]
+    simpa using hInverse.symm
 
 end PrincipalLogDifferential
 
