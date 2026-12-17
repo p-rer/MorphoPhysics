@@ -3055,35 +3055,8 @@ theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
 noncomputable section PrincipalLogDifferential
 
 open Filter
-open scoped Matrix Matrix.Norms.Operator Topology
+open scoped Topology
 
-attribute [local instance] Matrix.linftyOpNormedAlgebra
-attribute [local instance] Matrix.linftyOpNormedAddCommGroup
-attribute [local instance] Matrix.linftyOpNormedRing
-attribute [local instance] Matrix.instCompleteSpace
-
-local instance : SeminormedAddCommGroup
-    (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpSeminormedAddCommGroup
-local instance : NormedSpace ℝ
-    (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpNormedSpace
-local instance : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup
-local instance : AddCommMonoid (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup.toAddCommMonoid
-local instance : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
-  Matrix.linftyOpNormedSpace.toModule
-local instance : TopologicalSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
-  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
-local instance : AddCommGroup CosseratSO3Vector :=
-  Pi.normedAddCommGroup.toAddCommGroup
-local instance : AddCommMonoid CosseratSO3Vector :=
-  Pi.normedAddCommGroup.toAddCommGroup.toAddCommMonoid
-local instance : Module ℝ CosseratSO3Vector :=
-  Pi.normedSpace.toModule
-local instance : TopologicalSpace CosseratSO3Vector :=
-  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
 local instance : NormedAddCommGroup
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
   ContinuousLinearMap.toNormedAddCommGroup
@@ -3662,6 +3635,9 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
   let K := cosseratSO3Hat v
   let K2 := K * K
   let E := NormedSpace.exp K
+  have hE : E = 1 + a • K + b • K2 := by
+    change NormedSpace.exp K = 1 + a • K + b • (K * K)
+    simpa [K] using hExp
   have hKskew : Kᵀ = -K := by
     simpa [K] using cosseratSO3Hat_skew v
   have hUskew : Uᵀ = -U := by
@@ -3669,10 +3645,9 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
   have hK2symm : K2ᵀ = K2 := by
     rw [Matrix.transpose_mul, hKskew]
     simp [K2]
-  have hET :
-      Eᵀ = 1 + (-a) • K + b • K2 := by
+  have hET : Eᵀ = 1 + (-a) • K + b • K2 := by
     calc
-      Eᵀ = (1 + a • K + b • K2)ᵀ := by rw [hExp]
+      Eᵀ = (1 + a • K + b • K2)ᵀ := congrArg Matrix.transpose hE
       _ = 1 + (-a) • K + b • K2 := by
         simp [Matrix.transpose_add, Matrix.transpose_smul,
           hKskew, hK2symm, smul_neg]
@@ -3680,27 +3655,29 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
       U * E + Eᵀ * U =
         2 • U + a • (U * K - K * U) +
           b • (U * K2 + K2 * U) := by
-    rw [hExp, hET]
+    rw [hE, hET]
     ext i j
-    simp [U, K, K2, Matrix.mul_add, Matrix.add_mul,
-      Matrix.mul_smul_comm, smul_mul_assoc,
-      Matrix.sub_apply, Matrix.add_apply, Matrix.smul_apply]
-    ring
+    simp [U, K, K2, Matrix.mul_apply, Matrix.smul_apply,
+      Matrix.add_apply, Matrix.sub_apply, Fin.sum_univ_succ]
+    ring_nf
+  have hCross :
+      cosseratSO3Cross eta v = -cosseratSO3Cross v eta := by
+    ext i
+    fin_cases i <;> simp [cosseratSO3Cross] <;> ring
+  have hHatNeg (x : CosseratSO3Vector) :
+      cosseratSO3Hat (-x) = -cosseratSO3Hat x := by
+    ext i j
+    fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
   have hComm :
       U * K - K * U =
         -cosseratSO3Hat (cosseratSO3Cross v eta) := by
     have h := cosseratSO3Hat_cross_eq_commutator eta v
-    have hCross :
-        cosseratSO3Cross eta v = -cosseratSO3Cross v eta := by
-      ext i
-      fin_cases i <;> simp [cosseratSO3Cross] <;> ring
     calc
       U * K - K * U =
           cosseratSO3Hat (cosseratSO3Cross eta v) := by
             simpa [U, K] using h.symm
       _ = -cosseratSO3Hat (cosseratSO3Cross v eta) := by
-            rw [hCross]
-            simp
+            rw [hCross, hHatNeg]
   have hAnti :
       U * K2 + K2 * U =
         -cosseratSO3Hat
@@ -3720,7 +3697,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
     ext i j
     simp [Matrix.add_apply, Matrix.smul_apply,
       smul_add, add_smul, smul_smul]
-    ring
+    ring_nf
   have hTranspose :
       (U * E)ᵀ = -(Eᵀ * U) := by
     rw [Matrix.transpose_mul, hUskew]
@@ -3747,15 +3724,29 @@ theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
       -a * cosseratSO3Dot v eta := by
   let U := cosseratSO3Hat eta
   let K := cosseratSO3Hat v
+  have hRod : NormedSpace.exp K =
+      1 + a • K + b • (K * K) := by
+    simpa [K] using hExp
+  have hMulSmul (c : ℝ) (A : Matrix (Fin 3) (Fin 3) ℝ) :
+      U * (c • A) = c • (U * A) := by
+    ext i j
+    simp [Matrix.mul_apply, Matrix.smul_apply, Fin.sum_univ_succ]
+    ring_nf
+  have hTraceU : Matrix.trace U = 0 := by
+    simpa [U] using cosseratSO3Hat_trace eta
+  have hTraceUK :
+      Matrix.trace (U * K) = -2 * cosseratSO3Dot v eta := by
+    simpa [U, K] using cosseratSO3Hat_mul_trace eta v
+  have hTraceUK2 :
+      Matrix.trace (U * (K * K)) = 0 := by
+    simpa [U, K] using cosseratSO3Hat_mul_hat_square_trace_zero v eta
   have hTrace :
       Matrix.trace (U * NormedSpace.exp K) =
         -2 * a * cosseratSO3Dot v eta := by
-    rw [hExp]
-    simp only [Matrix.mul_add, Matrix.mul_smul_comm,
-      Matrix.trace_add, Matrix.trace_smul, Matrix.mul_one]
-    rw [cosseratSO3Hat_trace, cosseratSO3Hat_mul_trace,
-      cosseratSO3Hat_mul_hat_square_trace_zero]
-    simp [U, K]
+    rw [hRod, Matrix.mul_add, Matrix.mul_add, Matrix.mul_one]
+    rw [hMulSmul a K, hMulSmul b (K * K)]
+    simp only [Matrix.trace_add, Matrix.trace_smul,
+      hTraceU, hTraceUK, hTraceUK2]
     ring
   change (1 / 2 : ℝ) *
       Matrix.trace (cosseratSO3Hat eta *
@@ -3866,9 +3857,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
     change cosseratSO3Dot v eta * v i =
       cosseratSO3Cross v (cosseratSO3Cross v eta) i +
         s * eta i
-    rw [hi]
-    dsimp [s]
-    rw [← hAngleSq]
+    rw [hi, ← hAngleSq]
     dsimp [cosseratSO3Dot, cosseratSO3SquaredAngle]
     ring
   have hCoeffEta :
@@ -3880,7 +3869,6 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       -(α * a / 2) = -((1 / 2 : ℝ)) := by
     dsimp [α, a]
     field_simp [hθne, hSinNe]
-    ring
   have hCoeffDoubleCross :
       -(α * b / 2) - α' * a ^ 2 =
         1 / θ ^ 2 -
@@ -3934,6 +3922,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
           (1 / θ ^ 2 -
             (1 + Real.cos θ) / (2 * θ * Real.sin θ)) • w₂ := by
           rw [hCoeffEta, hCoeffCross, hCoeffDoubleCross]
+          simp only [one_smul]
   constructor
   · exact hAmbient
   · calc
