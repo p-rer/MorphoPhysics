@@ -4,6 +4,7 @@ import Mathlib.Analysis.Normed.Algebra.MatrixExponential
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Series
 import Mathlib.Analysis.Calculus.FDeriv.Pow
 import Mathlib.Analysis.Calculus.FDeriv.Mul
+import Mathlib.Analysis.Calculus.Taylor
 import Mathlib.Analysis.Normed.Operator.NormedSpace
 import Mathlib.Analysis.Calculus.SmoothSeries
 import Mathlib.Analysis.Convex.Topology
@@ -3325,8 +3326,137 @@ left-Jacobian formula. At zero it is assigned the analytic removable-limit
 value 1/12; away from zero the trigonometric expression is used. Continuity
 of this scalar extension is not asserted here. -/
 noncomputable def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
-  if θ = 0 then (1 / 12 : ℝ)
-  else 1 / θ ^ 2 - (1 + Real.cos θ) / (2 * θ * Real.sin θ)
+  Function.update
+    (fun x : ℝ => 1 / x ^ 2 - (1 + Real.cos x) / (2 * x * Real.sin x))
+    0 (1 / 12 : ℝ) θ
+
+private def cosseratSO3InverseJacobianTaylorNumerator (x : ℝ) : ℝ :=
+  Real.sin x - x * Real.cos x
+
+/-- The cubic Taylor coefficient of sin x - x cos x is 1/3.
+This supplies the removable limit of the inverse-Jacobian coefficient. -/
+private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
+    Filter.Tendsto
+      (fun x : ℝ =>
+        cosseratSO3InverseJacobianTaylorNumerator x / x ^ 3)
+      (𝓝[≠] 0) (𝓝 (1 / 3 : ℝ)) := by
+  let f : ℝ → ℝ := cosseratSO3InverseJacobianTaylorNumerator
+  have hD1 : deriv f = fun x => x * Real.sin x := by
+    funext x
+    simp [f, cosseratSO3InverseJacobianTaylorNumerator, deriv_sub, deriv_mul]
+    ring
+  have hD2 :
+      deriv (fun x : ℝ => x * Real.sin x) =
+        fun x => Real.sin x + x * Real.cos x := by
+    funext x
+    simp [deriv_mul]
+  have hD3 :
+      deriv (fun x : ℝ => Real.sin x + x * Real.cos x) =
+        fun x => 2 * Real.cos x - x * Real.sin x := by
+    funext x
+    simp [deriv_add, deriv_mul]
+    ring
+  have hIter1 :
+      iteratedDeriv 1 f = fun x => x * Real.sin x := by
+    simp [iteratedDeriv_one, hD1]
+  have hIter2 :
+      iteratedDeriv 2 f =
+        fun x => Real.sin x + x * Real.cos x := by
+    rw [show 2 = 1 + 1 by norm_num, iteratedDeriv_succ, hIter1, hD2]
+  have hIter3 :
+      iteratedDeriv 3 f =
+        fun x => 2 * Real.cos x - x * Real.sin x := by
+    rw [show 3 = 2 + 1 by norm_num, iteratedDeriv_succ, hIter2, hD3]
+  have hTaylorPoly :
+      taylorWithinEval f 3 univ 0 = fun x => x ^ 3 / 3 := by
+    funext x
+    rw [taylor_within_apply]
+    simp [iteratedDerivWithin_univ, iteratedDeriv_eq_iterate,
+      Function.iterate_succ_apply, hIter1, hIter2, hIter3, f,
+      cosseratSO3InverseJacobianTaylorNumerator]
+  have hSmooth : ContDiff ℝ 3 f := by
+    fun_prop [f, cosseratSO3InverseJacobianTaylorNumerator]
+  have hTaylor :=
+    Real.taylor_tendsto (convex_univ : Convex ℝ (Set.univ : Set ℝ))
+      (mem_univ (0 : ℝ)) hSmooth
+  have hRemainder :
+      Filter.Tendsto
+        (fun x : ℝ => (f x - x ^ 3 / 3) / x ^ 3)
+        (𝓝[≠] 0) (𝓝 0) := by
+    have h := hTaylor.mono_left nhdsWithin_le_nhds
+    simpa [hTaylorPoly] using h
+  have hAdded := hRemainder.add_const (1 / 3 : ℝ)
+  have hEq :
+      (fun x : ℝ => f x / x ^ 3) =ᶠ[𝓝[≠] 0]
+        (fun x => (f x - x ^ 3 / 3) / x ^ 3 + 1 / 3) := by
+    filter_upwards
+      [eventually_nhdsWithin_of_forall
+        (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
+        (p := fun x => x ≠ 0) (fun _ hx => hx)] with x hx
+    field_simp [hx]
+    ring
+  exact hAdded.congr' hEq
+
+/-- The inverse-left-Jacobian scalar coefficient has the analytic
+removable value 1/12 at zero. The proof uses the half-angle reduction
+and the cubic Taylor limit above, rather than a numerical approximation. -/
+theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
+    ContinuousAt cosseratSO3LeftJacobianInverseCoefficient 0 := by
+  have hhalf :
+      Filter.Tendsto (fun θ : ℝ => θ / 2)
+        (𝓝[≠] 0) (𝓝[≠] 0) := by
+    rw [tendsto_nhdsWithin_iff]
+    constructor
+    · exact (tendsto_id.mono_left nhdsWithin_le_nhds).div_const 2
+    · exact eventually_nhdsWithin_of_forall
+        (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
+        (p := fun θ => θ / 2 ≠ 0)
+        (fun θ hθ => div_ne_zero hθ (by norm_num))
+  have hNumerator :=
+    cosseratSO3InverseJacobianTaylorNumerator_ratio.comp hhalf
+  have hSine :=
+    Real.tendsto_sin_div_nhdsNE_zero.comp hhalf
+  have hDenominator :
+      Filter.Tendsto
+        (fun θ : ℝ => 4 * (Real.sin (θ / 2) / (θ / 2)))
+        (𝓝[≠] 0) (𝓝 4) := by
+    simpa using hSine.const_mul 4
+  have hLimit :
+      Filter.Tendsto
+        (fun θ : ℝ =>
+          (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
+            (4 * (Real.sin (θ / 2) / (θ / 2))))
+        (𝓝[≠] 0) (𝓝 (1 / 12 : ℝ)) := by
+    convert hNumerator.div hDenominator (by norm_num) using 1 <;> norm_num
+  have hSinePositive :
+      ∀ᶠ θ in 𝓝[≠] 0, 0 < Real.sin (θ / 2) / (θ / 2) :=
+    hSine.eventually (Ioi_mem_nhds (by norm_num))
+  have hCoefficientEq :
+      (fun θ : ℝ => cosseratSO3LeftJacobianInverseCoefficient θ) =ᶠ[𝓝[≠] 0]
+        (fun θ =>
+          (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
+            (4 * (Real.sin (θ / 2) / (θ / 2)))) := by
+    filter_upwards
+      [eventually_nhdsWithin_of_forall
+        (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
+        (p := fun θ => θ ≠ 0) (fun _ hθ => hθ),
+       hSinePositive,
+       (tendsto_nhdsWithin_iff.mp hhalf).2] with θ hθ hpos hx
+    have hsine : Real.sin (θ / 2) ≠ 0 := by
+      intro hs
+      simp [hs] at hpos
+    have hsinDouble :
+        Real.sin θ = 2 * Real.sin (θ / 2) * Real.cos (θ / 2) := by
+      rw [show θ = 2 * (θ / 2) by ring, Real.sin_two_mul]
+    have hcosDouble :
+        Real.cos θ = 2 * Real.cos (θ / 2) ^ 2 - 1 := by
+      rw [show θ = 2 * (θ / 2) by ring, Real.cos_two_mul]
+    simp [cosseratSO3LeftJacobianInverseCoefficient, hθ]
+    rw [hsinDouble, hcosDouble]
+    field_simp [hθ, hx, hsine]
+    ring
+  rw [cosseratSO3LeftJacobianInverseCoefficient, continuousAt_update_same]
+  exact hLimit.congr' hCoefficientEq
 
 /-- The inverse-Jacobian candidate using the piecewise coefficient, whose
 zero-angle value is assigned to the analytic removable limit 1/12. -/
