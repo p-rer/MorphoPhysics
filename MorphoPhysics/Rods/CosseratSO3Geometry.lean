@@ -4029,7 +4029,12 @@ theorem cosseratSO3PrincipalSkewPart_reconstruction
   have hc : -1 < c :=
     (cosseratSO3PrincipalTraceCosine_mem_Ioc rotation hDomain).1
   have hden : 1 + c ≠ 0 := by linarith
-  have hSquare := cosseratSO3PrincipalSkewPart_mul_self rotation
+  have hSquare :
+      S * S =
+        ((1 + c) / 2) •
+          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    simpa [S, c, M, MT] using
+      cosseratSO3PrincipalSkewPart_mul_self rotation
   have hScaled :
       (1 / (1 + c) : ℝ) • (S * S) =
         (1 / 2 : ℝ) •
@@ -4082,7 +4087,7 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
         cosseratSO3PrincipalLogValue rotation hDomain = 0 :=
       cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
         rotation hDomain (by simpa [θ] using hzero)
-    rw [hLog, cosseratSO3Hat_zero, cosseratSO3MatrixExp_zero, hRotation]
+    simp [hLog, cosseratSO3Hat, cosseratSO3MatrixExp_zero, hRotation]
   · have hθpos : 0 < θ := by
       exact lt_of_le_of_ne
         (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
@@ -4110,15 +4115,16 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
     have hRodrigues := cosseratSO3MatrixExp_hat_eq_rodrigues
       (cosseratSO3PrincipalLogValue rotation hDomain)
       (by rw [hAngle]; exact hzero)
-    rw [hAngle, hLogHat, hLogHatSquare] at hRodrigues
+    rw [hAngle, hLogHatSquare, hLogHat] at hRodrigues
     have hFirst :
         Real.sin θ / θ * (θ / Real.sin θ) = 1 := by
       field_simp [hzero, hSinNe]
     have hDen : 1 + Real.cos θ ≠ 0 := by
       have hcos := cosseratSO3PrincipalAngle_cos rotation hDomain
-      rw [← hcos]
-      exact ne_of_gt (by linarith [((cosseratSO3PrincipalTraceCosine_mem_Ioc
-        rotation hDomain).1)])
+      rw [hcos]
+      exact ne_of_gt (by
+        linarith [(cosseratSO3PrincipalTraceCosine_mem_Ioc
+          rotation hDomain).1])
     have hSecond :
         (1 - Real.cos θ) / θ ^ 2 * (θ / Real.sin θ) ^ 2 =
           1 / (1 + Real.cos θ) := by
