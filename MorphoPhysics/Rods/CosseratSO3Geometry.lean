@@ -1883,7 +1883,7 @@ theorem cosseratSO3_charpoly_self_reciprocal
     Matrix.inv_eq_right_inv hOrthogonal
   have hChar := Matrix.charpoly_inv M hUnit
   rw [hInv, Matrix.charpoly_transpose] at hChar
-  simpa [M, Fintype.card_fin] using hChar
+  simpa [M, Fintype.card_fin, hdet] using hChar
 
 /-- The linear characteristic-polynomial coefficient of a proper
 three-dimensional rotation equals its trace. -/
@@ -2188,7 +2188,9 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
           (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) =
         (t + 1) •
           (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
-    module
+    ext i j
+    simp [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply]
+    ring
   have hSkewExpand :
       (M - MT) * (M - MT) =
         M ^ 2 + MT ^ 2 -
@@ -2202,7 +2204,9 @@ theorem cosseratSO3PrincipalSkewPart_mul_self
       _ = M ^ 2 + MT ^ 2 -
           (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
             rw [hOrth, hOrthT, pow_two]
-            module
+            ext i j
+            simp [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply]
+            ring
   have hSkewProduct :
       S * S =
         (1 / 4 : ℝ) •
@@ -3699,7 +3703,6 @@ theorem cosseratSO3PrincipalLogValue_angle_eq
         _ = -2 * θ ^ 2 := by
           rw [hTraceS]
           field_simp [hSinNe]
-          ring
     have hAngleTrace := cosseratSO3Hat_mul_self_trace v
     rw [hTraceHat] at hAngleTrace
     have hAngleSq :
