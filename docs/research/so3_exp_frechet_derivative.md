@@ -516,3 +516,113 @@ still outstanding:
 
 No differentiability across the π cut locus is asserted. Issue #101 remains
 open and PR #108 remains Draft.
+
+
+
+## Current formalization status and CI root-cause resolution (2026-12-17)
+
+### Current verified mathematical results
+
+The current Lean source contains the following compiled results:
+
+- The general matrix-exponential Fréchet derivative series and its product with
+  the inverse exponential are identified with the iterated-adjoint series:
+  `matrixExponentialDerivativeSeries_mul_exp_neg_eq_adjointSeries`.
+- The SO(3) world-left Jacobian is defined from the world-left-trivialized
+  exponential derivative. Its nonzero-angle trigonometric closed form is
+  `cosseratSO3LeftJacobian_apply_closedForm`; its zero-angle value is
+  `cosseratSO3LeftJacobian_zero`.
+- The inverse-left-Jacobian candidate uses the nonzero-angle coefficient
+  \[
+  \frac{1}{\theta^2}
+  -\frac{1+\cos\theta}{2\theta\sin\theta},
+  \]
+  and assigns the value \(1/12\) at \(\theta=0\). The candidate has
+  two-sided inverse action on the full open principal-angle ball
+  \(0\leq\theta<\pi\), by
+  `cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse`.
+  The value at zero and the inverse action there are proved. Continuity of
+  the scalar piecewise coefficient at zero is not separately established.
+- The concrete principal-log domain is
+  \(\{R\in SO(3):\operatorname{tr}(R)>-1\}\), an open relative subset
+  excluding the \(\pi\)-cut locus. Its value is zero at angle zero and
+  \(\theta/\sin\theta\,\operatorname{vee}((R-R^T)/2)\) otherwise.
+  The source proves the domain/cut-locus equivalence, the angle and skew-part
+  identities, and `cosseratSO3PrincipalLogValue_exponential_eq_of_lt_pi`,
+  i.e. \(\operatorname{Log}(\operatorname{Exp}(v))=v\) for
+  \(\|v\|<\pi\).
+- Away from zero, the ambient matrix extension has a Fréchet derivative,
+  and its evaluation on the world-left tangent
+  \(\widehat\eta\operatorname{Exp}(\widehat v)\) equals the inverse
+  left-Jacobian candidate. This is
+  `cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp`.
+- At zero, the logarithm composed with the exponential chart is locally the
+  identity and has identity Fréchet derivative:
+  `cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero`. The inverse
+  candidate also acts as the identity there.
+
+### Explicit boundary of the current proof
+
+The ambient extension derivative theorem
+`cosseratSO3PrincipalLogMatrixExtension_hasFDerivAt` assumes that the
+half-trace cosine is in \((-1,1)\). It therefore excludes the identity
+value \(c=1\). The zero-angle result currently proves the derivative of
+the logarithm after composition with the exponential chart; it is not a
+separate ambient-matrix `HasFDerivAt` theorem for the extension at the
+identity matrix.
+
+The current source also proves \(\operatorname{Log}(\operatorname{Exp}(v))=v\)
+on the open radius-\(\pi\) vector ball. It does not yet contain a theorem
+proving \(\operatorname{Exp}(\operatorname{Log}(R))=R\) for every
+rotation in the principal domain. The continuity/removable-limit property
+of the piecewise inverse-Jacobian scalar coefficient at zero is likewise
+not separately formalized. These are retained as explicit remaining
+obligations; no stronger claim is made here.
+
+### Latest CI failure: actual causes and corrected proof structure
+
+The failures after the other agent's principal-log additions were not a
+single mathematical defect in the SO(3) identities. The final failing Lean
+head had three proof-script errors:
+
+1. `Matrix.charpoly_inv` in this mathlib version returns the general
+   dimension-dependent factor
+   `(-1) ^ Fintype.card n * Polynomial.C (Ring.inverse det) * charpolyRev`.
+   A rewrite targeting `(-1)^3` alone could not match that expression:
+   the dimension and determinant inverse were still present. The proof now
+   simplifies the actual expression with `norm_num [Fintype.card_fin, hdet]`
+   under the determinant-one hypothesis, then finishes the polynomial
+   identity.
+2. The skew-square identity `hCombined` is not a ring-normalization goal
+   independent of context. It follows from the two entrywise equations
+   obtained from Cayley-Hamilton and orthogonality (`hRight` and `hLeft`).
+   Replacing `module` by `ring` discarded the essential hypotheses. The
+   corrected proof applies both matrix equalities to an arbitrary entry and
+   uses linear arithmetic on those scalar consequences.
+3. In `hSkewExpand`, rewriting `pow_two` only once left one side as
+   `MT ^ 2` and the other as `MT * MT`. The proof now expands both
+   squares before using `module` for the remaining additive/scalar identity.
+
+The corrections were made only after reading the exact Lean goals and the
+mathlib theorem statement. The failed attempts and their distinct causes
+were not addressed by raising heartbeat limits or disabling checks.
+
+### Exact current-head validation
+
+All checks below completed successfully on the same exact PR head
+`c2366727c2eca86c0ef17cd28319eec424b095ab`:
+
+- Lean formalization [run #581](https://github.com/p-rer/MorphoPhysics/actions/runs/50024791841):
+  `build` and `leanprover/lean-action@v1` succeeded.
+- Python PR checks [run #500](https://github.com/p-rer/MorphoPhysics/actions/runs/50024791972):
+  unit-test discovery and the three-frame execution smoke test succeeded.
+- C++ PR checks [run #206](https://github.com/p-rer/MorphoPhysics/actions/runs/50024791986):
+  CMake configuration/build, CTest, and native assembly/block-solve reference
+  checks succeeded.
+
+A source scan of `CosseratSO3Geometry.lean` at this head found zero
+occurrences of `sorry`, `axiom`, or `admit`. The workflow's separate
+transitive axiom-audit step remains skipped; this is a source-level scan only.
+
+Issue #101 remains open and PR #108 remains Draft. The explicit remaining
+items above are not waived by CI success.
