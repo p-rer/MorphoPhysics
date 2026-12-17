@@ -3330,7 +3330,7 @@ noncomputable def cosseratSO3LeftJacobianInverseCoefficient (θ : ℝ) : ℝ :=
     (fun x : ℝ => 1 / x ^ 2 - (1 + Real.cos x) / (2 * x * Real.sin x))
     0 (1 / 12 : ℝ) θ
 
-private def cosseratSO3InverseJacobianTaylorNumerator (x : ℝ) : ℝ :=
+private noncomputable def cosseratSO3InverseJacobianTaylorNumerator (x : ℝ) : ℝ :=
   Real.sin x - x * Real.cos x
 
 /-- The cubic Taylor coefficient of sin x - x cos x is 1/3.
@@ -3339,7 +3339,7 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
     Filter.Tendsto
       (fun x : ℝ =>
         cosseratSO3InverseJacobianTaylorNumerator x / x ^ 3)
-      (𝓝[≠] 0) (𝓝 (1 / 3 : ℝ)) := by
+      (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 3 : ℝ)) := by
   let f : ℝ → ℝ := cosseratSO3InverseJacobianTaylorNumerator
   have hD1 : deriv f = fun x => x * Real.sin x := by
     funext x
@@ -3382,12 +3382,12 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
   have hRemainder :
       Filter.Tendsto
         (fun x : ℝ => (f x - x ^ 3 / 3) / x ^ 3)
-        (𝓝[≠] 0) (𝓝 0) := by
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 0) := by
     have h := hTaylor.mono_left nhdsWithin_le_nhds
     simpa [hTaylorPoly] using h
   have hAdded := hRemainder.add_const (1 / 3 : ℝ)
   have hEq :
-      (fun x : ℝ => f x / x ^ 3) =ᶠ[𝓝[≠] 0]
+      (fun x : ℝ => f x / x ^ 3) =ᶠ[nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}]
         (fun x => (f x - x ^ 3 / 3) / x ^ 3 + 1 / 3) := by
     filter_upwards
       [eventually_nhdsWithin_of_forall
@@ -3404,7 +3404,7 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
     ContinuousAt cosseratSO3LeftJacobianInverseCoefficient 0 := by
   have hhalf :
       Filter.Tendsto (fun θ : ℝ => θ / 2)
-        (𝓝[≠] 0) (𝓝[≠] 0) := by
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) := by
     rw [tendsto_nhdsWithin_iff]
     constructor
     · exact (tendsto_id.mono_left nhdsWithin_le_nhds).div_const 2
@@ -3419,20 +3419,20 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
   have hDenominator :
       Filter.Tendsto
         (fun θ : ℝ => 4 * (Real.sin (θ / 2) / (θ / 2)))
-        (𝓝[≠] 0) (𝓝 4) := by
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 4) := by
     simpa using hSine.const_mul 4
   have hLimit :
       Filter.Tendsto
         (fun θ : ℝ =>
           (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
             (4 * (Real.sin (θ / 2) / (θ / 2))))
-        (𝓝[≠] 0) (𝓝 (1 / 12 : ℝ)) := by
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 12 : ℝ)) := by
     convert hNumerator.div hDenominator (by norm_num) using 1 <;> norm_num
   have hSinePositive :
-      ∀ᶠ θ in 𝓝[≠] 0, 0 < Real.sin (θ / 2) / (θ / 2) :=
+      ∀ᶠ θ in nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}, 0 < Real.sin (θ / 2) / (θ / 2) :=
     hSine.eventually (Ioi_mem_nhds (by norm_num))
   have hCoefficientEq :
-      (fun θ : ℝ => cosseratSO3LeftJacobianInverseCoefficient θ) =ᶠ[𝓝[≠] 0]
+      (fun θ : ℝ => cosseratSO3LeftJacobianInverseCoefficient θ) =ᶠ[nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}]
         (fun θ =>
           (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
             (4 * (Real.sin (θ / 2) / (θ / 2)))) := by
@@ -4189,8 +4189,11 @@ theorem cosseratSO3PrincipalSkewPart_reconstruction
             (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) :=
       hLinear.symm
     _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
+          (1 / 2 : ℝ) •
+            (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+      rfl
+    _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
           (1 / (1 + c) : ℝ) • (S * S) := by
-      dsimp [S]
       rw [← hScaled]
 
 /-- On the entire open principal-logarithm domain, exponentiating the
@@ -4217,7 +4220,11 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
         cosseratSO3PrincipalLogValue rotation hDomain = 0 :=
       cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
         rotation hDomain (by simpa [θ] using hzero)
-    simp [hLog, cosseratSO3Hat, cosseratSO3MatrixExp_zero, hRotation]
+    have hHatZero :
+        cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
+      ext i j
+      fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
+    rw [hLog, hHatZero, cosseratSO3MatrixExp_zero, hRotation]
   · have hθpos : 0 < θ := by
       exact lt_of_le_of_ne
         (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
@@ -4242,10 +4249,21 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
           cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) =
           (θ / Real.sin θ) ^ 2 • (S * S) := by
       rw [hLogHat, smul_mul_assoc, mul_smul_comm, smul_smul]
+      congr 1
+      ring
     have hRodrigues := cosseratSO3MatrixExp_hat_eq_rodrigues
       (cosseratSO3PrincipalLogValue rotation hDomain)
       (by rw [hAngle]; exact hzero)
-    rw [hAngle, hLogHatSquare, hLogHat] at hRodrigues
+    have hRodriguesAtLog :
+        cosseratSO3MatrixExp
+            (cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain)) =
+          (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+            (Real.sin θ / θ) •
+              cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) +
+            ((1 - Real.cos θ) / θ ^ 2) •
+              (cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) *
+                cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain)) := by
+      simpa [hAngle] using hRodrigues
     have hFirst :
         Real.sin θ / θ * (θ / Real.sin θ) = 1 := by
       field_simp [hzero, hSinNe]
@@ -4271,9 +4289,17 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
       cosseratSO3MatrixExp
           (cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain)) =
         (1 : Matrix (Fin 3) (Fin 3) ℝ) +
-          (Real.sin θ / θ) • ((θ / Real.sin θ) • S) +
+          (Real.sin θ / θ) •
+            cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) +
           ((1 - Real.cos θ) / θ ^ 2) •
-            ((θ / Real.sin θ) ^ 2 • (S * S)) := hRodrigues
+            (cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) *
+              cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain)) :=
+        hRodriguesAtLog
+      _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+            (Real.sin θ / θ) • ((θ / Real.sin θ) • S) +
+            ((1 - Real.cos θ) / θ ^ 2) •
+              ((θ / Real.sin θ) ^ 2 • (S * S)) := by
+        rw [hLogHat, hLogHatSquare]
       _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
             (1 / (1 + Real.cos θ)) • (S * S) := by
         rw [smul_smul, smul_smul, hFirst, hSecond]
