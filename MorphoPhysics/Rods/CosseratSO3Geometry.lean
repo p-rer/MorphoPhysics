@@ -3055,7 +3055,35 @@ theorem cosseratSO3LeftJacobianInverseCandidate_principal_twoSidedInverse
 noncomputable section PrincipalLogDifferential
 
 open Filter
-open scoped Topology
+open scoped Matrix Matrix.Norms.Operator Topology
+
+attribute [local instance] Matrix.linftyOpNormedAlgebra
+attribute [local instance] Matrix.linftyOpNormedAddCommGroup
+attribute [local instance] Matrix.linftyOpNormedRing
+attribute [local instance] Matrix.instCompleteSpace
+
+local instance : SeminormedAddCommGroup
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup
+local instance : NormedSpace ℝ
+    (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace
+local instance : AddCommGroup (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup
+local instance : AddCommMonoid (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpSeminormedAddCommGroup.toAddCommGroup.toAddCommMonoid
+local instance : Module ℝ (Matrix (Fin 3) (Fin 3) ℝ) :=
+  Matrix.linftyOpNormedSpace.toModule
+local instance : TopologicalSpace (Matrix (Fin 3) (Fin 3) ℝ) :=
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
+local instance : AddCommGroup CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup
+local instance : AddCommMonoid CosseratSO3Vector :=
+  Pi.normedAddCommGroup.toAddCommGroup.toAddCommMonoid
+local instance : Module ℝ CosseratSO3Vector :=
+  Pi.normedSpace.toModule
+local instance : TopologicalSpace CosseratSO3Vector :=
+  PseudoMetricSpace.toUniformSpace.toTopologicalSpace
 
 local instance : NormedAddCommGroup
     (Matrix (Fin 3) (Fin 3) ℝ →L[ℝ] Matrix (Fin 3) (Fin 3) ℝ) :=
@@ -3734,9 +3762,12 @@ theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
     ring_nf
   have hTraceU : Matrix.trace U = 0 := by
     simpa [U] using cosseratSO3Hat_trace eta
+  have hDotComm :
+      cosseratSO3Dot eta v = cosseratSO3Dot v eta := by
+    simp [cosseratSO3Dot, mul_comm]
   have hTraceUK :
       Matrix.trace (U * K) = -2 * cosseratSO3Dot v eta := by
-    simpa [U, K] using cosseratSO3Hat_mul_trace eta v
+    simpa [U, K, hDotComm] using cosseratSO3Hat_mul_trace eta v
   have hTraceUK2 :
       Matrix.trace (U * (K * K)) = 0 := by
     simpa [U, K] using cosseratSO3Hat_mul_hat_square_trace_zero v eta
