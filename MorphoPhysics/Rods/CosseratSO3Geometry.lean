@@ -3689,7 +3689,7 @@ theorem cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero :
     isOpen_lt cosseratSO3Angle_continuous continuous_const
   have hZero :
       cosseratSO3Angle (0 : CosseratSO3Vector) < Real.pi := by
-    simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
+    simpa [cosseratSO3Angle, cosseratSO3SquaredAngle] using Real.pi_pos
   have hEq :
       cosseratSO3PrincipalLogValueExpChart =ᶠ[
         𝓝 (0 : CosseratSO3Vector)] id := by
