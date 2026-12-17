@@ -3369,25 +3369,31 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
       iteratedDeriv 3 f =
         fun x => 2 * Real.cos x - x * Real.sin x := by
     rw [show 3 = 2 + 1 by norm_num, iteratedDeriv_succ, hIter2, hD3]
+  have hF0 : f 0 = 0 := by
+    simp [f, cosseratSO3InverseJacobianTaylorNumerator]
   have hTaylorPoly :
       taylorWithinEval f 3 univ 0 = fun x => x ^ 3 / 3 := by
     funext x
     rw [taylor_within_apply]
     simp [iteratedDerivWithin_univ, iteratedDeriv_zero,
-      hIter1, hIter2, hIter3, f,
-      cosseratSO3InverseJacobianTaylorNumerator,
-      Real.sin_zero, Real.cos_zero] <;> ring
+      hF0, hIter1, hIter2, hIter3,
+      Real.sin_zero, Real.cos_zero]
+    <;> ring
   have hSmooth : ContDiff ℝ 3 f := by
     fun_prop [f, cosseratSO3InverseJacobianTaylorNumerator]
   have hTaylor :=
     Real.taylor_tendsto (convex_univ : Convex ℝ (Set.univ : Set ℝ))
       (mem_univ (0 : ℝ)) hSmooth.contDiffOn
+  have hRemainderFull :
+      Filter.Tendsto
+        (fun x : ℝ => (f x - x ^ 3 / 3) / x ^ 3)
+        (nhds (0 : ℝ)) (nhds 0) := by
+    simpa [hTaylorPoly] using hTaylor
   have hRemainder :
       Filter.Tendsto
         (fun x : ℝ => (f x - x ^ 3 / 3) / x ^ 3)
-        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 0) := by
-    have h := hTaylor.mono_left nhdsWithin_le_nhds
-    simpa [hTaylorPoly] using h
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhds 0) :=
+    tendsto_nhdsWithin_of_tendsto_nhds hRemainderFull
   have hAdded := hRemainder.add_const (1 / 3 : ℝ)
   have hEq :
       (fun x : ℝ => f x / x ^ 3) =ᶠ[nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}]
@@ -3398,7 +3404,7 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
         (p := fun x => x ≠ 0) (fun _ hx => hx)] with x hx
     field_simp [hx]
     ring
-  exact hAdded.congr' hEq
+  exact hAdded.congr' hEq.symm
 
 /-- The inverse-left-Jacobian scalar coefficient has the analytic
 removable value 1/12 at zero. The proof uses the half-angle reduction
@@ -3410,10 +3416,13 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
         (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) := by
     rw [tendsto_nhdsWithin_iff]
     have hid : Filter.Tendsto (fun θ : ℝ => θ)
-        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhds (0 : ℝ)) :=
-      tendsto_nhdsWithin_of_tendsto_nhds (by fun_prop)
+        (nhds (0 : ℝ)) (nhds (0 : ℝ)) := Filter.tendsto_id
+    have hidWithin :
+        Filter.Tendsto (fun θ : ℝ => θ)
+          (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhds (0 : ℝ)) :=
+      tendsto_nhdsWithin_of_tendsto_nhds hid
     constructor
-    · simpa using hid.div_const 2
+    · simpa using hidWithin.div_const 2
     · exact eventually_nhdsWithin_of_forall
         (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
         (p := fun θ => θ / 2 ≠ 0)
@@ -3433,7 +3442,8 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
           (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
             (4 * (Real.sin (θ / 2) / (θ / 2))))
         (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 12 : ℝ)) := by
-    convert hNumerator.div hDenominator (by norm_num) using 1 <;> norm_num
+    simpa [Function.comp_def] using
+      hNumerator.div hDenominator (by norm_num)
   have hSinePositive :
       ∀ᶠ θ in nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}, 0 < Real.sin (θ / 2) / (θ / 2) :=
     hSine.eventually (Ioi_mem_nhds (by norm_num))
@@ -3447,22 +3457,39 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
         (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
         (p := fun θ => θ ≠ 0) (fun _ hθ => hθ),
        hSinePositive,
-       (tendsto_nhdsWithin_iff.mp hhalf).2] with θ hθ hpos hx
+       (Real.tendsto_sin_div_nhdsNE_zero).eventually
+         (Ioi_mem_nhds (by norm_num)),
+       (tendsto_nhdsWithin_iff.mp hhalf).2] with θ hθ hpos hThetaPos hx
     have hsine : Real.sin (θ / 2) ≠ 0 := by
       intro hs
       simp [hs] at hpos
     have hsinDouble :
         Real.sin θ = 2 * Real.sin (θ / 2) * Real.cos (θ / 2) := by
-      rw [show θ = 2 * (θ / 2) by ring, Real.sin_two_mul]
+      calc
+        Real.sin θ = Real.sin (2 * (θ / 2)) := by congr 1; ring
+        _ = 2 * Real.sin (θ / 2) * Real.cos (θ / 2) := by
+          rw [Real.sin_two_mul]
     have hcosDouble :
         Real.cos θ = 2 * Real.cos (θ / 2) ^ 2 - 1 := by
-      rw [show θ = 2 * (θ / 2) by ring, Real.cos_two_mul]
+      calc
+        Real.cos θ = Real.cos (2 * (θ / 2)) := by congr 1; ring
+        _ = 2 * Real.cos (θ / 2) ^ 2 - 1 := by
+          rw [Real.cos_two_mul]
+    have hcosHalfNe : Real.cos (θ / 2) ≠ 0 := by
+      intro hc
+      have hsinZero : Real.sin θ = 0 := by rw [hsinDouble, hc]; ring
+      rw [hsinZero] at hThetaPos
+      norm_num at hThetaPos
     simp [cosseratSO3LeftJacobianInverseCoefficient, hθ]
     rw [hsinDouble, hcosDouble]
-    field_simp [hθ, hx, hsine]
-    ring
-  rw [cosseratSO3LeftJacobianInverseCoefficient, continuousAt_update_same]
-  exact hLimit.congr' hCoefficientEq
+    field_simp [hθ, hx, hsine, hcosHalfNe]
+    ring_nf
+  change ContinuousAt
+    (Function.update
+      (fun x : ℝ => 1 / x ^ 2 - (1 + Real.cos x) / (2 * x * Real.sin x))
+      0 (1 / 12 : ℝ)) 0
+  rw [continuousAt_update_same]
+  exact hLimit.congr' hCoefficientEq.symm
 
 /-- The inverse-Jacobian candidate using the piecewise coefficient, whose
 zero-angle value is assigned to the analytic removable limit 1/12. -/
