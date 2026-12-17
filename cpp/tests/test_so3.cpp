@@ -17,6 +17,36 @@ int main() {
       for(std::size_t i=0;i<9;++i) error=std::max(error,std::abs(r[i]-reconstructed[i]));
       if(error>2e-12) throw std::runtime_error("exp/log round-trip error");
     }
+    const Vec3 rodrigues_cases[]={{0.2,-0.4,0.1},{-1.1,0.3,0.7},{2.4,-0.2,0.1}};
+    for(const auto& v:rodrigues_cases) {
+      const double theta=norm(v);
+      const Mat3 k=skew(v), k2=multiply(k,k);
+      const double a=std::sin(theta)/theta;
+      const double b=(1.0-std::cos(theta))/(theta*theta);
+      Mat3 expected=identity3();
+      const Mat3 actual=exp_so3(v);
+      double error=0;
+      for(std::size_t i=0;i<9;++i) {
+        expected[i]+=a*k[i]+b*k2[i];
+        error=std::max(error,std::abs(actual[i]-expected[i]));
+      }
+      if(error>2e-14) throw std::runtime_error("exp does not match Rodrigues coefficients");
+    }
+    {
+      const Vec3 v={1e-9,-2e-9,3e-9};
+      const double theta=norm(v), theta2=theta*theta;
+      const Mat3 k=skew(v), k2=multiply(k,k);
+      const double a=1.0-theta2/6.0+theta2*theta2/120.0;
+      const double b=0.5-theta2/24.0+theta2*theta2/720.0;
+      Mat3 expected=identity3();
+      const Mat3 actual=exp_so3(v);
+      double error=0;
+      for(std::size_t i=0;i<9;++i) {
+        expected[i]+=a*k[i]+b*k2[i];
+        error=std::max(error,std::abs(actual[i]-expected[i]));
+      }
+      if(error>2e-16) throw std::runtime_error("small-angle exp does not match its Taylor coefficients");
+    }
     const Mat3 j0=left_jacobian_so3({0,0,0});
     const Mat3 identity=identity3();
     if(j0!=identity) throw std::runtime_error("left Jacobian at zero is not identity");
