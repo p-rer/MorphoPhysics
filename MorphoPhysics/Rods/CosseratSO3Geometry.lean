@@ -3448,8 +3448,13 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
         (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
         (p := fun θ => θ / 2 ≠ 0)
         (fun θ hθ => div_ne_zero hθ (by norm_num))
-  have hNumerator :=
-    cosseratSO3InverseJacobianTaylorNumerator_ratio.comp hhalf
+  have hNumerator :
+      Filter.Tendsto
+        (fun θ : ℝ =>
+          cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3)
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 3 : ℝ)) := by
+    simpa only [Function.comp_apply] using
+      cosseratSO3InverseJacobianTaylorNumerator_ratio.comp hhalf
   have hSine :=
     Real.tendsto_sin_div_nhdsNE_zero.comp hhalf
   have hDenominator :
@@ -3464,12 +3469,7 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
             (4 * (Real.sin (θ / 2) / (θ / 2))))
         (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 12 : ℝ)) := by
     have htemp := hNumerator.div hDenominator (by norm_num)
-    change Filter.Tendsto
-      (fun θ : ℝ =>
-        (cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3) /
-          (4 * (Real.sin (θ / 2) / (θ / 2))))
-      (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 12 : ℝ)) at htemp
-    exact htemp
+    convert htemp using 1 <;> norm_num
   have hSinePositive :
       ∀ᶠ θ in nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}, 0 < Real.sin (θ / 2) / (θ / 2) :=
     hSine.eventually (Ioi_mem_nhds (by norm_num))
