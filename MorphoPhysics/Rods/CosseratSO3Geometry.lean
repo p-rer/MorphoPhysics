@@ -2635,6 +2635,33 @@ theorem cosseratSO3Exponential_matrix_eq_rodrigues
     _ = 1 + (Real.sin θ / θ) • K +
           ((1 - Real.cos θ) / θ ^ 2) • (K * K) := by abel
 
+/-- Matrix exponential fixed to the operator-norm algebra instance
+used by the exact Rodrigues theorem. Later analytic sections use this
+named map rather than re-elaborating the exponential under a different
+local matrix module instance. -/
+noncomputable def cosseratSO3MatrixExp
+    (A : Matrix (Fin 3) (Fin 3) ℝ) : Matrix (Fin 3) (Fin 3) ℝ :=
+  NormedSpace.exp A
+
+@[simp] theorem cosseratSO3MatrixExp_zero :
+    cosseratSO3MatrixExp (0 : Matrix (Fin 3) (Fin 3) ℝ) = 1 := by
+  simp [cosseratSO3MatrixExp]
+
+/-- Rodrigues formula for the named matrix exponential, with the exact
+same normed-algebra structure as the original series theorem. -/
+theorem cosseratSO3MatrixExp_hat_eq_rodrigues
+    (v : CosseratSO3Vector)
+    (hθ : cosseratSO3Angle v ≠ 0) :
+    cosseratSO3MatrixExp (cosseratSO3Hat v) =
+      1 +
+        (Real.sin (cosseratSO3Angle v) / cosseratSO3Angle v) •
+          cosseratSO3Hat v +
+        ((1 - Real.cos (cosseratSO3Angle v)) /
+          cosseratSO3Angle v ^ 2) •
+          (cosseratSO3Hat v * cosseratSO3Hat v) := by
+  simpa [cosseratSO3MatrixExp] using
+    cosseratSO3Exponential_matrix_eq_rodrigues v hθ
+
 end RodriguesExponential
 end
 
@@ -3331,14 +3358,14 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
     (v : CosseratSO3Vector)
     (hθ : cosseratSO3Angle v ≠ 0) :
     cosseratSO3PrincipalTraceCosineMatrix
-        (NormedSpace.exp (cosseratSO3Hat v)) =
+        (cosseratSO3MatrixExp (cosseratSO3Hat v)) =
       Real.cos (cosseratSO3Angle v) := by
   let θ := cosseratSO3Angle v
   have hθ' : θ ≠ 0 := by simpa [θ] using hθ
   have htrace :
-      Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) =
+      Matrix.trace (cosseratSO3MatrixExp (cosseratSO3Hat v)) =
         1 + 2 * Real.cos θ := by
-    rw [cosseratSO3Exponential_matrix_eq_rodrigues v hθ]
+    rw [cosseratSO3MatrixExp_hat_eq_rodrigues v hθ]
     simp only [Matrix.trace_add, Matrix.trace_one, Matrix.trace_smul,
       cosseratSO3Hat_trace, cosseratSO3Hat_mul_self_trace]
     simp only [smul_eq_mul, θ]
@@ -3346,7 +3373,7 @@ theorem cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
     field_simp [hθ']
     ring
   change (1 / 2 : ℝ) *
-      Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1 / 2 =
+      Matrix.trace (cosseratSO3MatrixExp (cosseratSO3Hat v)) - 1 / 2 =
         Real.cos (cosseratSO3Angle v)
   rw [htrace]
   dsimp [θ]
@@ -3358,16 +3385,16 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
     (v : CosseratSO3Vector)
     (hθ : cosseratSO3Angle v ≠ 0) :
     cosseratSO3PrincipalSkewCoordinatesCLM
-        (NormedSpace.exp (cosseratSO3Hat v)) =
+        (cosseratSO3MatrixExp (cosseratSO3Hat v)) =
       (Real.sin (cosseratSO3Angle v) / cosseratSO3Angle v) • v := by
   let θ := cosseratSO3Angle v
   let K := cosseratSO3Hat v
   let a := Real.sin θ / θ
   let b := (1 - Real.cos θ) / θ ^ 2
   have hRod :
-      NormedSpace.exp K = 1 + a • K + b • (K * K) := by
+      cosseratSO3MatrixExp K = 1 + a • K + b • (K * K) := by
     simpa [θ, K, a, b] using
-      cosseratSO3Exponential_matrix_eq_rodrigues v hθ
+      cosseratSO3MatrixExp_hat_eq_rodrigues v hθ
   have hKskew : Kᵀ = -K := by
     simpa [K] using cosseratSO3Hat_skew v
   have hK2symm : (K * K)ᵀ = K * K := by
@@ -3375,7 +3402,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
     simp
   have hSkew :
       (1 / 2 : ℝ) •
-        (NormedSpace.exp K - (NormedSpace.exp K)ᵀ) =
+        (cosseratSO3MatrixExp K - (cosseratSO3MatrixExp K)ᵀ) =
           a • K := by
     rw [hRod]
     simp only [Matrix.transpose_add, Matrix.transpose_smul,
@@ -3385,7 +3412,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_exponential
     ring
   change cosseratSO3PrincipalVeeCLM
       ((1 / 2 : ℝ) •
-        (NormedSpace.exp K - (NormedSpace.exp K)ᵀ)) = _
+        (cosseratSO3MatrixExp K - (cosseratSO3MatrixExp K)ᵀ)) = _
   rw [hSkew, map_smul, cosseratSO3PrincipalVeeCLM_hat]
 
 /-- The scalar axis-angle factor equals theta/sin(theta) on the
@@ -3413,7 +3440,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
     (v : CosseratSO3Vector)
     (hθπ : cosseratSO3Angle v < Real.pi) :
     cosseratSO3PrincipalLogMatrixExtension
-        (NormedSpace.exp (cosseratSO3Hat v)) = v := by
+        (cosseratSO3MatrixExp (cosseratSO3Hat v)) = v := by
   by_cases hzero : cosseratSO3Angle v = 0
   · have hv : v = 0 :=
       (cosseratSO3Angle_eq_zero_iff v).mp hzero
@@ -3421,9 +3448,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
     have hK : cosseratSO3Hat (0 : CosseratSO3Vector) = 0 := by
       ext i j
       fin_cases i <;> fin_cases j <;> simp [cosseratSO3Hat]
-    have hExp : NormedSpace.exp (cosseratSO3Hat (0 : CosseratSO3Vector)) =
+    have hExp : cosseratSO3MatrixExp (cosseratSO3Hat (0 : CosseratSO3Vector)) =
         (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
-      rw [hK, NormedSpace.exp_zero]
+      rw [hK, cosseratSO3MatrixExp_zero]
     have hCos :
         cosseratSO3PrincipalTraceCosineMatrix
           (1 : Matrix (Fin 3) (Fin 3) ℝ) = 1 := by
@@ -3458,9 +3485,9 @@ theorem cosseratSO3PrincipalLogMatrixExtension_exponential_eq
       (cosseratSO3Angle v) hθ hθπ
     change cosseratSO3PrincipalLogScale
         (cosseratSO3PrincipalTraceCosineMatrix
-          (NormedSpace.exp (cosseratSO3Hat v))) •
+          (cosseratSO3MatrixExp (cosseratSO3Hat v))) •
         cosseratSO3PrincipalSkewCoordinatesCLM
-          (NormedSpace.exp (cosseratSO3Hat v)) = v
+          (cosseratSO3MatrixExp (cosseratSO3Hat v)) = v
     rw [hCos, hScale, hCoords]
     ext i
     simp only [Pi.smul_apply, smul_eq_mul]
@@ -3526,9 +3553,9 @@ theorem cosseratSO3Exponential_mem_principalDomain
         (le_of_lt hθ) le_rfl hθπ
       simpa using h
     have htrace :
-        Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) =
+        Matrix.trace (cosseratSO3MatrixExp (cosseratSO3Hat v)) =
           1 + 2 * Real.cos (cosseratSO3Angle v) := by
-      rw [cosseratSO3Exponential_matrix_eq_rodrigues v (ne_of_gt hθ)]
+      rw [cosseratSO3MatrixExp_hat_eq_rodrigues v (ne_of_gt hθ)]
       simp only [Matrix.trace_add, Matrix.trace_one, Matrix.trace_smul,
         cosseratSO3Hat_trace, cosseratSO3Hat_mul_self_trace]
       simp only [smul_eq_mul]
@@ -3536,7 +3563,7 @@ theorem cosseratSO3Exponential_mem_principalDomain
       field_simp [ne_of_gt hθ]
       ring
     change -1 < Matrix.trace
-      (NormedSpace.exp (cosseratSO3Hat v))
+      (cosseratSO3MatrixExp (cosseratSO3Hat v))
     rw [htrace]
     linarith
 
@@ -3555,12 +3582,12 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq
         Real.cos (cosseratSO3Angle v) := by
     have h := cosseratSO3PrincipalTraceCosineMatrix_exponential_eq_cos
       v (ne_of_gt hθ)
-    change (Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1) / 2 =
+    change (Matrix.trace (cosseratSO3MatrixExp (cosseratSO3Hat v)) - 1) / 2 =
       Real.cos (cosseratSO3Angle v)
     calc
-      (Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1) / 2 =
+      (Matrix.trace (cosseratSO3MatrixExp (cosseratSO3Hat v)) - 1) / 2 =
           (1 / 2 : ℝ) *
-            Matrix.trace (NormedSpace.exp (cosseratSO3Hat v)) - 1 / 2 := by
+            Matrix.trace (cosseratSO3MatrixExp (cosseratSO3Hat v)) - 1 / 2 := by
               ring
       _ = Real.cos (cosseratSO3Angle v) := h
   have hAngle :
@@ -3649,12 +3676,12 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
     (v eta : CosseratSO3Vector)
     (a b : ℝ)
     (hExp :
-      NormedSpace.exp (cosseratSO3Hat v) =
+      cosseratSO3MatrixExp (cosseratSO3Hat v) =
         1 + a • cosseratSO3Hat v +
           b • (cosseratSO3Hat v * cosseratSO3Hat v)) :
     cosseratSO3PrincipalSkewCoordinatesCLM
         (cosseratSO3Hat eta *
-          NormedSpace.exp (cosseratSO3Hat v)) =
+          cosseratSO3MatrixExp (cosseratSO3Hat v)) =
       (1 - b * cosseratSO3SquaredAngle v) • eta +
         (-(a / 2)) • cosseratSO3Cross v eta +
         (-(b / 2)) •
@@ -3662,9 +3689,9 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
   let U := cosseratSO3Hat eta
   let K := cosseratSO3Hat v
   let K2 := K * K
-  let E := NormedSpace.exp K
+  let E := cosseratSO3MatrixExp K
   have hE : E = 1 + a • K + b • K2 := by
-    change NormedSpace.exp K = 1 + a • K + b • (K * K)
+    change cosseratSO3MatrixExp K = 1 + a • K + b • (K * K)
     simpa [K] using hExp
   have hKskew : Kᵀ = -K := by
     simpa [K] using cosseratSO3Hat_skew v
@@ -3683,7 +3710,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
       U * E + Eᵀ * U =
         2 • U + a • (U * K - K * U) +
           b • (U * K2 + K2 * U) := by
-    rw [hE, hET]
+    rw [hET, hE]
     ext i j
     simp [U, K, K2, Matrix.mul_apply, Matrix.smul_apply,
       Matrix.add_apply, Matrix.sub_apply, Fin.sum_univ_succ]
@@ -3735,7 +3762,7 @@ theorem cosseratSO3PrincipalSkewCoordinatesCLM_worldLeft
   rw [hTranspose]
   simp only [sub_neg_eq_add]
   rw [hHalf]
-  simp only [map_add, map_smul, cosseratSO3PrincipalVeeCLM_hat]
+  simp [U, map_add, map_smul, cosseratSO3PrincipalVeeCLM_hat]
 
 /-- The ambient half-trace derivative in a world-left tangent direction
 is minus the first Rodrigues coefficient times the coordinate dot product. -/
@@ -3743,16 +3770,16 @@ theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
     (v eta : CosseratSO3Vector)
     (a b : ℝ)
     (hExp :
-      NormedSpace.exp (cosseratSO3Hat v) =
+      cosseratSO3MatrixExp (cosseratSO3Hat v) =
         1 + a • cosseratSO3Hat v +
           b • (cosseratSO3Hat v * cosseratSO3Hat v)) :
     cosseratSO3PrincipalTraceCosineMatrixCLM
         (cosseratSO3Hat eta *
-          NormedSpace.exp (cosseratSO3Hat v)) =
+          cosseratSO3MatrixExp (cosseratSO3Hat v)) =
       -a * cosseratSO3Dot v eta := by
   let U := cosseratSO3Hat eta
   let K := cosseratSO3Hat v
-  have hRod : NormedSpace.exp K =
+  have hRod : cosseratSO3MatrixExp K =
       1 + a • K + b • (K * K) := by
     simpa [K] using hExp
   have hMulSmul (c : ℝ) (A : Matrix (Fin 3) (Fin 3) ℝ) :
@@ -3772,7 +3799,7 @@ theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
       Matrix.trace (U * (K * K)) = 0 := by
     simpa [U, K] using cosseratSO3Hat_mul_hat_square_trace_zero v eta
   have hTrace :
-      Matrix.trace (U * NormedSpace.exp K) =
+      Matrix.trace (U * cosseratSO3MatrixExp K) =
         -2 * a * cosseratSO3Dot v eta := by
     rw [hRod, Matrix.mul_add, Matrix.mul_add, Matrix.mul_one]
     rw [hMulSmul a K, hMulSmul b (K * K)]
@@ -3781,7 +3808,7 @@ theorem cosseratSO3PrincipalTraceCosineMatrixCLM_worldLeft
     ring
   change (1 / 2 : ℝ) *
       Matrix.trace (cosseratSO3Hat eta *
-        NormedSpace.exp (cosseratSO3Hat v)) = _
+        cosseratSO3MatrixExp (cosseratSO3Hat v)) = _
   rw [hTrace]
   ring
 
@@ -3796,15 +3823,15 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
     (hθπ : cosseratSO3Angle v < Real.pi) :
     HasFDerivAt cosseratSO3PrincipalLogMatrixExtension
       (cosseratSO3PrincipalLogMatrixExtensionFDeriv
-        (NormedSpace.exp (cosseratSO3Hat v)))
-      (NormedSpace.exp (cosseratSO3Hat v)) ∧
+        (cosseratSO3MatrixExp (cosseratSO3Hat v)))
+      (cosseratSO3MatrixExp (cosseratSO3Hat v)) ∧
     cosseratSO3PrincipalLogMatrixExtensionFDeriv
-        (NormedSpace.exp (cosseratSO3Hat v))
+        (cosseratSO3MatrixExp (cosseratSO3Hat v))
         (cosseratSO3Hat eta *
-          NormedSpace.exp (cosseratSO3Hat v)) =
+          cosseratSO3MatrixExp (cosseratSO3Hat v)) =
       cosseratSO3LeftJacobianInverseCandidate v eta := by
   let θ := cosseratSO3Angle v
-  let E := NormedSpace.exp (cosseratSO3Hat v)
+  let E := cosseratSO3MatrixExp (cosseratSO3Hat v)
   let H := cosseratSO3Hat eta * E
   let a := Real.sin θ / θ
   let b := (1 - Real.cos θ) / θ ^ 2
@@ -3825,7 +3852,7 @@ theorem cosseratSO3PrincipalLogMatrixExtension_fderiv_worldLeft_exp
       E = 1 + a • cosseratSO3Hat v +
         b • (cosseratSO3Hat v * cosseratSO3Hat v) := by
     simpa [E, a, b, θ] using
-      cosseratSO3Exponential_matrix_eq_rodrigues v hθne
+      cosseratSO3MatrixExp_hat_eq_rodrigues v hθne
   have hCos :
       cosseratSO3PrincipalTraceCosineMatrix E = Real.cos θ := by
     simpa [E, θ] using
