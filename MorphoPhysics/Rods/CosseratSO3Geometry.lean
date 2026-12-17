@@ -3454,8 +3454,18 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
         (fun θ : ℝ =>
           cosseratSO3InverseJacobianTaylorNumerator (θ / 2) / (θ / 2) ^ 3)
         (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (𝓝 (1 / 3 : ℝ)) := by
-    simpa only [Function.comp_apply] using
+    have hcomp :=
       cosseratSO3InverseJacobianTaylorNumerator_ratio.comp hhalf
+    have hFunctions :
+        ((fun x : ℝ =>
+            cosseratSO3InverseJacobianTaylorNumerator x / x ^ 3) ∘
+          (fun θ : ℝ => θ / 2)) =ᶠ[nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}]
+          (fun θ : ℝ =>
+            cosseratSO3InverseJacobianTaylorNumerator (θ / 2) /
+              (θ / 2) ^ 3) := by
+      filter_upwards [] with θ
+      rfl
+    exact hFunctions.congr' hcomp
   have hSine :=
     Real.tendsto_sin_div_nhdsNE_zero.comp hhalf
   have hDenominator :
