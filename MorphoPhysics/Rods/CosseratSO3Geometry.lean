@@ -1896,6 +1896,89 @@ theorem cosseratSO3_cayleyHamilton
       abel
     _ = 0 := hEval'
 
+/-- The square of the skew part of a proper three-dimensional
+rotation is determined by its trace. This is the matrix identity needed
+to reconstruct the Rodrigues formula from the principal logarithm. -/
+theorem cosseratSO3PrincipalSkewPart_mul_self
+    (rotation : CosseratSO3) :
+    cosseratSO3PrincipalSkewPart rotation *
+        cosseratSO3PrincipalSkewPart rotation =
+      ((1 + cosseratSO3PrincipalTraceCosine rotation) / 2) •
+        (rotation.val + Matrix.transpose rotation.val -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+  let M := rotation.val
+  let MT := Matrix.transpose M
+  let t := Matrix.trace M
+  let c := cosseratSO3PrincipalTraceCosine rotation
+  let S := cosseratSO3PrincipalSkewPart rotation
+  have hProperty :=
+    (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property)
+  have hOrth : M * MT = 1 :=
+    (Matrix.mem_orthogonalGroup_iff.mp hProperty.1)
+  have hOrthT : MT * M = 1 :=
+    (Matrix.mem_orthogonalGroup_iff'.mp hProperty.1)
+  have hCayley := cosseratSO3_cayleyHamilton rotation
+  have hRightRaw := congrArg (fun A : Matrix (Fin 3) (Fin 3) ℝ => A * MT) hCayley
+  have hRight :
+      M ^ 2 - t • M + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - MT = 0 := by
+    simpa [t, Matrix.sub_mul, Matrix.add_mul, smul_mul_assoc,
+      Matrix.mul_assoc, pow_succ, hOrth] using hRightRaw
+  have hLeftRaw := congrArg Matrix.transpose hRight
+  have hLeft :
+      MT ^ 2 - t • MT + t • (1 : Matrix (Fin 3) (Fin 3) ℝ) - M = 0 := by
+    simpa [MT, Matrix.transpose_sub, Matrix.transpose_add,
+      Matrix.transpose_smul, Matrix.transpose_one,
+      Matrix.transpose_mul, Matrix.transpose_transpose, pow_two] using hLeftRaw
+  have hCombined :
+      M ^ 2 + MT ^ 2 -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) =
+        (t + 1) •
+          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    module
+  have hSkewExpand :
+      (M - MT) * (M - MT) =
+        M ^ 2 + MT ^ 2 -
+          (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) := by
+    simp [Matrix.mul_sub, Matrix.sub_mul, Matrix.mul_assoc,
+      hOrth, hOrthT, pow_two]
+  have hSkewProduct :
+      S * S =
+        (1 / 4 : ℝ) •
+          (M ^ 2 + MT ^ 2 -
+            (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    change
+      ((1 / 2 : ℝ) • (M - MT)) *
+          ((1 / 2 : ℝ) • (M - MT)) = _
+    calc
+      _ = (1 / 4 : ℝ) • ((M - MT) * (M - MT)) := by
+        rw [smul_mul_assoc, mul_smul_comm, smul_smul]
+        norm_num
+      _ = _ := congrArg
+        (fun A : Matrix (Fin 3) (Fin 3) ℝ => (1 / 4 : ℝ) • A)
+        hSkewExpand
+  have htc : t = 2 * c + 1 := by
+    dsimp [c, t, cosseratSO3PrincipalTraceCosine]
+    ring
+  change S * S =
+    ((1 + c) / 2) •
+      (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))
+  calc
+    S * S =
+        (1 / 4 : ℝ) •
+          (M ^ 2 + MT ^ 2 -
+            (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) :=
+      hSkewProduct
+    _ = (1 / 4 : ℝ) •
+        ((t + 1) •
+          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ))) := by
+      rw [hCombined]
+    _ = ((1 + c) / 2) •
+        (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+      apply congrArg (fun a : ℝ =>
+        a • (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)))
+      rw [htc]
+      ring
+
 /-- The half-trace cosine belongs to (-1, 1] on the declared principal
 domain. The lower bound is exactly the exclusion of the π cut locus. -/
 theorem cosseratSO3PrincipalTraceCosine_mem_Ioc
