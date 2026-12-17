@@ -1802,7 +1802,7 @@ theorem cosseratSO3_charpoly_self_reciprocal
   let M := rotation.val
   have hProperty :=
     (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property)
-  have hOrthogonal : M * Mᵀ = 1 :=
+  have hOrthogonal : M * Matrix.transpose M = 1 :=
     (Matrix.mem_orthogonalGroup_iff.mp hProperty.1)
   have hdet : M.det = 1 := hProperty.2
   have hUnitDet : IsUnit M.det := by
@@ -1858,8 +1858,8 @@ theorem cosseratSO3_charpoly_coeff_three
   have hdeg :
       rotation.val.charpoly.natDegree = 3 := by
     simpa using Matrix.charpoly_natDegree_eq_dim rotation.val
-  rw [← hdeg]
-  exact (Matrix.charpoly_monic rotation.val).coeff_natDegree
+  simpa only [hdeg] using
+    (Matrix.charpoly_monic rotation.val).coeff_natDegree
 
 /-- Cayley-Hamilton specialized to a proper three-dimensional
 rotation, with the reciprocal characteristic-polynomial coefficients
@@ -1888,8 +1888,13 @@ theorem cosseratSO3_cayleyHamilton
         t • M + (-t) • M ^ 2 + (1 : ℝ) • M ^ 3 = 0 := by
     simpa [t, Finset.sum_range_succ, hCoeff0, hCoeff1,
       hCoeff2, hCoeff3, pow_zero, pow_one] using hEval
-  change M ^ 3 - t • M ^ 2 + t • M - 1 = 0
-  module
+  calc
+    M ^ 3 - t • M ^ 2 + t • M - 1 =
+        (-1 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+          t • M + (-t) • M ^ 2 + (1 : ℝ) • M ^ 3 := by
+      simp only [sub_eq_add_neg, neg_smul, one_smul]
+      abel
+    _ = 0 := hEval'
 
 /-- The half-trace cosine belongs to (-1, 1] on the declared principal
 domain. The lower bound is exactly the exclusion of the π cut locus. -/
