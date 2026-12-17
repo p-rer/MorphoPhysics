@@ -30,6 +30,7 @@ namespace MorphoPhysics.Rods
 
 open Finset.HasAntidiagonal
 open Filter Set
+open scoped Topology
 
 noncomputable section
 
@@ -3346,7 +3347,6 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
     funext x
     change deriv (fun x : ℝ => Real.sin x - x * Real.cos x) x = _
     simp [deriv_sub, deriv_mul]
-    ring
   have hD2 :
       deriv (fun x : ℝ => x * Real.sin x) =
         fun x => Real.sin x + x * Real.cos x := by
@@ -3373,14 +3373,15 @@ private theorem cosseratSO3InverseJacobianTaylorNumerator_ratio :
       taylorWithinEval f 3 univ 0 = fun x => x ^ 3 / 3 := by
     funext x
     rw [taylor_within_apply]
-    simp [iteratedDerivWithin_univ, iteratedDeriv_eq_iterate,
-      Function.iterate_succ_apply, hIter1, hIter2, hIter3, f,
-      cosseratSO3InverseJacobianTaylorNumerator]
+    simp [iteratedDerivWithin_univ, iteratedDeriv_zero,
+      hIter1, hIter2, hIter3, f,
+      cosseratSO3InverseJacobianTaylorNumerator,
+      Real.sin_zero, Real.cos_zero] <;> ring
   have hSmooth : ContDiff ℝ 3 f := by
     fun_prop [f, cosseratSO3InverseJacobianTaylorNumerator]
   have hTaylor :=
     Real.taylor_tendsto (convex_univ : Convex ℝ (Set.univ : Set ℝ))
-      (mem_univ (0 : ℝ)) hSmooth
+      (mem_univ (0 : ℝ)) hSmooth.contDiffOn
   have hRemainder :
       Filter.Tendsto
         (fun x : ℝ => (f x - x ^ 3 / 3) / x ^ 3)
@@ -3408,8 +3409,11 @@ theorem cosseratSO3LeftJacobianInverseCoefficient_continuousAt_zero :
       Filter.Tendsto (fun θ : ℝ => θ / 2)
         (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) := by
     rw [tendsto_nhdsWithin_iff]
+    have hid : Filter.Tendsto (fun θ : ℝ => θ)
+        (nhdsWithin (0 : ℝ) {x : ℝ | x ≠ 0}) (nhds (0 : ℝ)) :=
+      tendsto_nhdsWithin_of_tendsto_nhds (by fun_prop)
     constructor
-    · exact (tendsto_id.mono_left nhdsWithin_le_nhds).div_const 2
+    · simpa using hid.div_const 2
     · exact eventually_nhdsWithin_of_forall
         (s := {x : ℝ | x ≠ 0}) (a := (0 : ℝ))
         (p := fun θ => θ / 2 ≠ 0)
@@ -4307,7 +4311,7 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
             (Real.sin θ / θ) • ((θ / Real.sin θ) • S) +
             ((1 - Real.cos θ) / θ ^ 2) •
               ((θ / Real.sin θ) ^ 2 • (S * S)) := by
-        rw [hLogHat, hLogHatSquare]
+        rw [hLogHatSquare, hLogHat]
       _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
             (1 / (1 + Real.cos θ)) • (S * S) := by
         rw [smul_smul, smul_smul, hFirst, hSecond]
