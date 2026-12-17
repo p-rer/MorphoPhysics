@@ -4010,6 +4010,140 @@ theorem cosseratSO3PrincipalLogValue_exponential_eq_of_lt_pi
       lt_of_le_of_ne (cosseratSO3Angle_nonneg v) (Ne.symm hzero)
     exact cosseratSO3PrincipalLogValue_exponential_eq v hθ hθπ
 
+/-- Reconstruct a principal-domain rotation from its normalized
+skew part. This is the algebraic identity needed for the converse
+logarithm/exponential law. -/
+theorem cosseratSO3PrincipalSkewPart_reconstruction
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    rotation.val =
+      (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+        cosseratSO3PrincipalSkewPart rotation +
+        (1 / (1 + cosseratSO3PrincipalTraceCosine rotation)) •
+          (cosseratSO3PrincipalSkewPart rotation *
+            cosseratSO3PrincipalSkewPart rotation) := by
+  let M := rotation.val
+  let MT := Matrix.transpose M
+  let c := cosseratSO3PrincipalTraceCosine rotation
+  let S := cosseratSO3PrincipalSkewPart rotation
+  have hc : -1 < c :=
+    (cosseratSO3PrincipalTraceCosine_mem_Ioc rotation hDomain).1
+  have hden : 1 + c ≠ 0 := by linarith
+  have hSquare := cosseratSO3PrincipalSkewPart_mul_self rotation
+  have hScaled :
+      (1 / (1 + c) : ℝ) • (S * S) =
+        (1 / 2 : ℝ) •
+          (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) := by
+    rw [hSquare, smul_smul]
+    congr 1
+    field_simp [hden]
+    <;> ring
+  have hLinear :
+      (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+          (1 / 2 : ℝ) • (M - MT) +
+          (1 / 2 : ℝ) •
+            (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) = M := by
+    ext i j
+    simp [Matrix.add_apply, Matrix.sub_apply, Matrix.smul_apply]
+    ring
+  calc
+    M =
+        (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+          (1 / 2 : ℝ) • (M - MT) +
+          (1 / 2 : ℝ) •
+            (M + MT - (2 : ℝ) • (1 : Matrix (Fin 3) (Fin 3) ℝ)) :=
+      hLinear.symm
+    _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
+          (1 / (1 + c) : ℝ) • (S * S) := by
+      dsimp [S]
+      rw [← hScaled]
+
+/-- On the entire open principal-logarithm domain, exponentiating the
+concrete logarithm recovers the original proper rotation. The zero-angle
+case uses the trace-three characterization of the identity; the
+nonzero-angle case follows from Rodrigues and the skew-part reconstruction
+identity above. -/
+theorem cosseratSO3PrincipalLogValue_exponential_eq_rotation
+    (rotation : CosseratSO3)
+    (hDomain : cosseratSO3PrincipalDomain rotation) :
+    cosseratSO3MatrixExp
+        (cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain)) =
+      rotation.val := by
+  let θ := cosseratSO3PrincipalAngle rotation
+  let S := cosseratSO3PrincipalSkewPart rotation
+  by_cases hzero : θ = 0
+  · have hTrace : Matrix.trace rotation.val = 3 := by
+      exact (cosseratSO3PrincipalAngle_eq_zero_iff rotation).mp
+        (by simpa [θ] using hzero)
+    have hRotation : rotation.val =
+        (1 : Matrix (Fin 3) (Fin 3) ℝ) :=
+      cosseratSO3_eq_one_of_trace_eq_three rotation hTrace
+    have hLog :
+        cosseratSO3PrincipalLogValue rotation hDomain = 0 :=
+      cosseratSO3PrincipalLogValue_eq_zero_of_angle_eq_zero
+        rotation hDomain (by simpa [θ] using hzero)
+    rw [hLog, cosseratSO3Hat_zero, cosseratSO3MatrixExp_zero, hRotation]
+  · have hθpos : 0 < θ := by
+      exact lt_of_le_of_ne
+        (by simpa [θ] using cosseratSO3PrincipalAngle_nonneg rotation)
+        (Ne.symm hzero)
+    have hθpi : θ < Real.pi := by
+      simpa [θ] using cosseratSO3PrincipalAngle_lt_pi rotation hDomain
+    have hSinPos : 0 < Real.sin θ :=
+      Real.sin_pos_of_pos_of_lt_pi hθpos hθpi
+    have hSinNe : Real.sin θ ≠ 0 := ne_of_gt hSinPos
+    have hAngle :
+        cosseratSO3Angle
+            (cosseratSO3PrincipalLogValue rotation hDomain) = θ := by
+      simpa [θ] using cosseratSO3PrincipalLogValue_angle_eq rotation hDomain
+    have hLogHat :
+        cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) =
+          (θ / Real.sin θ) • S := by
+      simpa [θ, S] using
+        cosseratSO3PrincipalLogValue_hat_eq_formula
+          rotation hDomain (by simpa [θ] using hzero)
+    have hLogHatSquare :
+        cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) *
+          cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain) =
+          (θ / Real.sin θ) ^ 2 • (S * S) := by
+      rw [hLogHat, smul_mul_assoc, mul_smul_comm, smul_smul]
+    have hRodrigues := cosseratSO3MatrixExp_hat_eq_rodrigues
+      (cosseratSO3PrincipalLogValue rotation hDomain)
+      (by rw [hAngle]; exact hzero)
+    rw [hAngle, hLogHat, hLogHatSquare] at hRodrigues
+    have hFirst :
+        Real.sin θ / θ * (θ / Real.sin θ) = 1 := by
+      field_simp [hzero, hSinNe]
+    have hDen : 1 + Real.cos θ ≠ 0 := by
+      have hcos := cosseratSO3PrincipalAngle_cos rotation hDomain
+      rw [← hcos]
+      exact ne_of_gt (by linarith [((cosseratSO3PrincipalTraceCosine_mem_Ioc
+        rotation hDomain).1)])
+    have hSecond :
+        (1 - Real.cos θ) / θ ^ 2 * (θ / Real.sin θ) ^ 2 =
+          1 / (1 + Real.cos θ) := by
+      field_simp [hzero, hSinNe, hDen]
+      nlinarith [Real.sin_sq_add_cos_sq θ]
+    have hReconstruction :
+        rotation.val =
+          (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
+            (1 / (1 + Real.cos θ)) • (S * S) := by
+      have hcos := cosseratSO3PrincipalAngle_cos rotation hDomain
+      simpa [S, ← hcos] using
+        cosseratSO3PrincipalSkewPart_reconstruction rotation hDomain
+    calc
+      cosseratSO3MatrixExp
+          (cosseratSO3Hat (cosseratSO3PrincipalLogValue rotation hDomain)) =
+        (1 : Matrix (Fin 3) (Fin 3) ℝ) +
+          (Real.sin θ / θ) • ((θ / Real.sin θ) • S) +
+          ((1 - Real.cos θ) / θ ^ 2) •
+            ((θ / Real.sin θ) ^ 2 • (S * S)) := hRodrigues
+      _ = (1 : Matrix (Fin 3) (Fin 3) ℝ) + S +
+            (1 / (1 + Real.cos θ)) • (S * S) := by
+        rw [smul_smul, smul_smul, hFirst, hSecond]
+        simp
+      _ = rotation.val := hReconstruction.symm
+
 /-- The principal logarithm composed with the exponential chart. Outside
 the open principal radius-pi ball the value is totalized to zero; this
 extension does not alter the local map at the identity. -/
