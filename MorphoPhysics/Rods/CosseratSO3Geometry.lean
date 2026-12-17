@@ -1793,6 +1793,77 @@ theorem cosseratSO3_trace_le_three
       exact cosseratSO3_diagonal_le_one rotation i
     _ = 3 := by norm_num
 
+/-- A proper rotation with trace three is the identity. The proof
+uses the orthogonal row-norm identities: equality in the diagonal bounds
+forces every diagonal entry to one, and then every off-diagonal entry
+vanishes. -/
+theorem cosseratSO3_eq_one_of_trace_eq_three
+    (rotation : CosseratSO3)
+    (hTrace : Matrix.trace rotation.val = 3) :
+    rotation.val = 1 := by
+  let M := rotation.val
+  have hdiag0 : M 0 0 = 1 := by
+    have hsum : M 0 0 + M 1 1 + M 2 2 = 3 := by
+      simpa [M, Matrix.trace] using hTrace
+    have h1 := cosseratSO3_diagonal_le_one rotation 1
+    have h2 := cosseratSO3_diagonal_le_one rotation 2
+    have h0 := cosseratSO3_diagonal_le_one rotation 0
+    linarith
+  have hdiag1 : M 1 1 = 1 := by
+    have hsum : M 0 0 + M 1 1 + M 2 2 = 3 := by
+      simpa [M, Matrix.trace] using hTrace
+    have h0 := cosseratSO3_diagonal_le_one rotation 0
+    have h2 := cosseratSO3_diagonal_le_one rotation 2
+    have h1 := cosseratSO3_diagonal_le_one rotation 1
+    linarith
+  have hdiag2 : M 2 2 = 1 := by
+    have hsum : M 0 0 + M 1 1 + M 2 2 = 3 := by
+      simpa [M, Matrix.trace] using hTrace
+    have h0 := cosseratSO3_diagonal_le_one rotation 0
+    have h1 := cosseratSO3_diagonal_le_one rotation 1
+    have h2 := cosseratSO3_diagonal_le_one rotation 2
+    linarith
+  have hOrth :
+      M * Matrix.transpose M = 1 :=
+    (Matrix.mem_orthogonalGroup_iff.mp
+      (Matrix.mem_specialOrthogonalGroup_iff.mp rotation.property).1)
+  have hRowNorm (i : Fin 3) :
+      ∑ j : Fin 3, M i j ^ 2 = 1 := by
+    have h := congrArg
+      (fun A : Matrix (Fin 3) (Fin 3) ℝ => A i i) hOrth
+    simpa [Matrix.mul_apply, Matrix.transpose_apply, pow_two] using h
+  have hRow0 :
+      M 0 0 ^ 2 + M 0 1 ^ 2 + M 0 2 ^ 2 = 1 := by
+    simpa [Fin.sum_univ_succ] using hRowNorm 0
+  have hRow1 :
+      M 1 0 ^ 2 + M 1 1 ^ 2 + M 1 2 ^ 2 = 1 := by
+    simpa [Fin.sum_univ_succ] using hRowNorm 1
+  have hRow2 :
+      M 2 0 ^ 2 + M 2 1 ^ 2 + M 2 2 ^ 2 = 1 := by
+    simpa [Fin.sum_univ_succ] using hRowNorm 2
+  have hOff01 : M 0 1 = 0 := by
+    rw [hdiag0] at hRow0
+    nlinarith [sq_nonneg (M 0 2)]
+  have hOff02 : M 0 2 = 0 := by
+    rw [hdiag0] at hRow0
+    nlinarith [sq_nonneg (M 0 1)]
+  have hOff10 : M 1 0 = 0 := by
+    rw [hdiag1] at hRow1
+    nlinarith [sq_nonneg (M 1 2)]
+  have hOff12 : M 1 2 = 0 := by
+    rw [hdiag1] at hRow1
+    nlinarith [sq_nonneg (M 1 0)]
+  have hOff20 : M 2 0 = 0 := by
+    rw [hdiag2] at hRow2
+    nlinarith [sq_nonneg (M 2 1)]
+  have hOff21 : M 2 1 = 0 := by
+    rw [hdiag2] at hRow2
+    nlinarith [sq_nonneg (M 2 0)]
+  ext i j
+  fin_cases i <;> fin_cases j <;>
+    simp [M, Matrix.one_apply, hdiag0, hdiag1, hdiag2,
+      hOff01, hOff02, hOff10, hOff12, hOff20, hOff21]
+
 /-- A proper three-dimensional rotation has a reciprocal
 characteristic polynomial. This is the coefficient-level SO(3)
 constraint obtained from det(R)=1 and R⁻¹=Rᵀ. -/
