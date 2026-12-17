@@ -3686,7 +3686,7 @@ theorem cosseratSO3PrincipalLogValueExpChart_hasFDerivAt_zero :
   have hOpen :
       IsOpen {v : CosseratSO3Vector |
         cosseratSO3Angle v < Real.pi} :=
-    isOpen_lt continuous_const cosseratSO3Angle_continuous
+    isOpen_lt cosseratSO3Angle_continuous continuous_const
   have hZero :
       cosseratSO3Angle (0 : CosseratSO3Vector) < Real.pi := by
     simp [cosseratSO3Angle, cosseratSO3SquaredAngle]
