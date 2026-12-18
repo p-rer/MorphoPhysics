@@ -196,7 +196,7 @@ def run_study() -> dict[str, object]:
         ))
 
     substep_reference_metrics, substep_reference = run_case(
-        temporal_nodes, 1.0 / 60.0, 8, 24, FINAL_TIME, *temporal_compliances
+        temporal_nodes, 1.0 / 60.0, 8, 12, FINAL_TIME, *temporal_compliances
     )
     substep_results = []
     for substeps in (1, 2, 4, 8):
@@ -221,6 +221,9 @@ def run_study() -> dict[str, object]:
             metrics, trajectory, iteration_reference, 1.0 / 60.0, 1.0 / 60.0
         ))
 
+    compliance_reference_metrics, compliance_reference = run_case(
+        temporal_nodes, 1.0 / 60.0, 4, 12, FINAL_TIME, *temporal_compliances
+    )
     compliance_results = []
     base_stretch, base_bend = temporal_compliances
     for parameter, factor in (
@@ -236,7 +239,7 @@ def run_study() -> dict[str, object]:
             "parameter": parameter,
             "factor": factor,
             **_attach_reference_error(
-                metrics, trajectory, iteration_reference, 1.0 / 60.0, 1.0 / 60.0
+                metrics, trajectory, compliance_reference, 1.0 / 60.0, 1.0 / 60.0
             ),
         })
 
@@ -261,6 +264,7 @@ def run_study() -> dict[str, object]:
         "substep_sensitivity": substep_results,
         "iteration_reference": iteration_reference_metrics,
         "iteration_sensitivity": iteration_results,
+        "compliance_reference": compliance_reference_metrics,
         "compliance_sensitivity": compliance_results,
         "interpretation": (
             "Trajectory errors use the stated discrete reference, not an exact continuum solution. "
