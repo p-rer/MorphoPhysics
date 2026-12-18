@@ -125,6 +125,47 @@ class CosseratDynamicsTests(unittest.TestCase):
             atol=2e-12,
         )
 
+    def test_block_ldlt_uses_symmetric_gram_update_for_ill_conditioned_spd_system(self):
+        rng = np.random.default_rng(123)
+        block_size = 6
+        factor = rng.normal(size=(block_size, block_size))
+        first_diagonal = factor @ factor.T + np.eye(block_size)
+        lower = 1e3 * rng.normal(size=(1, block_size, block_size))
+
+        # Construct a symmetric Schur complement with a small positive
+        # margin. The direct product L S^{-1} L^T has enough scale for its
+        # roundoff asymmetry to exceed the legacy absolute symmetry threshold.
+        old_multiplier = np.linalg.solve(
+            first_diagonal, lower[0].T
+        ).T
+        old_product = old_multiplier @ lower[0].T
+        old_schur = 0.1 * np.eye(block_size)
+        second_diagonal = (
+            0.5 * (old_product + old_product.T) + old_schur
+        )
+        diagonal = np.stack((first_diagonal, second_diagonal))
+
+        dense = np.zeros((2 * block_size, 2 * block_size))
+        dense[:block_size, :block_size] = first_diagonal
+        dense[block_size:, :block_size] = lower[0]
+        dense[:block_size, block_size:] = lower[0].T
+        dense[block_size:, block_size:] = second_diagonal
+        np.linalg.cholesky(dense)
+
+        legacy_schur = second_diagonal - old_product
+        legacy_asymmetry = float(
+            np.max(np.abs(legacy_schur - legacy_schur.T))
+        )
+        self.assertGreater(legacy_asymmetry, 1e-10)
+
+        rhs = rng.normal(size=2 * block_size)
+        result = solve_block_tridiagonal_spd(diagonal, lower, rhs)
+        reference = np.linalg.solve(dense, rhs)
+        np.testing.assert_allclose(
+            result.solution, reference, rtol=2e-7, atol=2e-8
+        )
+        self.assertLess(result.relative_residual, 1e-5)
+
     def test_block_tridiagonal_spectral_condition_matches_dense_reference(self):
         diagonal = np.stack((
             np.diag((4.0, 5.0)),
