@@ -175,6 +175,46 @@ def lumped_mass_properties(
     return RodMassProperties(masses, inertia).validated(len(dual_lengths))
 
 
+def lumped_mass_properties_variable_density(
+    rod: DiscreteCosseratRod,
+    *,
+    nodal_density: np.ndarray,
+    cross_section_area: float,
+    second_moments: tuple[float, float],
+) -> RodMassProperties:
+    """Row-sum lumped mass and sectional inertia for linearly interpolated density.
+
+    Density is linearly interpolated between adjacent nodes. Each element's
+    nodal contributions integrate rho(s) times the linear shape functions,
+    preserving the element's exact mass for a linear density field.
+    """
+    density_values = np.asarray(nodal_density, dtype=np.float64)
+    node_count = len(rod.rest_positions)
+    if density_values.shape != (node_count,) or not np.all(np.isfinite(density_values)):
+        raise ValueError("nodal_density must be finite with one value per rod node")
+    if np.any(density_values <= 0.0):
+        raise ValueError("nodal_density must be strictly positive")
+    if not np.isfinite(cross_section_area) or cross_section_area <= 0.0:
+        raise ValueError("cross_section_area must be finite and positive")
+    moments = np.asarray(second_moments, dtype=np.float64)
+    if moments.shape != (2,) or not np.all(np.isfinite(moments)) or np.any(moments <= 0.0):
+        raise ValueError("second_moments must contain two finite positive area moments")
+
+    sectional_moments = np.array((moments[0], moments[1], moments.sum()))
+    masses = np.zeros(node_count, dtype=np.float64)
+    inertia = np.zeros((node_count, 3, 3), dtype=np.float64)
+    for edge, length in enumerate(rod.rest_lengths):
+        rho_left = density_values[edge]
+        rho_right = density_values[edge + 1]
+        left_weight = length * (rho_left / 3.0 + rho_right / 6.0)
+        right_weight = length * (rho_left / 6.0 + rho_right / 3.0)
+        masses[edge] += cross_section_area * left_weight
+        masses[edge + 1] += cross_section_area * right_weight
+        inertia[edge] += np.diag(sectional_moments * left_weight)
+        inertia[edge + 1] += np.diag(sectional_moments * right_weight)
+    return RodMassProperties(masses, inertia).validated(node_count)
+
+
 def circular_section_properties(radius: float) -> tuple[float, tuple[float, float]]:
     if not np.isfinite(radius) or radius <= 0.0:
         raise ValueError("radius must be finite and positive")
