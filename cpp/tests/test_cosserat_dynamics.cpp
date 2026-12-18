@@ -415,7 +415,19 @@ void test_roundoff_residual_merit_fallback_matches_python_case() {
                 << result.diagnostics.maximum_linear_relative_residual
                 << " line_search_trials=" << result.diagnostics.line_search_trials
                 << " fallbacks="
-                << result.diagnostics.roundoff_residual_fallback_count << '\n';
+                << result.diagnostics.roundoff_residual_fallback_count
+                << " objective_ulp=" << result.diagnostics.last_objective_ulp
+                << " predicted_reduction=" << result.diagnostics.last_predicted_reduction
+                << " objective_difference=" << result.diagnostics.last_objective_difference
+                << " objective_difference_error="
+                << result.diagnostics.last_objective_difference_error
+                << " candidate_residual="
+                << result.diagnostics.last_candidate_residual_norm
+                << " residual_merit_bound="
+                << result.diagnostics.last_residual_merit_bound
+                << " step_length=" << result.diagnostics.last_step_length
+                << " directional_derivative="
+                << result.diagnostics.last_directional_derivative << '\n';
       throw std::runtime_error(
           "C++ residual-merit fallback failed the Python reference case");
     }
