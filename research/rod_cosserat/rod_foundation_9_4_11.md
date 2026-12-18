@@ -94,3 +94,36 @@ The Python and C++ constitutive layers now expose matching energy aggregates and
 The dynamic experiment runner now accepts independent axial, transverse-shear, bending, and twist stiffness scale factors. It also supports a linear nodal mass redistribution parameter constrained to preserve positive nodal masses and total lumped mass; the corresponding nodal rotary inertia is scaled consistently. The mass experiment is explicitly a controlled lumped-mass redistribution, not yet a continuum variable-density quadrature study. The parameter sensitivity runner compares each one-factor perturbation against a common baseline at the same mesh, timestep, and final physical time.
 
 The Python PR workflow includes a short parameter-sensitivity smoke run. The full experimental matrix remains a research run rather than a CI timing assertion. No numerical convergence result is claimed until the generated experiment output is inspected and compared across the prescribed mesh/time/material cases.
+
+
+## First reproducible CI study results
+
+Run: [Python PR checks #536](https://github.com/p-rer/MorphoPhysics/actions/runs/50193407993). Artifact: `cosserat-rod-foundation-study`. Conditions: physical final time 1/30 s; node counts 9, 17, 33; timesteps 1/120, 1/240, 1/480 s; the base material and initial field from `_build_case`. The selected spatial reference is the finest mesh that completed the full interval at the finest timestep, not an exact continuum solution.
+
+### Completion and nonlinear-solver observations
+
+- 9 nodes: all three timesteps completed.
+- 17 nodes: all three timesteps completed.
+- 33 nodes: 1/120 s failed at step 3 with `line_search_failed`; 1/240 s failed at step 5 with `line_search_failed`; 1/480 s completed all 16 steps.
+- At the two 33-node failures, final nonlinear residuals were respectively 6.73e-14 (relative 3.93e-9) and 7.94e-14 (relative 1.10e-8). Maximum linear relative residuals were 1.94e-14 and 5.15e-15. This localizes the observed failure to nonlinear globalization/convergence rather than an inaccurate linear solve; it does not yet identify the underlying cause.
+- Failed steps preserve the last valid state. The experiment runner records failure step, status, residuals, iteration count, and line-search trial count, then continues independent cases rather than discarding the entire study.
+
+### Refinement comparisons
+
+The 33-node, 1/480-s run completed and was selected as the discrete reference. At 1/480 s, the RMS position difference was 1.688e-3 m for 9 versus 33 nodes and 4.633e-4 m for 17 versus 33 nodes. The corresponding RMS orientation differences were 7.859e-3 rad and 1.812e-3 rad. This is consistent with decreasing discretization error under refinement for this case; it is not a proof of an asymptotic convergence order.
+
+At 9 nodes, RMS position differences relative to 1/480 s were 8.861e-4 m at 1/120 s and 2.961e-4 m at 1/240 s. At 17 nodes they were 9.260e-4 m and 3.098e-4 m. Halving the timestep reduced these measured differences in both meshes. The data contain only three timestep levels and one final-time/initial-condition setup; no general temporal order is claimed.
+
+### Material and mass sensitivity
+
+The one-factor study used 33 nodes, 1/480 s, and 1/30 s final time. All ten perturbations completed. Axial, transverse-shear, bending, and twist stiffnesses were independently scaled by 0.5 and 2.0. The mass experiment used linear nodal multipliers with gradients -0.5 and +0.5, normalized to preserve total lumped mass and scaling nodal rotary inertia by the same factor.
+
+These reported state differences are sensitivities relative to the baseline simulation, not errors against a known physical solution. The twist-only perturbations had negligible translational differences in this initially untwisted, straight configuration; this is expected from the chosen initial field and does not establish twist irrelevance in general geometries or coupled motions.
+
+### Independent-strand batch observation
+
+At 33 nodes and 1/480 s, both one-strand and four-strand independent batches completed all 16 steps. Four strands were executed sequentially and without inter-strand contact. The measured 236.6 ms/frame and 59.1 ms/strand-step are specific to this CI environment and are not general performance guarantees.
+
+### Remaining interpretation limits
+
+The 33-node failures at 1/120 and 1/240 s remain unresolved. The current results establish a reproducible failure boundary for this particular model, initialization, and solver configuration, not a general stability limit. The next investigation must inspect the Armijo objective decrease and nonlinear residual scaling at those failed steps, then vary one factor at a time (time step, stiffness, mass distribution, and rotation-coordinate scale) while preserving the last valid state. The lumped mass-gradient experiment is not a continuum variable-density quadrature validation. The native C++ nonlinear integrator is also not yet implemented; current C++ validation covers constitutive energy decomposition and existing native linear-system/assembly paths.
