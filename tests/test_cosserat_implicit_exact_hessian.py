@@ -8,8 +8,6 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodMassProperties,
     assemble_implicit_euler_newton_system,
 )
-from experiments.strand_dynamics.cosserat_exact_hessian import assemble_exact_hessian
-from experiments.strand_dynamics.cosserat_analytic import assemble_gauss_newton_hessian
 from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     assemble_exact_implicit_euler_hessian,
 )
@@ -163,9 +161,12 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         )
         fixed_increment = self.increment.copy()
         fixed_increment[0] = 0.0
+        fixed_state = self.state.copy()
+        fixed_state.linear_velocities[0] = 0.0
+        fixed_state.angular_velocities[0] = 0.0
         exact = assemble_exact_implicit_euler_hessian(
             self.rod,
-            self.state,
+            fixed_state,
             self.mass,
             self.dt,
             options=fixed_options,
