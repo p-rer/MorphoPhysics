@@ -273,14 +273,17 @@ Current verification after reverting the experimental fallback: [Python PR check
 
 ## Native nonlinear trajectory parity fixtures (2026-12-18)
 
-The C++ PR workflow now uses the same deterministic Cosserat fixture selection as the manual C++ workflow. It exports 12 small Newton systems (3, 5, and 8 nodes; two time steps; two seeds), plus the dedicated 33-node foundation system. The exporter emits trajectory references for four selected cases:
+The C++ PR workflow now uses deterministic Cosserat fixtures. It exports 12 small Newton systems (3, 5, and 8 nodes; two time steps; two seeds), plus a 9-node coupled variable-density case, a 5-node chart-failure case, and the dedicated 33-node foundation system. The exporter emits trajectory references for five selected cases:
 
 - 3 nodes, dt = 1/120 s, seed 1729: 3 steps.
 - 5 nodes, dt = 1/120 s, seed 1730: 3 steps.
 - 8 nodes, dt = 1/60 s, seed 1729: 3 steps.
+- 9 nodes, dt = 1/240 s, seed 1741: 4 steps; helical rest geometry, twisted material frames, symmetric off-diagonal positive-definite sectional stiffness, and linearly varying density.
 - 33 nodes, dt = 1/240 s: 8 steps.
 
-The native verifier compares positions, rotations, translational/angular velocities, simulation time, nonlinear residual, iteration and line-search counts, elastic/kinetic energies, and damping diagnostics against the Python trajectories. Both the PR and manual C++ workflows pass `--expected-trajectory-count 4`; the verifier fails when the generated trajectory count differs, so missing fixtures cannot silently skip trajectory parity.
+The native verifier compares positions, rotations, translational/angular velocities, simulation time, nonlinear residual, iteration and line-search counts, elastic/kinetic energies, and damping diagnostics against the Python trajectories. Both the PR and manual C++ workflows require `--expected-trajectory-count 5` and `--expected-failure-count 1`; missing trajectory or failure fixtures therefore cannot silently skip parity checks.
 
-This establishes short-trajectory parity for the selected fixtures, not parity over the full parameter space. Variable-density dynamic trajectories, off-diagonal constitutive coupling, broader rest curvature/twist families, and selected failure/rollback trajectory comparisons remain open.
+The chart-failure fixture uses a finite high angular velocity and a deliberately restrictive rotation-chart limit with one line-search trial. The Python exporter confirms `line_search_failed` and exact preservation of positions, rotations, both velocity fields, and time. The C++ verifier replays the same native input, checks the identical failure status, and checks exact state preservation. C++ PR checks #313 passed the build, all six CTest targets, Newton-system comparisons, five short trajectory comparisons, and the one failure/rollback comparison.
+
+This establishes parity for five selected short trajectories and one selected chart-boundary rollback case, not over the full parameter space. Other failure modes, broader material/rest-geometry families, and global solver robustness remain open.
 
