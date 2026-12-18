@@ -654,6 +654,16 @@ class CosseratFailureReportingTests(unittest.TestCase):
         self.assertEqual(metrics["failure_count"], 0)
         self.assertEqual(metrics["steps_completed"], metrics["steps"])
         self.assertGreaterEqual(metrics["roundoff_residual_fallback_count"], 1)
+        events = metrics["roundoff_residual_fallback_events"]
+        self.assertEqual(len(events), metrics["roundoff_residual_fallback_count"])
+        for event in events:
+            self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
+            self.assertLess(event["residual_after"], event["residual_before"])
+            self.assertLessEqual(event["residual_after"], event["residual_merit_bound"])
+            self.assertLessEqual(
+                abs(event["actual_reduction"]),
+                event["objective_difference_error_bound"],
+            )
         self.assertTrue(np.all(np.isfinite(state.positions)))
         self.assertTrue(np.all(np.isfinite(state.rotations)))
 
