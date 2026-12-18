@@ -143,7 +143,13 @@ void test_energy_gradient_and_gauss_newton() {
 }
 
 void test_mode_resolved_energy_components() {
-  const auto model = make_rod();
+  auto model = make_rod();
+  model.rest_positions = {{0,0,0}, {0,0,0.5}, {0,0,1.0}};
+  model.rest_rotations = {geometry::identity3(), geometry::identity3(), geometry::identity3()};
+  model.rest_lengths = {0.5, 0.5};
+  model.rest_shear = {{0,0,1}, {0,0,1}};
+  model.rest_relative_rotations = {geometry::identity3(), geometry::identity3()};
+  model.validate();
   const auto positions = model.rest_positions;
   const auto rotations = model.rest_rotations;
   const auto rest = rod::elastic_energy_components(model, positions, rotations);
