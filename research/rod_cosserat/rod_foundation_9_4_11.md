@@ -287,3 +287,11 @@ The chart-failure fixture uses a finite high angular velocity and a deliberately
 
 This establishes parity for five selected short trajectories and one selected chart-boundary rollback case, not over the full parameter space. Other failure modes, broader material/rest-geometry families, and global solver robustness remain open.
 
+## Exact elastic Hessian versus Gauss–Newton: adjacent reference comparison
+
+The repository already contains a matched-residual comparison in `experiments/strand_dynamics/run_cosserat_momentum_ablation.py`. It compares the exact discrete elastic Hessian and the Gauss–Newton Jacobian for the same spatial-momentum residual; the GN option changes the Jacobian, not the residual. The study covers 48 cases (3, 4, and 5 nodes; curved and twisted rest geometries; two time steps; four ablations), with 12 cases per ablation, 360 completed steps per ablation, and zero failures. For the matched-residual exact/GN pair, the exact-Hessian solve required at most one Newton iteration and the GN solve at most two. Maximum final-state differences against exact-Hessian reference were: position RMS (4.54\times10^{-11}) relative to rod length, orientation RMS (5.36\times10^{-9}) rad, linear-velocity RMS (2.46\times10^{-8}) relative, and angular-velocity RMS (1.58\times10^{-6}) relative.
+
+This is an adjacent reference result, not a direct solver comparison for the force-form implicit-Euler objective in `cosserat_dynamics.py`: the spatial-momentum residual includes configuration-dependent spatial inertia and uses a dense small-system Newton solve. It demonstrates the expected finite-tolerance relationship when only the elastic Jacobian approximation changes, but it does not validate substitution of an exact Hessian into the primary residual or establish large-system performance.
+
+The remaining exact-Hessian task for this PR is therefore narrowed to the primary implicit-Euler objective and its globalization/linear-solver choices. Any exact-Hessian path must account for the residual-weighted strain-curvature term and the SO(3) increment-chart curvature; because the resulting tangent can be indefinite away from rest, it cannot be sent to the current SPD-only block LDLT without a separate definiteness or trust-region strategy.
+
