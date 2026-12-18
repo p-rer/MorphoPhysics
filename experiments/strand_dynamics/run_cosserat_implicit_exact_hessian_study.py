@@ -16,12 +16,6 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodStepResult,
     implicit_euler_step,
 )
-from experiments.strand_dynamics.cosserat_exact_hessian import (
-    assemble_exact_hessian,
-)
-from experiments.strand_dynamics.cosserat_exact_hessian import (
-    assemble_exact_hessian,
-)
 from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     implicit_euler_exact_newton_reference_step,
 )
@@ -59,11 +53,11 @@ def _state_difference(
     position_scale = max(rest_length, np.finfo(np.float64).tiny)
     linear_velocity_scale = max(
         float(np.linalg.norm(reference.linear_velocities)),
-        1.0,
+        1e-12,
     )
     angular_velocity_scale = max(
         float(np.linalg.norm(reference.angular_velocities)),
-        1.0,
+        1e-12,
     )
     return {
         "position_rms_over_rest_length": float(
@@ -89,6 +83,11 @@ def _state_difference(
     }
 
 
+def _finite_or_none(value: float) -> float | None:
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
 def _diagnostics(result: RodStepResult, elapsed: float) -> dict[str, Any]:
     history = result.diagnostics.iteration_history
     eigenvalues = [
@@ -106,21 +105,26 @@ def _diagnostics(result: RodStepResult, elapsed: float) -> dict[str, Any]:
         "status": result.diagnostics.status,
         "iterations": result.diagnostics.iterations,
         "line_search_trials": result.diagnostics.line_search_trials,
-        "initial_residual": result.diagnostics.initial_residual,
-        "final_residual": result.diagnostics.final_residual,
-        "final_relative_residual": result.diagnostics.final_relative_residual,
+        "initial_residual": _finite_or_none(result.diagnostics.initial_residual),
+        "final_residual": _finite_or_none(result.diagnostics.final_residual),
+        "final_relative_residual": _finite_or_none(result.diagnostics.final_relative_residual),
         "maximum_linear_relative_residual":
-            result.diagnostics.maximum_linear_relative_residual,
+            _finite_or_none(result.diagnostics.maximum_linear_relative_residual),
         "minimum_exact_hessian_eigenvalue":
             min(eigenvalues) if eigenvalues else None,
         "maximum_exact_hessian_eigenvalue":
             max(maximum_eigenvalues) if maximum_eigenvalues else None,
         "exact_hessian_indefinite_observed": any(value < 0.0 for value in eigenvalues),
         "wall_seconds": elapsed,
-        "mechanical_energy_change": result.diagnostics.mechanical_energy_change,
-        "damping_dissipation_estimate":
-            result.diagnostics.damping_dissipation_estimate,
-        "external_work_estimate": result.diagnostics.external_work_estimate,
+        "mechanical_energy_change": _finite_or_none(
+            result.diagnostics.mechanical_energy_change
+        ),
+        "damping_dissipation_estimate": _finite_or_none(
+            result.diagnostics.damping_dissipation_estimate
+        ),
+        "external_work_estimate": _finite_or_none(
+            result.diagnostics.external_work_estimate
+        ),
     }
 
 
