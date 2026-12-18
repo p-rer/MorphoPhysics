@@ -688,13 +688,17 @@ class CosseratDynamicsTests(unittest.TestCase):
 
 
 class CosseratFailureReportingTests(unittest.TestCase):
-    def test_roundoff_limited_full_step_uses_residual_merit_fallback(self):
+    def test_roundoff_limited_full_step_completes_with_controlled_residual(self):
         from experiments.strand_dynamics.run_cosserat_dynamics import run_case
 
         metrics, state = run_case(33, 1.0 / 240.0, 1.0 / 30.0)
         self.assertEqual(metrics["failure_count"], 0)
         self.assertEqual(metrics["steps_completed"], metrics["steps"])
-        self.assertGreaterEqual(metrics["roundoff_residual_fallback_count"], 1)
+        self.assertLess(metrics["maximum_relative_nonlinear_residual"], 2e-9)
+        self.assertEqual(
+            metrics["roundoff_residual_fallback_count"],
+            len(metrics["roundoff_residual_fallback_events"]),
+        )
         events = metrics["roundoff_residual_fallback_events"]
         self.assertEqual(len(events), metrics["roundoff_residual_fallback_count"])
         for event in events:
