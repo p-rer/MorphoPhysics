@@ -237,6 +237,28 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             )
             and result.state.time == state.time
         )
+        history_keys = (
+            "iteration",
+            "status",
+            "residual_norm",
+            "relative_residual",
+            "step_length",
+            "line_search_trials",
+            "candidate_residual_norm",
+            "residual_merit_bound",
+            "exact_hessian_min_eigenvalue",
+            "exact_hessian_max_eigenvalue",
+        )
+        history_tail = [
+            {
+                key: _finite_or_none(entry[key])
+                if isinstance(entry.get(key), (float, np.floating))
+                else entry[key]
+                for key in history_keys
+                if key in entry
+            }
+            for entry in history[-8:]
+        ]
         return {
             "success": result.success,
             "status": result.diagnostics.status,
@@ -252,6 +274,7 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
                 result.diagnostics.final_relative_residual
             ),
             "negative_exact_hessian_iterations": negative_curvature_count,
+            "iteration_history_tail": history_tail,
             "rollback_preserved": (
                 rollback_preserved if not result.success else None
             ),
