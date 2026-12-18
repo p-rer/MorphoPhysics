@@ -694,6 +694,7 @@ struct StepDiagnostics {
   double linear_solve_time_seconds = 0.0;
   double line_search_time_seconds = 0.0;
   double total_time_seconds = 0.0;
+  std::size_t roundoff_residual_fallback_count = 0;
 };
 
 struct RodStepResult {
@@ -800,7 +801,8 @@ inline StepDiagnostics failed_diagnostics(
     double maximum_linear_relative_residual, std::size_t line_search_trials,
     double elastic_energy, double kinetic, double assembly_time = 0.0,
     double factorization_time = 0.0, double linear_solve_time = 0.0,
-    double line_search_time = 0.0, double total_time = 0.0) {
+    double line_search_time = 0.0, double total_time = 0.0,
+    std::size_t roundoff_residual_fallback_count = 0) {
   const double infinity = std::numeric_limits<double>::infinity();
   return {status, iterations,
           std::isnan(initial_residual) ? infinity : initial_residual,
@@ -809,7 +811,7 @@ inline StepDiagnostics failed_diagnostics(
           maximum_linear_relative_residual, line_search_trials,
           elastic_energy, elastic_energy, kinetic, kinetic, 0.0, 0.0, 0.0,
           assembly_time, factorization_time, linear_solve_time,
-          line_search_time, total_time};
+          line_search_time, total_time, roundoff_residual_fallback_count};
 }
 
 inline RodStepResult implicit_euler_step(
@@ -858,6 +860,7 @@ inline RodStepResult implicit_euler_step(
   double final_relative = std::numeric_limits<double>::quiet_NaN();
   double maximum_linear_relative_residual = 0.0;
   std::size_t line_search_trials = 0;
+  std::size_t roundoff_residual_fallback_count = 0;
   std::size_t iterations = 0;
   std::string status = "nonlinear_iteration_limit";
 
@@ -1011,7 +1014,8 @@ inline RodStepResult implicit_euler_step(
         maximum_linear_relative_residual, line_search_trials, energy_before, kinetic_before,
         assembly_time, factorization_time, linear_solve_time, line_search_time,
         std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - step_start).count());
+            std::chrono::steady_clock::now() - step_start).count(),
+        roundoff_residual_fallback_count);
     return result;
   }
 
@@ -1059,7 +1063,8 @@ inline RodStepResult implicit_euler_step(
         external_work, mechanical_change, assembly_time, factorization_time,
         linear_solve_time, line_search_time,
         std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - step_start).count()};
+            std::chrono::steady_clock::now() - step_start).count(),
+        roundoff_residual_fallback_count};
     return result;
   } catch (const std::exception& error) {
     RodStepResult result;
@@ -1067,7 +1072,8 @@ inline RodStepResult implicit_euler_step(
     result.diagnostics = failed_diagnostics(
         std::string("commit_failed: ") + error.what(), iterations, initial_residual,
         final_residual, final_relative, maximum_linear_relative_residual,
-        line_search_trials, energy_before, kinetic_before);
+        line_search_trials, energy_before, kinetic_before, 0.0, 0.0, 0.0,
+        0.0, 0.0, roundoff_residual_fallback_count);
     return result;
   }
 }
