@@ -859,6 +859,8 @@ def implicit_euler_step(
             last_step_length = step_length
             candidate = increment + step_length * direction
             predicted_reduction = -step_length * directional_derivative
+            candidate_positions: np.ndarray | None = None
+            candidate_rotations: np.ndarray | None = None
             try:
                 candidate_positions, candidate_rotations = _configuration_from_increment(
                     rod, current, candidate, solver_options.rotation_chart_limit
@@ -893,6 +895,8 @@ def implicit_euler_step(
             else:
                 last_comparison_mode = "stable_difference"
                 try:
+                    if candidate_positions is None or candidate_rotations is None:
+                        raise FloatingPointError("candidate configuration is unavailable")
                     elastic_difference = _elastic_energy_difference(
                         rod,
                         current_positions,

@@ -6,6 +6,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     _assemble_gauss_newton_bands,
+    _elastic_energy_difference,
     assemble_implicit_euler_newton_system,
     block_tridiagonal_matvec,
     circular_section_properties,
