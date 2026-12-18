@@ -216,7 +216,7 @@ def run_batch_case(
     node_count: int,
     dt: float,
     final_time: float,
-) -> dict[str, float | int | str]:
+) -> dict[str, object]:
     if strand_count < 1:
         raise ValueError("strand_count must be positive")
     steps = int(round(final_time / dt))
@@ -244,27 +244,24 @@ def run_batch_case(
     maximum_iterations = 0
     total_line_search_trials = 0
     total_damping_dissipation = 0.0
+    completed_steps = [0] * strand_count
+    failure_diagnostics: dict[int, dict[str, object]] = {}
     start = time.perf_counter()
-    for _ in range(steps):
+    for step_index in range(steps):
+        active = [index for index in range(strand_count) if index not in failure_diagnostics]
+        if not active:
+            break
         results = implicit_euler_batch(
-            rods,
-            states,
-            masses,
+            [rods[index] for index in active],
+            [states[index] for index in active],
+            [masses[index] for index in active],
             dt,
             gravity=np.array((0.0, -9.81, 0.0)),
             options=options,
         )
-        if len(results) != strand_count:
+        if len(results) != len(active):
             raise RuntimeError("batch solver returned an inconsistent result count")
-        failures = [
-            (index, result.diagnostics.status)
-            for index, result in enumerate(results)
-            if not result.success
-        ]
-        if failures:
-            raise RuntimeError(f"independent strand batch failed: {failures}")
-        states = [result.state for result in results]
-        for result in results:
+        for index, result in zip(active, results):
             diagnostics = result.diagnostics
             maximum_nonlinear_residual = max(
                 maximum_nonlinear_residual, diagnostics.final_relative_residual
@@ -275,9 +272,23 @@ def run_batch_case(
             )
             maximum_iterations = max(maximum_iterations, diagnostics.iterations)
             total_line_search_trials += diagnostics.line_search_trials
+            if not result.success:
+                failure_diagnostics[index] = {
+                    "step": step_index + 1,
+                    "status": diagnostics.status,
+                    "iterations": diagnostics.iterations,
+                    "initial_residual": diagnostics.initial_residual,
+                    "final_residual": diagnostics.final_residual,
+                    "final_relative_residual": diagnostics.final_relative_residual,
+                    "maximum_linear_relative_residual": diagnostics.maximum_linear_relative_residual,
+                    "line_search_trials": diagnostics.line_search_trials,
+                }
+                continue
+            states[index] = result.state
+            completed_steps[index] += 1
             total_damping_dissipation += diagnostics.damping_dissipation_estimate
     elapsed = time.perf_counter() - start
-    total_strand_steps = strand_count * steps
+    total_completed_steps = sum(completed_steps)
     return {
         "execution": "sequential_independent_reference",
         "inter_strand_contact": False,
@@ -287,11 +298,16 @@ def run_batch_case(
         "dt": dt,
         "final_time": final_time,
         "steps": steps,
+        "steps_completed_per_strand": completed_steps,
+        "simulated_times": [float(state.time) for state in states],
         "wall_seconds": elapsed,
         "milliseconds_per_frame": 1000.0 * elapsed / steps,
-        "milliseconds_per_strand_step": 1000.0 * elapsed / total_strand_steps,
-        "strand_steps_per_second": total_strand_steps / elapsed,
-        "failure_count": 0,
+        "milliseconds_per_strand_step": 1000.0 * elapsed / max(total_completed_steps, 1),
+        "strand_steps_per_second": total_completed_steps / elapsed,
+        "failure_count": len(failure_diagnostics),
+        "failure_diagnostics": {
+            str(index): value for index, value in failure_diagnostics.items()
+        },
         "maximum_relative_nonlinear_residual": maximum_nonlinear_residual,
         "maximum_relative_linear_residual": maximum_linear_residual,
         "maximum_newton_iterations": maximum_iterations,
