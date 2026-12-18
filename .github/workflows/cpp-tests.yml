@@ -33,10 +33,10 @@ jobs:
       - run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/cpp --config Release --parallel 2
       - run: ctest --test-dir build/cpp --output-on-failure
-      - name: Verify native assembly and block solves against small Python references
+      - name: Verify native assembly, block solves, and short trajectories against Python
         run: |
           python -m experiments.strand_dynamics.export_cosserat_dynamics \
-            --nodes 3 5 --dts 0.0166666667 --seeds 1729 \
-            --output-dir build/cosserat-pr-systems
+            --nodes 3 5 8 --dts 0.008333333333333333 0.016666666666666666 \
+            --seeds 1729 1730 --output-dir build/cosserat-pr-systems
           build/cpp/verify_cosserat_native_assembly --input-dir build/cosserat-pr-systems
           build/cpp/verify_cosserat_block_system --input-dir build/cosserat-pr-systems
