@@ -169,6 +169,10 @@ def run_case(
                 "final_relative_residual": diagnostics.final_relative_residual,
                 "maximum_linear_relative_residual": diagnostics.maximum_linear_relative_residual,
                 "line_search_trials": diagnostics.line_search_trials,
+                "last_directional_derivative": diagnostics.last_directional_derivative,
+                "last_objective_difference": diagnostics.last_objective_difference,
+                "last_armijo_bound": diagnostics.last_armijo_bound,
+                "last_line_search_step_length": diagnostics.last_line_search_step_length,
             }
             break
         state = result.state
