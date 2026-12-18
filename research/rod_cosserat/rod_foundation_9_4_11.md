@@ -12,6 +12,10 @@ The current dynamic refinement runner compares node counts and time steps at one
 
 The constitutive energy exposes both the original shear/stretch and bend/twist aggregates and a mode-resolved decomposition: axial extension (material component 3), transverse shear (components 1–2), bending (curvature components 1–2), and twist (curvature component 3). For general symmetric sectional matrices, off-diagonal contributions are reported as constitutive_coupling; this term can be signed and is required so that the five components sum exactly to the total energy. The same decomposition is now available in the Python and C++ reference layers. The isolated-mode fixtures use a straight material frame; the bending fixture integrates the centerline along the rotating material tangent so that it does not inadvertently introduce shear.
 
+## Scope boundary for Issue #4
+
+Issue #4's original acceptance criteria are specifically about the initial XPBD strand model: particle-count and timestep/substep/iteration sweeps, independent stretch/bend compliance sweeps, constraint error and tip-trajectory measurements, and resolution-consistent calibration of the discrete second-difference bending term. The Cosserat study in this workstream instead varies continuum sectional rigidities, density distribution, mesh resolution, and backward-Euler timestep. These are relevant rod-discretization results, but they do not directly validate XPBD compliance or the original XPBD bending calibration. Unless Issue #4 is explicitly re-scoped, its original XPBD acceptance study remains outstanding and the issue must remain open.
+
 ## Model and derivative conventions
 
 For node configurations $(x_i,R_i)$, with $R_i\in SO(3)$ mapping material coordinates to world coordinates, define the edge shear/stretch strain and relative curvature strain using the repository's rest-state convention:
