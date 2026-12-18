@@ -29,6 +29,16 @@ def continuum_scaled_compliances(node_count: int, length: float = LENGTH) -> tup
     )
 
 
+def lumped_nodal_masses(node_count: int, length: float = LENGTH) -> np.ndarray:
+    if node_count < 3 or not np.isfinite(length) or length <= 0.0:
+        raise ValueError("node_count must be at least 3 and length must be positive")
+    spacing = length / (node_count - 1)
+    masses = np.full(node_count, spacing, dtype=np.float64)
+    masses[0] *= 0.5
+    masses[-1] *= 0.5
+    return masses
+
+
 def _build_strand(
     node_count: int,
     dt: float,
@@ -39,7 +49,8 @@ def _build_strand(
 ) -> XPBDStrand:
     positions = np.zeros((node_count, 3), dtype=np.float64)
     positions[:, 1] = -np.linspace(0.0, length, node_count)
-    inverse_masses = np.ones(node_count, dtype=np.float64)
+    nodal_masses = lumped_nodal_masses(node_count, length)
+    inverse_masses = 1.0 / nodal_masses
     inverse_masses[0] = 0.0
     velocities = np.zeros_like(positions)
     velocities[:, 0] = np.linspace(0.0, 0.6, node_count)
@@ -95,6 +106,8 @@ def run_case(
     errors = strand.constraint_errors()
     metrics: dict[str, float | int] = {
         "nodes": node_count,
+        "total_lumped_mass": float(np.sum(lumped_nodal_masses(node_count))),
+        "movable_lumped_mass": float(np.sum(lumped_nodal_masses(node_count)[1:])),
         "dt": dt,
         "substeps": substeps,
         "iterations": iterations,
