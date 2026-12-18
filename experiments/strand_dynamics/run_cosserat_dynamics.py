@@ -129,6 +129,7 @@ def run_case(
     maximum_linear_residual = 0.0
     maximum_iterations = 0
     line_search_trials = 0
+    roundoff_residual_fallback_count = 0
     damping_dissipation = 0.0
     external_work = 0.0
     mechanical_energy_change = 0.0
@@ -152,6 +153,10 @@ def run_case(
         )
         maximum_iterations = max(maximum_iterations, diagnostics.iterations)
         line_search_trials += diagnostics.line_search_trials
+        roundoff_residual_fallback_count += sum(
+            bool(entry.get("roundoff_fallback_used", False))
+            for entry in diagnostics.iteration_history
+        )
         if not result.success:
             failure_diagnostics = {
                 "step": step_index + 1,
@@ -189,6 +194,7 @@ def run_case(
         "maximum_relative_linear_residual": maximum_linear_residual,
         "maximum_newton_iterations": maximum_iterations,
         "line_search_trials": line_search_trials,
+        "roundoff_residual_fallback_count": roundoff_residual_fallback_count,
         "damping_dissipation_estimate": damping_dissipation,
         "external_work_estimate": external_work,
         "mechanical_energy_change_sum": mechanical_energy_change,
