@@ -130,6 +130,7 @@ def run_case(
     maximum_iterations = 0
     line_search_trials = 0
     roundoff_residual_fallback_count = 0
+    roundoff_residual_fallback_events: list[dict[str, object]] = []
     damping_dissipation = 0.0
     external_work = 0.0
     mechanical_energy_change = 0.0
@@ -153,10 +154,25 @@ def run_case(
         )
         maximum_iterations = max(maximum_iterations, diagnostics.iterations)
         line_search_trials += diagnostics.line_search_trials
-        roundoff_residual_fallback_count += sum(
-            bool(entry.get("roundoff_fallback_used", False))
-            for entry in diagnostics.iteration_history
-        )
+        for entry in diagnostics.iteration_history:
+            if entry.get("roundoff_fallback_used", False):
+                roundoff_residual_fallback_count += 1
+                roundoff_residual_fallback_events.append({
+                    "step": step_index + 1,
+                    "iteration": entry["iteration"],
+                    "acceptance_mode": entry["acceptance_mode"],
+                    "residual_before": entry["residual_norm"],
+                    "residual_after": entry["candidate_residual_norm"],
+                    "residual_merit_bound": entry["residual_merit_bound"],
+                    "residual_reduction_ratio": entry["full_step_residual_reduction_ratio"],
+                    "objective_before": entry["objective_before"],
+                    "objective_after": entry["candidate_objective"],
+                    "actual_reduction": entry["actual_reduction"],
+                    "objective_roundoff_estimate": entry["objective_roundoff_estimate"],
+                    "objective_difference_error_bound": entry["candidate_objective_error_bound"],
+                    "predicted_reduction_over_ulp": entry["predicted_reduction_over_ulp"],
+                    "gauss_newton_condition_number": entry["gauss_newton_condition_number"],
+                })
         if not result.success:
             failure_diagnostics = {
                 "step": step_index + 1,
@@ -195,6 +211,7 @@ def run_case(
         "maximum_newton_iterations": maximum_iterations,
         "line_search_trials": line_search_trials,
         "roundoff_residual_fallback_count": roundoff_residual_fallback_count,
+        "roundoff_residual_fallback_events": roundoff_residual_fallback_events,
         "damping_dissipation_estimate": damping_dissipation,
         "external_work_estimate": external_work,
         "mechanical_energy_change_sum": mechanical_energy_change,
