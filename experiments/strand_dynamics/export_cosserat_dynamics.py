@@ -15,6 +15,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     lumped_mass_properties,
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+from experiments.strand_dynamics.run_cosserat_dynamics import _build_case
 
 
 def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.ndarray | int | float]:
@@ -145,6 +146,53 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
     }
 
 
+def build_foundation_reference_system() -> dict[str, np.ndarray | int | float]:
+    node_count = 33
+    dt = 1.0 / 240.0
+    rod, mass, state = _build_case(node_count)
+    options = ImplicitEulerOptions(
+        max_iterations=35,
+        relative_tolerance=2e-9,
+        absolute_tolerance=1e-14,
+        mass_damping=0.03,
+        stiffness_damping=0.001,
+        fixed_nodes=(0,),
+    )
+    gravity = np.array((0.0, -9.81, 0.0))
+    external_force = np.zeros((node_count, 6), dtype=np.float64)
+    external_force[:, :3] = mass.masses[:, None] * gravity
+    return {
+        "node_count": node_count,
+        "dt": dt,
+        "max_iterations": options.max_iterations,
+        "max_line_search_iterations": options.max_line_search_iterations,
+        "relative_tolerance": options.relative_tolerance,
+        "absolute_tolerance": options.absolute_tolerance,
+        "armijo": options.armijo,
+        "backtracking": options.backtracking,
+        "mass_damping": options.mass_damping,
+        "stiffness_damping": options.stiffness_damping,
+        "rotation_chart_limit": options.rotation_chart_limit,
+        "rotation_length_scale": -1.0,
+        "fixed_nodes": np.asarray(options.fixed_nodes, dtype=np.int64),
+        "rest_positions": rod.rest_positions,
+        "rest_rotations": rod.rest_rotations,
+        "rest_lengths": rod.rest_lengths,
+        "rest_shear": rod.rest_shear,
+        "rest_relative_rotations": rod.rest_relative_rotations,
+        "shear_stiffness": rod.shear_stiffness,
+        "curvature_stiffness": rod.curvature_stiffness,
+        "masses": mass.masses,
+        "body_rotational_inertia": mass.body_rotational_inertia,
+        "positions": state.positions,
+        "rotations": state.rotations,
+        "linear_velocities": state.linear_velocities,
+        "angular_velocities": state.angular_velocities,
+        "external_force": external_force,
+        "increment": np.zeros((node_count, 6), dtype=np.float64),
+    }
+
+
 def write_system(path: Path, system: dict[str, np.ndarray | int | float]) -> None:
     diagonal = np.asarray(system["diagonal_blocks"], dtype=np.float64)
     lower = np.asarray(system["lower_blocks"], dtype=np.float64)
@@ -203,7 +251,11 @@ def write_native_input(path: Path, system: dict[str, np.ndarray | int | float]) 
             stream.write(" ".join(f"{value:.17e}" for value in values) + "\n")
 
 
-def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) -> None:
+def write_trajectory(
+    path: Path,
+    system: dict[str, np.ndarray | int | float],
+    step_count: int = 3,
+) -> None:
     rod = DiscreteCosseratRod(
         np.asarray(system["rest_positions"]),
         np.asarray(system["rest_rotations"]),
@@ -234,7 +286,6 @@ def write_trajectory(path: Path, system: dict[str, np.ndarray | int | float]) ->
         fixed_nodes=tuple(int(value) for value in np.asarray(system["fixed_nodes"])),
     )
     force = np.asarray(system["external_force"], dtype=np.float64)
-    step_count = 3
     results = []
     for _ in range(step_count):
         result = implicit_euler_step(
@@ -296,6 +347,12 @@ def export_systems(
                 if trajectory_case:
                     write_trajectory(path.with_suffix(".trajectory"), system)
                 paths.append(path)
+
+    reference_system = build_foundation_reference_system()
+    reference_path = output_dir / "cosserat_foundation_n33_dt1_240.native"
+    write_native_input(reference_path, reference_system)
+    write_trajectory(reference_path.with_suffix(".trajectory"), reference_system, step_count=8)
+    paths.append(reference_path)
     return paths
 
 
