@@ -709,6 +709,7 @@ struct StepDiagnostics {
   double last_residual_merit_bound = 0.0;
   double last_step_length = 0.0;
   double last_directional_derivative = 0.0;
+  double last_objective_roundoff_estimate = 0.0;
 };
 
 struct RodStepResult {
@@ -823,7 +824,8 @@ inline StepDiagnostics failed_diagnostics(
     double last_candidate_residual_norm = 0.0,
     double last_residual_merit_bound = 0.0,
     double last_step_length = 0.0,
-    double last_directional_derivative = 0.0) {
+    double last_directional_derivative = 0.0,
+    double last_objective_roundoff_estimate = 0.0) {
   const double infinity = std::numeric_limits<double>::infinity();
   return {status, iterations,
           std::isnan(initial_residual) ? infinity : initial_residual,
@@ -835,7 +837,8 @@ inline StepDiagnostics failed_diagnostics(
           line_search_time, total_time, roundoff_residual_fallback_count,
           last_objective_ulp, last_predicted_reduction, last_objective_difference,
           last_objective_difference_error, last_candidate_residual_norm,
-          last_residual_merit_bound, last_step_length, last_directional_derivative};
+          last_residual_merit_bound, last_step_length, last_directional_derivative,
+          last_objective_roundoff_estimate};
 }
 
 inline RodStepResult implicit_euler_step(
@@ -893,6 +896,7 @@ inline RodStepResult implicit_euler_step(
   double last_residual_merit_bound = 0.0;
   double last_step_length = 0.0;
   double last_directional_derivative = 0.0;
+  double last_objective_roundoff_estimate = 0.0;
   std::size_t iterations = 0;
   std::string status = "nonlinear_iteration_limit";
 
@@ -1035,11 +1039,13 @@ inline RodStepResult implicit_euler_step(
         last_predicted_reduction = -step_length * directional_derivative;
         last_step_length = step_length;
         last_directional_derivative = directional_derivative;
+        last_objective_roundoff_estimate = system.objective_roundoff_estimate;
         last_objective_difference = system.objective - candidate_objective;
         last_residual_merit_bound =
             (1.0 - options.armijo * step_length) * residual_norm;
       }
-      if (trial == 0 && last_predicted_reduction < objective_ulp) {
+      if (trial == 0 &&
+          last_predicted_reduction < system.objective_roundoff_estimate) {
         try {
           const NewtonSystem candidate_system = assemble_newton_system(
               model, state, candidate, dt, terms, options, free_nodes);
@@ -1089,7 +1095,8 @@ inline RodStepResult implicit_euler_step(
         roundoff_residual_fallback_count, last_objective_ulp,
         last_predicted_reduction, last_objective_difference,
         last_objective_difference_error, last_candidate_residual_norm,
-        last_residual_merit_bound, last_step_length, last_directional_derivative);
+        last_residual_merit_bound, last_step_length, last_directional_derivative,
+        last_objective_roundoff_estimate);
     return result;
   }
 
