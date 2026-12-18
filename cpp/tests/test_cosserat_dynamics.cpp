@@ -417,6 +417,8 @@ void test_roundoff_residual_merit_fallback_matches_python_case() {
                 << " fallbacks="
                 << result.diagnostics.roundoff_residual_fallback_count
                 << " objective_ulp=" << result.diagnostics.last_objective_ulp
+                << " objective_roundoff_estimate="
+                << result.diagnostics.last_objective_roundoff_estimate
                 << " predicted_reduction=" << result.diagnostics.last_predicted_reduction
                 << " objective_difference=" << result.diagnostics.last_objective_difference
                 << " objective_difference_error="
