@@ -496,6 +496,37 @@ def _restrict_path_bands(
             reduced_lower[index] = lower[left]
     return reduced_diagonal, reduced_lower
 
+def _elastic_energy_difference(
+    rod: DiscreteCosseratRod,
+    positions_before: np.ndarray,
+    rotations_before: np.ndarray,
+    positions_after: np.ndarray,
+    rotations_after: np.ndarray,
+) -> float:
+    """Compute E(after)-E(before) without subtracting two close total energies."""
+    shear_before, curvature_before = rod.segment_strains(
+        positions_before, rotations_before
+    )
+    shear_after, curvature_after = rod.segment_strains(
+        positions_after, rotations_after
+    )
+    shear_delta = shear_after - shear_before
+    curvature_delta = curvature_after - curvature_before
+    shear_sum = shear_after + shear_before
+    curvature_sum = curvature_after + curvature_before
+    difference = 0.5 * float(np.sum(
+        rod.rest_lengths * np.einsum(
+            "ni,ij,nj->n", shear_delta, rod.shear_stiffness, shear_sum
+        )
+        + rod.rest_lengths * np.einsum(
+            "ni,ij,nj->n", curvature_delta, rod.curvature_stiffness, curvature_sum
+        )
+    ))
+    if not np.isfinite(difference):
+        raise FloatingPointError("elastic energy difference became non-finite")
+    return difference
+
+
 def _assemble_newton_system(
     rod: DiscreteCosseratRod,
     state: RodDynamicState,
@@ -720,6 +751,15 @@ def implicit_euler_step(
 
         accepted = False
         step_length = 1.0
+        current_positions, current_rotations = _configuration_from_increment(
+            rod, current, increment, solver_options.rotation_chart_limit
+        )
+        inertial_at_current = block_tridiagonal_matvec(
+            system_diagonal, system_lower, increment
+        )
+        inertial_direction = block_tridiagonal_matvec(
+            system_diagonal, system_lower, direction
+        )
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
             candidate = increment + step_length * direction
@@ -727,23 +767,28 @@ def implicit_euler_step(
                 candidate_positions, candidate_rotations = _configuration_from_increment(
                     rod, current, candidate, solver_options.rotation_chart_limit
                 )
-                candidate_energy = rod.elastic_energy(
-                    candidate_positions, candidate_rotations
-                )["total"]
-                candidate_inertial = block_tridiagonal_matvec(
-                    system_diagonal, system_lower, candidate
+                elastic_difference = _elastic_energy_difference(
+                    rod,
+                    current_positions,
+                    current_rotations,
+                    candidate_positions,
+                    candidate_rotations,
                 )
-                candidate_objective = (
-                    0.5 * float(np.sum(candidate * candidate_inertial))
-                    - float(np.sum(candidate * rhs_base))
-                    + dt**2 * candidate_energy
+                objective_difference = (
+                    step_length * float(np.sum(
+                        direction * (inertial_at_current - rhs_base)
+                    ))
+                    + 0.5 * step_length**2 * float(np.sum(
+                        direction * inertial_direction
+                    ))
+                    + dt**2 * elastic_difference
                 )
             except (ValueError, FloatingPointError, np.linalg.LinAlgError):
-                candidate_objective = math.inf
-            armijo_bound = float(system["objective"]) + (
+                objective_difference = math.inf
+            armijo_bound = (
                 solver_options.armijo * step_length * directional_derivative
             )
-            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
+            if np.isfinite(objective_difference) and objective_difference <= armijo_bound:
                 increment = candidate
                 accepted = True
                 break
