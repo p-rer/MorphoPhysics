@@ -505,5 +505,42 @@ class CosseratDynamicsTests(unittest.TestCase):
             )
 
 
+    def test_parameterized_material_and_mass_cases_preserve_physical_invariants(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import _build_case
+
+        baseline_rod, baseline_mass, _ = _build_case(5)
+        varied_rod, varied_mass, _ = _build_case(
+            5, axial_scale=2.0, transverse_shear_scale=0.5,
+            bending_scale=1.5, twist_scale=0.75, mass_gradient=0.5,
+        )
+        self.assertAlmostEqual(
+            float(np.sum(varied_mass.masses)),
+            float(np.sum(baseline_mass.masses)),
+            places=14,
+        )
+        np.testing.assert_allclose(
+            varied_rod.shear_stiffness[2, 2],
+            2.0 * baseline_rod.shear_stiffness[2, 2],
+            rtol=1e-14, atol=0.0,
+        )
+        np.testing.assert_allclose(
+            varied_rod.shear_stiffness[0, 0],
+            0.5 * baseline_rod.shear_stiffness[0, 0],
+            rtol=1e-14, atol=0.0,
+        )
+        np.testing.assert_allclose(
+            varied_rod.curvature_stiffness[0, 0],
+            1.5 * baseline_rod.curvature_stiffness[0, 0],
+            rtol=1e-14, atol=0.0,
+        )
+        np.testing.assert_allclose(
+            varied_rod.curvature_stiffness[2, 2],
+            0.75 * baseline_rod.curvature_stiffness[2, 2],
+            rtol=1e-14, atol=0.0,
+        )
+        self.assertGreater(varied_mass.masses[-1], varied_mass.masses[0])
+        self.assertTrue(np.all(np.linalg.eigvalsh(varied_mass.body_rotational_inertia) > 0.0))
+
+
 if __name__ == "__main__":
     unittest.main()
