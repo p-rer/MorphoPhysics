@@ -232,6 +232,84 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         )
         self.assertEqual(result.state.time, state.time)
 
+    def test_primary_exact_objective_hessian_can_be_indefinite_under_stiff_deformation(self):
+        parameter = np.linspace(0.0, 0.8, 3)
+        rest_positions = np.column_stack((
+            0.25 * np.cos(parameter),
+            0.25 * np.sin(parameter),
+            0.1 * parameter,
+        ))
+        rest_rotations = np.stack([
+            so3_exp(np.array((0.04 * i, -0.025 * i, 0.03 * i)))
+            for i in range(len(parameter))
+        ])
+        shear = np.array((
+            (3.0, 0.2, 0.0),
+            (0.2, 2.0, 0.1),
+            (0.0, 0.1, 1.5),
+        ))
+        curvature = np.array((
+            (2.5, 0.1, 0.0),
+            (0.1, 1.8, 0.15),
+            (0.0, 0.15, 2.2),
+        ))
+        stiffness_scale = 1e7
+        rod = DiscreteCosseratRod(
+            rest_positions,
+            rest_rotations,
+            shear_stiffness=stiffness_scale * shear,
+            curvature_stiffness=stiffness_scale * curvature,
+        )
+        positions = rest_positions.copy()
+        positions[1] += np.array((0.045, -0.028, 0.021))
+        positions[2] += np.array((-0.018, 0.012, 0.009))
+        rotations = rest_rotations.copy()
+        rotations[1] = (
+            so3_exp(np.array((0.11, -0.075, 0.06))) @ rotations[1]
+        )
+        rotations[2] = (
+            so3_exp(np.array((-0.065, 0.09, 0.08))) @ rotations[2]
+        )
+        state = RodDynamicState(
+            positions,
+            rotations,
+            np.zeros((3, 3)),
+            np.zeros((3, 3)),
+            0.0,
+        )
+        mass = RodMassProperties(
+            np.array((0.08, 0.13, 0.09)),
+            np.stack((
+                np.diag((2.1e-3, 1.7e-3, 2.8e-3)),
+                np.diag((2.5e-3, 2.0e-3, 3.0e-3)),
+                np.diag((1.9e-3, 2.6e-3, 3.2e-3)),
+            )),
+        )
+        dt = 0.1
+        exact = assemble_exact_implicit_euler_hessian(
+            rod, state, mass, dt
+        )["hessian"]
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt, increment=np.zeros((3, 6))
+        )
+        diagonal = np.asarray(system["diagonal"], dtype=np.float64)
+        lower = np.asarray(system["lower"], dtype=np.float64)
+        gauss_newton = np.zeros_like(exact)
+        for node in range(len(diagonal)):
+            current = slice(6 * node, 6 * (node + 1))
+            gauss_newton[current, current] = diagonal[node]
+            if node + 1 < len(diagonal):
+                following = slice(6 * (node + 1), 6 * (node + 2))
+                gauss_newton[following, current] = lower[node]
+                gauss_newton[current, following] = lower[node].T
+
+        exact_minimum = float(np.min(np.linalg.eigvalsh(exact)))
+        gauss_newton_minimum = float(np.min(np.linalg.eigvalsh(gauss_newton)))
+        self.assertLess(exact_minimum, 0.0)
+        self.assertGreater(gauss_newton_minimum, 0.0)
+        self.assertTrue(np.all(np.isfinite(exact)))
+        np.testing.assert_allclose(exact, exact.T, rtol=2e-9, atol=2e-8)
+
     def test_fixed_node_elimination_matches_primary_assembly(self):
         fixed_options = ImplicitEulerOptions(
             mass_damping=0.35,
