@@ -48,6 +48,33 @@ DiscreteCosseratRod make_rod() {
   return model;
 }
 
+DiscreteCosseratRod make_straight_rod(std::size_t count, double length) {
+  DiscreteCosseratRod model;
+  constexpr double pi = 3.14159265358979323846;
+  constexpr double radius = 0.006;
+  constexpr double young = 1.2e6;
+  constexpr double shear = 4.5e5;
+  const double area = pi * radius * radius;
+  const double moment = pi * std::pow(radius, 4) / 4.0;
+  const double spacing = length / static_cast<double>(count - 1);
+  model.rest_positions.resize(count);
+  model.rest_rotations.assign(count, geometry::exp_so3({0.0, 0.0, 0.0}));
+  model.rest_lengths.assign(count - 1, spacing);
+  model.rest_shear.assign(count - 1, Vec3{0.0, 0.0, 1.0});
+  model.rest_relative_rotations.assign(
+      count - 1, geometry::exp_so3({0.0, 0.0, 0.0}));
+  for (std::size_t node = 0; node < count; ++node) {
+    const double coordinate = spacing * static_cast<double>(node);
+    model.rest_positions[node] = {0.0, 0.0, coordinate};
+  }
+  model.shear_stiffness = diagonal3(
+      shear * area, shear * area, young * area);
+  model.curvature_stiffness = diagonal3(
+      young * moment, young * moment, shear * 2.0 * moment);
+  model.validate();
+  return model;
+}
+
 dynamics::RodMassProperties make_mass(std::size_t count) {
   dynamics::RodMassProperties mass;
   mass.masses.assign(count, 0.2);
@@ -98,6 +125,9 @@ void test_newton_system_and_block_solve() {
           "fixed-node reduction produced incorrect path dimensions");
   require(system.rhs.size() == 18 && system.residual.size() == 18,
           "Newton residual dimensions are incorrect");
+  require(std::isfinite(system.objective_roundoff_estimate) &&
+          system.objective_roundoff_estimate > 0.0,
+          "objective roundoff estimate is invalid");
   for (const auto& block : system.diagonal) {
     for (std::size_t row = 0; row < 6; ++row) {
       for (std::size_t col = 0; col < 6; ++col) {
@@ -335,6 +365,53 @@ void test_batch_failure_isolation_and_parallel_parity() {
 }
 
 
+void test_roundoff_residual_merit_fallback_matches_python_case() {
+  constexpr std::size_t node_count = 33;
+  constexpr double length = 0.8;
+  constexpr double density = 1200.0;
+  constexpr double radius = 0.006;
+  constexpr double pi = 3.14159265358979323846;
+  constexpr double dt = 1.0 / 240.0;
+  const double area = pi * radius * radius;
+  const double moment = pi * std::pow(radius, 4) / 4.0;
+  const auto model = make_straight_rod(node_count, length);
+  const auto mass = dynamics::lumped_mass_properties(
+      model, density, area, {moment, moment});
+  dynamics::RodDynamicState state;
+  state.positions = model.rest_positions;
+  state.rotations = model.rest_rotations;
+  state.linear_velocities.resize(node_count);
+  state.angular_velocities.resize(node_count);
+  for (std::size_t node = 0; node < node_count; ++node) {
+    const double normalized = static_cast<double>(node) /
+                              static_cast<double>(node_count - 1);
+    state.linear_velocities[node] = {
+        0.08 * std::sin(pi * normalized), 0.0, 0.0};
+  }
+  state.linear_velocities[0] = {0.0, 0.0, 0.0};
+  const auto force = dynamics::gravity_forces(mass, {0.0, -9.81, 0.0});
+  dynamics::ImplicitEulerOptions options;
+  options.max_iterations = 35;
+  options.relative_tolerance = 2e-9;
+  options.absolute_tolerance = 1e-14;
+  options.mass_damping = 0.03;
+  options.stiffness_damping = 0.001;
+  options.fixed_nodes = {0};
+
+  std::size_t fallback_count = 0;
+  for (std::size_t step = 0; step < 8; ++step) {
+    const auto result = dynamics::implicit_euler_step(
+        model, state, mass, dt, force, options);
+    require(result.success, "C++ residual-merit fallback failed the Python reference case");
+    fallback_count += result.diagnostics.roundoff_residual_fallback_count;
+    state = result.state;
+  }
+  require(std::abs(state.time - 8.0 * dt) < 1e-14,
+          "C++ fallback reference case did not advance all frames");
+  require(fallback_count >= 1,
+          "C++ fallback did not activate on the precision-limited reference case");
+}
+
 void test_line_search_failure_and_non_finite_input() {
   const auto model = make_rod();
   const auto mass = make_mass(model.rest_positions.size());
@@ -404,6 +481,7 @@ int main() {
     test_lumped_mass_gravity_and_uniform_translation();
     test_variable_density_mass_quadrature();
     test_batch_failure_isolation_and_parallel_parity();
+    test_roundoff_residual_merit_fallback_matches_python_case();
     test_line_search_failure_and_non_finite_input();
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';
