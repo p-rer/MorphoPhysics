@@ -683,8 +683,8 @@ def write_failure_reference(
     ):
         raise AssertionError("Python chart-boundary failure did not preserve the complete state")
     with path.open("w", encoding="utf-8") as stream:
-        stream.write("MORPHO_COSSERAT_FAILURE 1\\n")
-        stream.write(f"{result.diagnostics.status}\\n")
+        stream.write("MORPHO_COSSERAT_FAILURE 1\n")
+        stream.write(f"{result.diagnostics.status}\n")
 
 
 def export_systems(
