@@ -406,7 +406,19 @@ void test_roundoff_residual_merit_fallback_matches_python_case() {
   for (std::size_t step = 0; step < 8; ++step) {
     const auto result = dynamics::implicit_euler_step(
         model, state, mass, dt, force, options);
-    require(result.success, "C++ residual-merit fallback failed the Python reference case");
+    if (!result.success) {
+      std::cerr << "C++ reference fallback step=" << (step + 1)
+                << " status=" << result.diagnostics.status
+                << " residual=" << result.diagnostics.final_residual
+                << " relative_residual=" << result.diagnostics.final_relative_residual
+                << " linear_relative_residual="
+                << result.diagnostics.maximum_linear_relative_residual
+                << " line_search_trials=" << result.diagnostics.line_search_trials
+                << " fallbacks="
+                << result.diagnostics.roundoff_residual_fallback_count << '\\n';
+      throw std::runtime_error(
+          "C++ residual-merit fallback failed the Python reference case");
+    }
     fallback_count += result.diagnostics.roundoff_residual_fallback_count;
     state = result.state;
   }
