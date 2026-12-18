@@ -13,7 +13,11 @@ from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     assemble_exact_implicit_euler_hessian,
     implicit_euler_exact_newton_reference_step,
 )
-from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+from experiments.strand_dynamics.cosserat_rod import (
+    DiscreteCosseratRod,
+    so3_exp,
+    so3_log,
+)
 
 
 class CosseratImplicitExactHessianTests(unittest.TestCase):
@@ -196,7 +200,6 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
                 gauss_newton.state.rotations[node].T
                 @ exact_newton.state.rotations[node]
             )
-            from experiments.strand_dynamics.cosserat_rod import so3_log
             self.assertLess(float(np.linalg.norm(so3_log(relative_rotation))), 2e-7)
         self.assertTrue(exact_newton.diagnostics.iteration_history)
         for entry in exact_newton.diagnostics.iteration_history:
