@@ -13,6 +13,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     implicit_euler_step,
     circular_section_properties,
     lumped_mass_properties,
+    lumped_mass_properties_variable_density,
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
 from experiments.strand_dynamics.run_cosserat_dynamics import _build_case
