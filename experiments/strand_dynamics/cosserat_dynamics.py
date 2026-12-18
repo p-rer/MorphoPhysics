@@ -849,6 +849,8 @@ def implicit_euler_step(
         )
         last_candidate_objective: float | None = None
         last_stable_objective_difference: float | None = None
+        last_candidate_residual_norm: float | None = None
+        last_roundoff_fallback = False
         last_armijo_bound = math.nan
         last_step_length = 0.0
         last_comparison_mode = "absolute"
@@ -886,6 +888,8 @@ def implicit_euler_step(
             )
             last_armijo_bound = armijo_bound
             last_stable_objective_difference = None
+            last_candidate_residual_norm = None
+            last_roundoff_fallback = False
             if predicted_reduction >= objective_ulp:
                 last_comparison_mode = "absolute"
                 accepted_trial = (
@@ -923,6 +927,27 @@ def implicit_euler_step(
                     and np.isfinite(last_stable_objective_difference)
                     and last_stable_objective_difference <= stable_armijo_bound
                 )
+                if (
+                    not accepted_trial
+                    and last_stable_objective_difference is not None
+                    and np.isfinite(last_stable_objective_difference)
+                    and last_stable_objective_difference <= objective_ulp
+                ):
+                    try:
+                        candidate_system = _assemble_newton_system(
+                            rod, current, candidate, dt, system_diagonal,
+                            system_lower, rhs_base, solver_options, free_nodes,
+                        )
+                        last_candidate_residual_norm = float(
+                            np.linalg.norm(np.asarray(candidate_system["residual"]))
+                        )
+                    except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                        last_candidate_residual_norm = None
+                    last_roundoff_fallback = (
+                        last_candidate_residual_norm is not None
+                        and last_candidate_residual_norm < residual_norm
+                    )
+                    accepted_trial = last_roundoff_fallback
             if accepted_trial:
                 increment = candidate
                 accepted = True
@@ -953,6 +978,8 @@ def implicit_euler_step(
             "armijo_bound": last_armijo_bound,
             "actual_reduction": actual_reduction,
             "stable_objective_difference": last_stable_objective_difference,
+            "candidate_residual_norm": last_candidate_residual_norm,
+            "roundoff_residual_fallback": last_roundoff_fallback,
             "predicted_reduction": predicted_reduction,
             "objective_ulp": objective_ulp,
             "predicted_reduction_over_ulp": (
