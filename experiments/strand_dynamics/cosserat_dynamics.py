@@ -398,21 +398,36 @@ def solve_block_tridiagonal_spd(
 
     rhs_shape = right_hand_side.shape
     rhs_blocks = right_hand_side.reshape(count, block_size)
+    symmetric_diagonal = 0.5 * (
+        diag + np.swapaxes(diag, 1, 2)
+    )
     schur = np.empty_like(diag)
     cholesky = np.empty_like(diag)
     multipliers = np.empty_like(off)
-    schur[0] = 0.5 * (diag[0] + diag[0].T)
+    schur[0] = symmetric_diagonal[0]
     try:
         cholesky[0] = np.linalg.cholesky(schur[0])
         for index in range(count - 1):
-            multipliers[index] = np.linalg.solve(
-                schur[index], off[index].T
-            ).T
-            next_schur = diag[index + 1] - multipliers[index] @ off[index].T
+            # With S = C C^T, W = C^{-1} L^T gives
+            # L S^{-1} L^T = W^T W. The Gram form preserves the
+            # mathematical symmetry without subtracting two independently
+            # rounded products from a nearly singular Schur block.
+            whitened_lower = np.linalg.solve(
+                cholesky[index], off[index].T
+            )
+            inverse_action = np.linalg.solve(
+                cholesky[index].T, whitened_lower
+            )
+            multipliers[index] = inverse_action.T
+            gram = whitened_lower.T @ whitened_lower
+            symmetric_gram = 0.5 * (gram + gram.T)
+            next_schur = symmetric_diagonal[index + 1] - symmetric_gram
             scale = max(1.0, float(np.max(np.abs(next_schur))))
             if float(np.max(np.abs(next_schur - next_schur.T))) > symmetry_tolerance * scale:
                 raise ValueError("Schur complement lost symmetry beyond tolerance")
-            schur[index + 1] = 0.5 * (next_schur + next_schur.T)
+            if not np.all(np.isfinite(next_schur)):
+                raise FloatingPointError("Schur complement became non-finite")
+            schur[index + 1] = next_schur
             cholesky[index + 1] = np.linalg.cholesky(schur[index + 1])
     except np.linalg.LinAlgError as error:
         raise np.linalg.LinAlgError("block LDLT encountered a non-positive Schur pivot") from error
