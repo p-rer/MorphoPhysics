@@ -183,7 +183,7 @@ def run_study() -> dict[str, object]:
     temporal_compliances = continuum_scaled_compliances(temporal_nodes)
     temporal_reference_dt = 1.0 / 240.0
     temporal_reference_metrics, temporal_reference = run_case(
-        temporal_nodes, temporal_reference_dt, 2, 24, FINAL_TIME,
+        temporal_nodes, temporal_reference_dt, 1, 12, FINAL_TIME,
         *temporal_compliances,
     )
     timestep_results = []
