@@ -39,6 +39,14 @@ In the verified Cosserat study, all 12 mesh/timestep cases and all 10 material/m
 
 This result demonstrates recovery for the tested near-stationary line-search failures; it does not prove global convergence or unconditional energy decrease. A fallback step may show a tiny positive objective difference in ordinary double precision, but only within the estimated evaluation error and with a strong residual contraction. The next run records each accepted fallback event so the objective difference, estimated error, residual contraction, and scaled Gauss–Newton condition number can be inspected individually.
 
+### Residual-merit fallback event audit at CI head 70f5f0c
+
+Python CI #585 passed all 241 tests, the Cosserat study, the XPBD study, and both artifact uploads; C++ CI #287 passed. The Cosserat artifact records every accepted residual-merit fallback event. Across the 12 mesh/timestep runs and 10 material/mass sensitivity runs, all cases completed with zero nonlinear failures; ten fallback events were recorded.
+
+For the previously failing 33-node, dt=1/240-s baseline, the fallback reduced the residual from 4.111e-14 to 4.143e-16 (98.99% reduction). The apparent objective increase was 3.309e-24, while the combined objective-evaluation error estimate was 6.971e-20; the scaled Gauss–Newton condition number was 1.815e7. For the axial-stiffness-scale-2 case, the residual decreased from 4.316e-14 to 3.692e-16 (99.14% reduction), the apparent objective increase was 3.309e-24 against an estimated error of 6.248e-20, and the condition number was 1.142e7. All recorded events had predicted reduction below one objective ULP and satisfied the residual contraction condition.
+
+The fallback is therefore no longer merely an unverified hypothesis: it completes the previously failing cases in the fixed study matrix, and its acceptance conditions are recorded and asserted by tests. The objective error estimate remains an implementation-level conservative estimate rather than a formal bound. The current evidence supports the method for the tested near-stationary regimes, but broader initial configurations, longer trajectories, and other material scales remain necessary before treating it as a generally validated globalization strategy.
+
 ## XPBD strand compliance calibration for Issue #4
 
 The original Issue #4 concerns the point-mass XPBD strand, not the Cosserat sectional-rigidity model. Its stretch and bend compliance must therefore be studied separately. For uniform material spacing h, the existing distance constraint has C_s approximately h epsilon under uniform axial strain epsilon. With L/h edges, the discrete constraint energy sum(C_s^2)/(2 alpha_s) scales as L h epsilon^2/(2 alpha_s). Matching the continuum axial energy EA L epsilon^2/2 gives alpha_s proportional to h/EA; at fixed EA, alpha_s(h)=alpha_s(h_ref) h/h_ref.
