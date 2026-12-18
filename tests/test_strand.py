@@ -102,7 +102,6 @@ class XPBDComplianceScalingTests(unittest.TestCase):
         )
         relative_errors = []
         for nodes in (16, 32, 64, 128):
-            spacing = LENGTH / (nodes - 1)
             _, bend_compliance = continuum_scaled_compliances(nodes)
             arc = np.linspace(0.0, LENGTH, nodes)
             radius = 1.0 / curvature
