@@ -132,6 +132,10 @@ class StepDiagnostics:
     damping_dissipation_estimate: float
     external_work_estimate: float
     mechanical_energy_change: float
+    last_directional_derivative: float = math.nan
+    last_objective_difference: float = math.nan
+    last_armijo_bound: float = math.nan
+    last_line_search_step_length: float = math.nan
 
 
 @dataclass(frozen=True)
@@ -694,6 +698,10 @@ def implicit_euler_step(
     final_relative = math.nan
     maximum_linear_residual = 0.0
     line_search_trials = 0
+    last_directional_derivative = math.nan
+    last_objective_difference = math.nan
+    last_armijo_bound = math.nan
+    last_line_search_step_length = math.nan
     iterations = 0
     status = "nonlinear_iteration_limit"
 
@@ -744,6 +752,7 @@ def implicit_euler_step(
         coordinate_scale = np.asarray(system["coordinate_scale"])
         direction[free_nodes] = scaled_direction * coordinate_scale[None, :]
         directional_derivative = float(np.sum(residual * scaled_direction))
+        last_directional_derivative = directional_derivative
         if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
             status = "non_descent_newton_direction"
             iterations = iteration
@@ -762,6 +771,7 @@ def implicit_euler_step(
         )
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
+            last_line_search_step_length = step_length
             candidate = increment + step_length * direction
             try:
                 candidate_positions, candidate_rotations = _configuration_from_increment(
@@ -788,6 +798,8 @@ def implicit_euler_step(
             armijo_bound = (
                 solver_options.armijo * step_length * directional_derivative
             )
+            last_objective_difference = objective_difference
+            last_armijo_bound = armijo_bound
             if np.isfinite(objective_difference) and objective_difference <= armijo_bound:
                 increment = candidate
                 accepted = True
@@ -809,6 +821,8 @@ def implicit_euler_step(
             status, iterations, initial_residual, final_residual, final_relative,
             maximum_linear_residual, line_search_trials, before_energy, before_energy,
             before_kinetic, before_kinetic, 0.0, 0.0, 0.0,
+            last_directional_derivative, last_objective_difference,
+            last_armijo_bound, last_line_search_step_length,
         )
         return RodStepResult(False, current, diagnostics)
 
