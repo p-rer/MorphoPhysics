@@ -860,6 +860,9 @@ def implicit_euler_step(
         last_armijo_bound = math.nan
         last_step_length = 0.0
         line_search_trials_this_iteration = 0
+        full_step_objective: float | None = None
+        full_step_residual_norm: float | None = None
+        full_step_relative_residual: float | None = None
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
             line_search_trials_this_iteration += 1
@@ -888,6 +891,8 @@ def implicit_euler_step(
             last_candidate_objective = (
                 float(candidate_objective) if np.isfinite(candidate_objective) else None
             )
+            if line_search_trials_this_iteration == 1:
+                full_step_objective = last_candidate_objective
             last_armijo_bound = armijo_bound
             if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
                 increment = candidate
@@ -901,6 +906,29 @@ def implicit_euler_step(
             if last_candidate_objective is not None else None
         )
         objective_ulp = math.ulp(abs(objective_before))
+        full_step_actual_reduction = (
+            objective_before - full_step_objective
+            if full_step_objective is not None else None
+        )
+        if not accepted:
+            try:
+                full_step_system = _assemble_newton_system(
+                    rod, current, increment + direction, dt,
+                    system_diagonal, system_lower, rhs_base,
+                    solver_options, free_nodes,
+                )
+                full_step_residual_norm = float(
+                    np.linalg.norm(np.asarray(full_step_system["residual"]))
+                )
+                full_step_relative_residual = float(
+                    full_step_system["relative_residual"]
+                )
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                pass
+        full_step_residual_reduction_ratio = (
+            (residual_norm - full_step_residual_norm) / residual_norm
+            if full_step_residual_norm is not None and residual_norm > 0.0 else None
+        )
         spectral_diagnostics: dict[str, float | None] = {
             "gauss_newton_min_eigenvalue": None,
             "gauss_newton_max_eigenvalue": None,
@@ -948,6 +976,16 @@ def implicit_euler_step(
             "elastic_component_norm": float(system["elastic_component_norm"]),
             "residual_component_sum_norm": float(system["residual_component_sum_norm"]),
             "residual_cancellation_ratio": float(system["residual_cancellation_ratio"]),
+            "full_step_objective": full_step_objective,
+            "full_step_actual_reduction": full_step_actual_reduction,
+            "full_step_actual_reduction_over_ulp": (
+                full_step_actual_reduction / objective_ulp
+                if full_step_actual_reduction is not None and objective_ulp > 0.0
+                else None
+            ),
+            "full_step_residual_norm": full_step_residual_norm,
+            "full_step_relative_residual": full_step_relative_residual,
+            "full_step_residual_reduction_ratio": full_step_residual_reduction_ratio,
             **spectral_diagnostics,
         })
         if not accepted:
