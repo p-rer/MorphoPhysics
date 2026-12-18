@@ -295,3 +295,21 @@ This is an adjacent reference result, not a direct solver comparison for the for
 
 The remaining exact-Hessian task for this PR is therefore narrowed to the primary implicit-Euler objective and its globalization/linear-solver choices. Any exact-Hessian path must account for the residual-weighted strain-curvature term and the SO(3) increment-chart curvature; because the resulting tangent can be indefinite away from rest, it cannot be sent to the current SPD-only block LDLT without a separate definiteness or trust-region strategy.
 
+## Exact Hessian of the primary force-form implicit-Euler objective
+
+The module `experiments/strand_dynamics/cosserat_implicit_exact_hessian.py` now assembles a dense small-system reference Hessian for the primary force-form backward-Euler objective used by `cosserat_dynamics.py`. In physical increment coordinates, its structure is
+
+\[
+H_\delta =
+A + \Delta t^2
+\left(
+T^T H_E T + C_{\mathrm{chart}}
+\right),
+\]
+
+where (A=M+\Delta t C) is the constant inertial/Rayleigh matrix prepared for the step, (H_E) is the exact discrete elastic-energy Hessian in world-left tangent coordinates, (T) maps SO(3) increment-coordinate variations through the left Jacobian, and (C_{\mathrm{chart}}) is the second-order chart-curvature contribution from differentiating the pulled-back elastic gradient. The result is reduced by the same fixed-node principal submatrix and transformed by the same generalized-coordinate congruence (P^T H_\delta P) as the existing Gauss–Newton assembly.
+
+The implementation does not symmetrize the result or add diagonal regularization. Three tests cover: (1) agreement with a centered finite-difference Jacobian of the primary assembled nonlinear residual on a deformed curved/twisted three-node rod with nonzero rotational increments and damping; (2) reduction to the existing Gauss–Newton matrix at zero strain; and (3) fixed-node principal-submatrix elimination. The Python unit-test step passed on the new code head in PR checks #318/#616.
+
+This is an exact-Hessian assembly oracle for small systems, not a solver substitution. It does not currently provide an indefinite-capable linear solver, trust-region globalization, convergence comparison, or C++ implementation. The exact elastic tangent can have negative curvature away from rest; the production block LDLᵀ path remains the SPD Gauss–Newton path until a separate solver strategy has been derived and validated. No production runtime behavior was changed by this increment.
+
