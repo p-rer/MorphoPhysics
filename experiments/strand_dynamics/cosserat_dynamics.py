@@ -334,6 +334,41 @@ def block_tridiagonal_matvec(
     return result.reshape(values.shape)
 
 
+def _block_tridiagonal_spectral_condition(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+) -> tuple[float, float, float | None]:
+    diag = np.asarray(diagonal, dtype=np.float64)
+    off = np.asarray(lower, dtype=np.float64)
+    if diag.ndim != 3 or diag.shape[1] != diag.shape[2] or diag.shape[0] < 1:
+        raise ValueError("diagonal must have shape (n, b, b), n >= 1")
+    count, block_size, _ = diag.shape
+    if off.shape != (count - 1, block_size, block_size):
+        raise ValueError("lower blocks have an incompatible shape")
+    if not np.all(np.isfinite(diag)) or not np.all(np.isfinite(off)):
+        raise ValueError("block matrix must be finite")
+
+    dense = np.zeros((count * block_size, count * block_size), dtype=np.float64)
+    for index in range(count):
+        block = slice(index * block_size, (index + 1) * block_size)
+        dense[block, block] = diag[index]
+        if index + 1 < count:
+            adjacent = slice((index + 1) * block_size, (index + 2) * block_size)
+            dense[adjacent, block] = off[index]
+            dense[block, adjacent] = off[index].T
+    matrix_scale = max(float(np.linalg.norm(dense, ord=np.inf)), np.finfo(np.float64).tiny)
+    asymmetry = float(np.linalg.norm(dense - dense.T, ord=np.inf))
+    if asymmetry > 1e-10 * matrix_scale:
+        raise ValueError("block-tridiagonal matrix is not symmetric")
+    eigenvalues = np.linalg.eigvalsh(dense)
+    if not np.all(np.isfinite(eigenvalues)):
+        raise FloatingPointError("non-finite block-system eigenvalue")
+    minimum = float(eigenvalues[0])
+    maximum = float(eigenvalues[-1])
+    condition = maximum / minimum if minimum > 0.0 else None
+    return minimum, maximum, condition
+
+
 def solve_block_tridiagonal_spd(
     diagonal: np.ndarray,
     lower: np.ndarray,
@@ -585,10 +620,20 @@ def _assemble_newton_system(
         - float(np.sum(reduced_increment * reduced_rhs_base))
         + dt**2 * energy
     )
+    inertial_component_norm = float(np.linalg.norm(scaled_inertial_product))
+    rhs_component_norm = float(np.linalg.norm(scaled_rhs_base))
+    elastic_component_norm = dt**2 * float(np.linalg.norm(scaled_gradient))
+    residual_component_sum_norm = (
+        inertial_component_norm + rhs_component_norm + elastic_component_norm
+    )
+    residual_norm = float(np.linalg.norm(residual))
+    residual_cancellation_ratio = residual_norm / max(
+        residual_component_sum_norm, np.finfo(np.float64).tiny
+    )
     scale = max(
-        float(np.linalg.norm(scaled_rhs_base)),
-        dt**2 * float(np.linalg.norm(scaled_gradient)),
-        float(np.linalg.norm(scaled_inertial_product)),
+        rhs_component_norm,
+        elastic_component_norm,
+        inertial_component_norm,
         np.finfo(np.float64).tiny,
     )
     return {
@@ -601,7 +646,12 @@ def _assemble_newton_system(
         "objective": objective,
         "energy": energy,
         "scale": scale,
-        "relative_residual": float(np.linalg.norm(residual) / scale),
+        "relative_residual": residual_norm / scale,
+        "inertial_component_norm": inertial_component_norm,
+        "rhs_component_norm": rhs_component_norm,
+        "elastic_component_norm": elastic_component_norm,
+        "residual_component_sum_norm": residual_component_sum_norm,
+        "residual_cancellation_ratio": residual_cancellation_ratio,
     }
 
 def assemble_implicit_euler_newton_system(
@@ -851,6 +901,26 @@ def implicit_euler_step(
             if last_candidate_objective is not None else None
         )
         objective_ulp = math.ulp(abs(objective_before))
+        spectral_diagnostics: dict[str, float | None] = {
+            "gauss_newton_min_eigenvalue": None,
+            "gauss_newton_max_eigenvalue": None,
+            "gauss_newton_condition_number": None,
+        }
+        if not accepted:
+            try:
+                minimum_eigenvalue, maximum_eigenvalue, condition_number = (
+                    _block_tridiagonal_spectral_condition(
+                        np.asarray(system["diagonal"]),
+                        np.asarray(system["lower"]),
+                    )
+                )
+                spectral_diagnostics = {
+                    "gauss_newton_min_eigenvalue": minimum_eigenvalue,
+                    "gauss_newton_max_eigenvalue": maximum_eigenvalue,
+                    "gauss_newton_condition_number": condition_number,
+                }
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                pass
         iteration_history.append({
             "iteration": iteration,
             "status": "accepted" if accepted else "line_search_failed",
@@ -873,6 +943,12 @@ def implicit_euler_step(
             "predicted_reduction_over_ulp": (
                 predicted_reduction / objective_ulp if objective_ulp > 0.0 else None
             ),
+            "inertial_component_norm": float(system["inertial_component_norm"]),
+            "rhs_component_norm": float(system["rhs_component_norm"]),
+            "elastic_component_norm": float(system["elastic_component_norm"]),
+            "residual_component_sum_norm": float(system["residual_component_sum_norm"]),
+            "residual_cancellation_ratio": float(system["residual_cancellation_ratio"]),
+            **spectral_diagnostics,
         })
         if not accepted:
             status = "line_search_failed"
