@@ -132,6 +132,7 @@ class StepDiagnostics:
     damping_dissipation_estimate: float
     external_work_estimate: float
     mechanical_energy_change: float
+    iteration_history: tuple[dict[str, float | int | str | bool | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -173,6 +174,46 @@ def lumped_mass_properties(
     for node, dual_length in enumerate(dual_lengths):
         inertia[node] = np.diag(sectional * dual_length)
     return RodMassProperties(masses, inertia).validated(len(dual_lengths))
+
+
+def lumped_mass_properties_variable_density(
+    rod: DiscreteCosseratRod,
+    *,
+    nodal_density: np.ndarray,
+    cross_section_area: float,
+    second_moments: tuple[float, float],
+) -> RodMassProperties:
+    """Row-sum lumped mass and sectional inertia for linearly interpolated density.
+
+    Density is linearly interpolated between adjacent nodes. Each element's
+    nodal contributions integrate rho(s) times the linear shape functions,
+    preserving the element's exact mass for a linear density field.
+    """
+    density_values = np.asarray(nodal_density, dtype=np.float64)
+    node_count = len(rod.rest_positions)
+    if density_values.shape != (node_count,) or not np.all(np.isfinite(density_values)):
+        raise ValueError("nodal_density must be finite with one value per rod node")
+    if np.any(density_values <= 0.0):
+        raise ValueError("nodal_density must be strictly positive")
+    if not np.isfinite(cross_section_area) or cross_section_area <= 0.0:
+        raise ValueError("cross_section_area must be finite and positive")
+    moments = np.asarray(second_moments, dtype=np.float64)
+    if moments.shape != (2,) or not np.all(np.isfinite(moments)) or np.any(moments <= 0.0):
+        raise ValueError("second_moments must contain two finite positive area moments")
+
+    sectional_moments = np.array((moments[0], moments[1], moments.sum()))
+    masses = np.zeros(node_count, dtype=np.float64)
+    inertia = np.zeros((node_count, 3, 3), dtype=np.float64)
+    for edge, length in enumerate(rod.rest_lengths):
+        rho_left = density_values[edge]
+        rho_right = density_values[edge + 1]
+        left_weight = length * (rho_left / 3.0 + rho_right / 6.0)
+        right_weight = length * (rho_left / 6.0 + rho_right / 3.0)
+        masses[edge] += cross_section_area * left_weight
+        masses[edge + 1] += cross_section_area * right_weight
+        inertia[edge] += np.diag(sectional_moments * left_weight)
+        inertia[edge + 1] += np.diag(sectional_moments * right_weight)
+    return RodMassProperties(masses, inertia).validated(node_count)
 
 
 def circular_section_properties(radius: float) -> tuple[float, tuple[float, float]]:
@@ -293,6 +334,41 @@ def block_tridiagonal_matvec(
     return result.reshape(values.shape)
 
 
+def _block_tridiagonal_spectral_condition(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+) -> tuple[float, float, float | None]:
+    diag = np.asarray(diagonal, dtype=np.float64)
+    off = np.asarray(lower, dtype=np.float64)
+    if diag.ndim != 3 or diag.shape[1] != diag.shape[2] or diag.shape[0] < 1:
+        raise ValueError("diagonal must have shape (n, b, b), n >= 1")
+    count, block_size, _ = diag.shape
+    if off.shape != (count - 1, block_size, block_size):
+        raise ValueError("lower blocks have an incompatible shape")
+    if not np.all(np.isfinite(diag)) or not np.all(np.isfinite(off)):
+        raise ValueError("block matrix must be finite")
+
+    dense = np.zeros((count * block_size, count * block_size), dtype=np.float64)
+    for index in range(count):
+        block = slice(index * block_size, (index + 1) * block_size)
+        dense[block, block] = diag[index]
+        if index + 1 < count:
+            adjacent = slice((index + 1) * block_size, (index + 2) * block_size)
+            dense[adjacent, block] = off[index]
+            dense[block, adjacent] = off[index].T
+    matrix_scale = max(float(np.linalg.norm(dense, ord=np.inf)), np.finfo(np.float64).tiny)
+    asymmetry = float(np.linalg.norm(dense - dense.T, ord=np.inf))
+    if asymmetry > 1e-10 * matrix_scale:
+        raise ValueError("block-tridiagonal matrix is not symmetric")
+    eigenvalues = np.linalg.eigvalsh(dense)
+    if not np.all(np.isfinite(eigenvalues)):
+        raise FloatingPointError("non-finite block-system eigenvalue")
+    minimum = float(eigenvalues[0])
+    maximum = float(eigenvalues[-1])
+    condition = maximum / minimum if minimum > 0.0 else None
+    return minimum, maximum, condition
+
+
 def solve_block_tridiagonal_spd(
     diagonal: np.ndarray,
     lower: np.ndarray,
@@ -322,21 +398,36 @@ def solve_block_tridiagonal_spd(
 
     rhs_shape = right_hand_side.shape
     rhs_blocks = right_hand_side.reshape(count, block_size)
+    symmetric_diagonal = 0.5 * (
+        diag + np.swapaxes(diag, 1, 2)
+    )
     schur = np.empty_like(diag)
     cholesky = np.empty_like(diag)
     multipliers = np.empty_like(off)
-    schur[0] = 0.5 * (diag[0] + diag[0].T)
+    schur[0] = symmetric_diagonal[0]
     try:
         cholesky[0] = np.linalg.cholesky(schur[0])
         for index in range(count - 1):
-            multipliers[index] = np.linalg.solve(
-                schur[index], off[index].T
-            ).T
-            next_schur = diag[index + 1] - multipliers[index] @ off[index].T
+            # With S = C C^T, W = C^{-1} L^T gives
+            # L S^{-1} L^T = W^T W. The Gram form preserves the
+            # mathematical symmetry without subtracting two independently
+            # rounded products from a nearly singular Schur block.
+            whitened_lower = np.linalg.solve(
+                cholesky[index], off[index].T
+            )
+            inverse_action = np.linalg.solve(
+                cholesky[index].T, whitened_lower
+            )
+            multipliers[index] = inverse_action.T
+            gram = whitened_lower.T @ whitened_lower
+            symmetric_gram = 0.5 * (gram + gram.T)
+            next_schur = symmetric_diagonal[index + 1] - symmetric_gram
             scale = max(1.0, float(np.max(np.abs(next_schur))))
             if float(np.max(np.abs(next_schur - next_schur.T))) > symmetry_tolerance * scale:
                 raise ValueError("Schur complement lost symmetry beyond tolerance")
-            schur[index + 1] = 0.5 * (next_schur + next_schur.T)
+            if not np.all(np.isfinite(next_schur)):
+                raise FloatingPointError("Schur complement became non-finite")
+            schur[index + 1] = next_schur
             cholesky[index + 1] = np.linalg.cholesky(schur[index + 1])
     except np.linalg.LinAlgError as error:
         raise np.linalg.LinAlgError("block LDLT encountered a non-positive Schur pivot") from error
@@ -539,15 +630,44 @@ def _assemble_newton_system(
     diagonal = diagonal * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
     lower = lower * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
     energy = rod.elastic_energy(positions, rotations)["total"]
+    inertial_objective_term = 0.5 * float(
+        np.sum(reduced_increment * inertial_product)
+    )
+    rhs_objective_term = -float(
+        np.sum(reduced_increment * reduced_rhs_base)
+    )
+    elastic_objective_term = dt**2 * energy
     objective = (
-        0.5 * float(np.sum(reduced_increment * inertial_product))
-        - float(np.sum(reduced_increment * reduced_rhs_base))
-        + dt**2 * energy
+        inertial_objective_term + rhs_objective_term + elastic_objective_term
+    )
+    objective_component_abs_sum = (
+        0.5 * float(np.sum(np.abs(reduced_increment * inertial_product)))
+        + float(np.sum(np.abs(reduced_increment * reduced_rhs_base)))
+        + abs(elastic_objective_term)
+    )
+    objective_operation_count = (
+        2 * reduced_increment.size + 128 * len(rod.rest_lengths) + 3
+    )
+    objective_operation_error = objective_operation_count * np.finfo(np.float64).eps
+    objective_roundoff_estimate = (
+        objective_operation_error / (1.0 - objective_operation_error)
+        * objective_component_abs_sum
+        if objective_operation_error < 1.0 else math.inf
+    )
+    inertial_component_norm = float(np.linalg.norm(scaled_inertial_product))
+    rhs_component_norm = float(np.linalg.norm(scaled_rhs_base))
+    elastic_component_norm = dt**2 * float(np.linalg.norm(scaled_gradient))
+    residual_component_sum_norm = (
+        inertial_component_norm + rhs_component_norm + elastic_component_norm
+    )
+    residual_norm = float(np.linalg.norm(residual))
+    residual_cancellation_ratio = residual_norm / max(
+        residual_component_sum_norm, np.finfo(np.float64).tiny
     )
     scale = max(
-        float(np.linalg.norm(scaled_rhs_base)),
-        dt**2 * float(np.linalg.norm(scaled_gradient)),
-        float(np.linalg.norm(scaled_inertial_product)),
+        rhs_component_norm,
+        elastic_component_norm,
+        inertial_component_norm,
         np.finfo(np.float64).tiny,
     )
     return {
@@ -559,8 +679,15 @@ def _assemble_newton_system(
         "coordinate_scale": coordinate_scale,
         "objective": objective,
         "energy": energy,
+        "objective_component_abs_sum": objective_component_abs_sum,
+        "objective_roundoff_estimate": objective_roundoff_estimate,
         "scale": scale,
-        "relative_residual": float(np.linalg.norm(residual) / scale),
+        "relative_residual": residual_norm / scale,
+        "inertial_component_norm": inertial_component_norm,
+        "rhs_component_norm": rhs_component_norm,
+        "elastic_component_norm": elastic_component_norm,
+        "residual_component_sum_norm": residual_component_sum_norm,
+        "residual_cancellation_ratio": residual_cancellation_ratio,
     }
 
 def assemble_implicit_euler_newton_system(
@@ -663,6 +790,7 @@ def implicit_euler_step(
     final_relative = math.nan
     maximum_linear_residual = 0.0
     line_search_trials = 0
+    iteration_history: list[dict[str, float | int | str | bool | None]] = []
     iterations = 0
     status = "nonlinear_iteration_limit"
 
@@ -685,10 +813,26 @@ def implicit_euler_step(
         final_residual = residual_norm
         final_relative = float(system["relative_residual"])
         if residual_norm <= tolerance:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "converged",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "converged"
             iterations = iteration
             break
         if iteration == solver_options.max_iterations:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "nonlinear_iteration_limit",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "nonlinear_iteration_limit"
             iterations = iteration
             break
@@ -700,11 +844,28 @@ def implicit_euler_step(
                 np.asarray(system["rhs"]),
             )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "linear_solve_failed",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = f"linear_solve_failed: {error}"
             iterations = iteration
             break
         maximum_linear_residual = max(maximum_linear_residual, linear.relative_residual)
         if linear.relative_residual > 5e-9:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "linear_true_residual_failed",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "linear_relative_residual": linear.relative_residual,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "linear_true_residual_failed"
             iterations = iteration
             break
@@ -714,14 +875,41 @@ def implicit_euler_step(
         direction[free_nodes] = scaled_direction * coordinate_scale[None, :]
         directional_derivative = float(np.sum(residual * scaled_direction))
         if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "non_descent_newton_direction",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "linear_relative_residual": linear.relative_residual,
+                "directional_derivative": directional_derivative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "non_descent_newton_direction"
             iterations = iteration
             break
 
         accepted = False
         step_length = 1.0
+        objective_before = float(system["objective"])
+        objective_ulp = math.ulp(abs(objective_before))
+        last_candidate_objective: float | None = None
+        last_armijo_bound = math.nan
+        last_step_length = 0.0
+        line_search_trials_this_iteration = 0
+        full_step_objective: float | None = None
+        full_step_residual_norm: float | None = None
+        full_step_relative_residual: float | None = None
+        candidate_residual_norm_for_history: float | None = None
+        candidate_relative_residual_for_history: float | None = None
+        candidate_objective_error_bound: float | None = None
+        residual_merit_bound: float | None = None
+        acceptance_mode: str | None = None
+        roundoff_fallback_used = False
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
+            line_search_trials_this_iteration += 1
+            last_step_length = step_length
             candidate = increment + step_length * direction
             try:
                 candidate_positions, candidate_rotations = _configuration_from_increment(
@@ -740,14 +928,180 @@ def implicit_euler_step(
                 )
             except (ValueError, FloatingPointError, np.linalg.LinAlgError):
                 candidate_objective = math.inf
-            armijo_bound = float(system["objective"]) + (
+            armijo_bound = objective_before + (
                 solver_options.armijo * step_length * directional_derivative
             )
+            last_candidate_objective = (
+                float(candidate_objective) if np.isfinite(candidate_objective) else None
+            )
+            if line_search_trials_this_iteration == 1:
+                full_step_objective = last_candidate_objective
+            last_armijo_bound = armijo_bound
+            predicted_reduction = -step_length * directional_derivative
+            roundoff_limited = (
+                predicted_reduction
+                < float(system["objective_roundoff_estimate"])
+            )
+            if roundoff_limited:
+                if line_search_trials_this_iteration > 1:
+                    acceptance_mode = "roundoff_limited_backtrack_rejected"
+                    break
+                try:
+                    candidate_system = _assemble_newton_system(
+                        rod, current, candidate, dt, system_diagonal, system_lower,
+                        rhs_base, solver_options, free_nodes,
+                    )
+                    candidate_objective = float(candidate_system["objective"])
+                    last_candidate_objective = candidate_objective
+                    objective_difference = objective_before - candidate_objective
+                    candidate_residual_norm = float(
+                        np.linalg.norm(np.asarray(candidate_system["residual"]))
+                    )
+                    candidate_relative_residual = float(
+                        candidate_system["relative_residual"]
+                    )
+                    candidate_objective_error_bound = (
+                        float(system["objective_roundoff_estimate"])
+                        + float(candidate_system["objective_roundoff_estimate"])
+                    )
+                    residual_merit_bound = (
+                        1.0 - solver_options.armijo * step_length
+                    ) * residual_norm
+                    full_step_objective = candidate_objective
+                    full_step_residual_norm = candidate_residual_norm
+                    full_step_relative_residual = candidate_relative_residual
+                    candidate_residual_norm_for_history = candidate_residual_norm
+                    candidate_relative_residual_for_history = candidate_relative_residual
+                    armijo_required_reduction = (
+                        solver_options.armijo * predicted_reduction
+                    )
+                    reliable_objective_reduction = (
+                        objective_difference - candidate_objective_error_bound
+                    )
+                    if reliable_objective_reduction >= armijo_required_reduction:
+                        increment = candidate
+                        accepted = True
+                        acceptance_mode = "objective_armijo_above_roundoff"
+                        break
+                    if (
+                        abs(objective_difference) <= candidate_objective_error_bound
+                        and candidate_residual_norm <= residual_merit_bound
+                    ):
+                        increment = candidate
+                        accepted = True
+                        acceptance_mode = "residual_merit_roundoff"
+                        roundoff_fallback_used = True
+                        break
+                    acceptance_mode = "roundoff_residual_merit_rejected"
+                    break
+                except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                    acceptance_mode = "roundoff_candidate_assembly_failed"
+                    break
             if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
                 increment = candidate
                 accepted = True
+                acceptance_mode = "objective_armijo"
                 break
             step_length *= solver_options.backtracking
+
+        predicted_reduction = -last_step_length * directional_derivative
+        actual_reduction = (
+            objective_before - last_candidate_objective
+            if last_candidate_objective is not None else None
+        )
+        full_step_actual_reduction = (
+            objective_before - full_step_objective
+            if full_step_objective is not None else None
+        )
+        if not accepted and full_step_residual_norm is None:
+            try:
+                full_step_system = _assemble_newton_system(
+                    rod, current, increment + direction, dt,
+                    system_diagonal, system_lower, rhs_base,
+                    solver_options, free_nodes,
+                )
+                full_step_residual_norm = float(
+                    np.linalg.norm(np.asarray(full_step_system["residual"]))
+                )
+                full_step_relative_residual = float(
+                    full_step_system["relative_residual"]
+                )
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                pass
+        full_step_residual_reduction_ratio = (
+            (residual_norm - full_step_residual_norm) / residual_norm
+            if full_step_residual_norm is not None and residual_norm > 0.0 else None
+        )
+        spectral_diagnostics: dict[str, float | None] = {
+            "gauss_newton_min_eigenvalue": None,
+            "gauss_newton_max_eigenvalue": None,
+            "gauss_newton_condition_number": None,
+        }
+        if not accepted or roundoff_fallback_used:
+            try:
+                minimum_eigenvalue, maximum_eigenvalue, condition_number = (
+                    _block_tridiagonal_spectral_condition(
+                        np.asarray(system["diagonal"]),
+                        np.asarray(system["lower"]),
+                    )
+                )
+                spectral_diagnostics = {
+                    "gauss_newton_min_eigenvalue": minimum_eigenvalue,
+                    "gauss_newton_max_eigenvalue": maximum_eigenvalue,
+                    "gauss_newton_condition_number": condition_number,
+                }
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                pass
+        iteration_history.append({
+            "iteration": iteration,
+            "status": "accepted" if accepted else "line_search_failed",
+            "residual_norm": residual_norm,
+            "relative_residual": final_relative,
+            "residual_scale": scale,
+            "tolerance": tolerance,
+            "linear_relative_residual": linear.relative_residual,
+            "directional_derivative": directional_derivative,
+            "direction_norm": float(np.linalg.norm(direction)),
+            "step_length": last_step_length,
+            "step_norm": float(np.linalg.norm(last_step_length * direction)),
+            "line_search_trials": line_search_trials_this_iteration,
+            "objective_before": objective_before,
+            "candidate_objective": last_candidate_objective,
+            "armijo_bound": last_armijo_bound,
+            "actual_reduction": actual_reduction,
+            "predicted_reduction": predicted_reduction,
+            "objective_ulp": objective_ulp,
+            "objective_roundoff_estimate": float(system["objective_roundoff_estimate"]),
+            "predicted_reduction_over_objective_roundoff_estimate": (
+                predicted_reduction / float(system["objective_roundoff_estimate"])
+                if float(system["objective_roundoff_estimate"]) > 0.0 else None
+            ),
+            "candidate_objective_error_bound": candidate_objective_error_bound,
+            "residual_merit_bound": residual_merit_bound,
+            "candidate_residual_norm": candidate_residual_norm_for_history,
+            "candidate_relative_residual": candidate_relative_residual_for_history,
+            "acceptance_mode": acceptance_mode,
+            "roundoff_fallback_used": roundoff_fallback_used,
+            "predicted_reduction_over_ulp": (
+                predicted_reduction / objective_ulp if objective_ulp > 0.0 else None
+            ),
+            "inertial_component_norm": float(system["inertial_component_norm"]),
+            "rhs_component_norm": float(system["rhs_component_norm"]),
+            "elastic_component_norm": float(system["elastic_component_norm"]),
+            "residual_component_sum_norm": float(system["residual_component_sum_norm"]),
+            "residual_cancellation_ratio": float(system["residual_cancellation_ratio"]),
+            "full_step_objective": full_step_objective,
+            "full_step_actual_reduction": full_step_actual_reduction,
+            "full_step_actual_reduction_over_ulp": (
+                full_step_actual_reduction / objective_ulp
+                if full_step_actual_reduction is not None and objective_ulp > 0.0
+                else None
+            ),
+            "full_step_residual_norm": full_step_residual_norm,
+            "full_step_relative_residual": full_step_relative_residual,
+            "full_step_residual_reduction_ratio": full_step_residual_reduction_ratio,
+            **spectral_diagnostics,
+        })
         if not accepted:
             status = "line_search_failed"
             iterations = iteration
@@ -764,6 +1118,7 @@ def implicit_euler_step(
             status, iterations, initial_residual, final_residual, final_relative,
             maximum_linear_residual, line_search_trials, before_energy, before_energy,
             before_kinetic, before_kinetic, 0.0, 0.0, 0.0,
+            tuple(iteration_history),
         )
         return RodStepResult(False, current, diagnostics)
 
@@ -802,7 +1157,7 @@ def implicit_euler_step(
             f"commit_failed: {error}", iterations, initial_residual, final_residual,
             final_relative, maximum_linear_residual, line_search_trials,
             before_energy, before_energy, before_kinetic, before_kinetic,
-            0.0, 0.0, 0.0,
+            0.0, 0.0, 0.0, tuple(iteration_history),
         )
         return RodStepResult(False, current, diagnostics)
 
@@ -811,7 +1166,7 @@ def implicit_euler_step(
         "converged", iterations, initial_residual, final_residual, final_relative,
         maximum_linear_residual, line_search_trials, before_energy, after_energy,
         before_kinetic, after_kinetic, max(0.0, damping_dissipation),
-        external_work, mechanical_change,
+        external_work, mechanical_change, tuple(iteration_history),
     )
     return RodStepResult(True, updated, diagnostics)
 

@@ -70,5 +70,93 @@ class XPBDStrandTests(unittest.TestCase):
             XPBDStrand(np.array([[0.0, 0.0, 0.0], [0.0, 1.0, 0.0]]), [-1.0, 1.0])
 
 
+class XPBDComplianceScalingTests(unittest.TestCase):
+    def test_stretch_compliance_linear_mesh_scaling_preserves_manufactured_energy(self):
+        from experiments.strand_dynamics.run_xpbd_resolution_study import (
+            LENGTH,
+            continuum_scaled_compliances,
+        )
+
+        strain = 0.025
+        energies = []
+        for nodes in (16, 32, 64, 128):
+            spacing = LENGTH / (nodes - 1)
+            stretch_compliance, _ = continuum_scaled_compliances(nodes)
+            constraint = spacing * strain
+            energy = (nodes - 1) * constraint**2 / (2.0 * stretch_compliance)
+            energies.append(energy)
+        np.testing.assert_allclose(energies, energies[0], rtol=2e-14, atol=0.0)
+
+    def test_bend_compliance_cubic_mesh_scaling_converges_to_continuum_energy(self):
+        from experiments.strand_dynamics.run_xpbd_resolution_study import (
+            LENGTH,
+            REFERENCE_BEND_COMPLIANCE,
+            continuum_scaled_compliances,
+        )
+
+        curvature = 0.4
+        reference_spacing = LENGTH / 15.0
+        continuum_energy = (
+            curvature**2 * LENGTH * reference_spacing**3
+            / (2.0 * REFERENCE_BEND_COMPLIANCE)
+        )
+        relative_errors = []
+        for nodes in (16, 32, 64, 128):
+            _, bend_compliance = continuum_scaled_compliances(nodes)
+            arc = np.linspace(0.0, LENGTH, nodes)
+            radius = 1.0 / curvature
+            positions = np.column_stack((
+                radius * (1.0 - np.cos(curvature * arc)),
+                radius * np.sin(curvature * arc),
+                np.zeros(nodes),
+            ))
+            second_difference = (
+                positions[:-2] - 2.0 * positions[1:-1] + positions[2:]
+            )
+            discrete_energy = float(
+                np.sum(second_difference * second_difference) / (2.0 * bend_compliance)
+            )
+            relative_errors.append(abs(discrete_energy - continuum_energy) / continuum_energy)
+        self.assertTrue(all(
+            later < earlier
+            for earlier, later in zip(relative_errors, relative_errors[1:])
+        ))
+
+    def test_xpbd_study_uses_mesh_consistent_lumped_line_mass(self):
+        from experiments.strand_dynamics.run_xpbd_resolution_study import (
+            LENGTH,
+            lumped_nodal_masses,
+        )
+
+        for nodes in (8, 16, 32, 64, 128):
+            masses = lumped_nodal_masses(nodes)
+            self.assertEqual(masses.shape, (nodes,))
+            self.assertAlmostEqual(float(np.sum(masses)), LENGTH, places=14)
+            self.assertAlmostEqual(masses[0], masses[-1], places=14)
+            np.testing.assert_allclose(masses[1:-1], LENGTH / (nodes - 1))
+
+    def test_xpbd_resolution_study_case_reports_finite_diagnostics(self):
+        from experiments.strand_dynamics.run_xpbd_resolution_study import (
+            continuum_scaled_compliances,
+            run_case,
+        )
+
+        stretch, bend = continuum_scaled_compliances(8)
+        metrics, trajectory = run_case(
+            8, 1.0 / 60.0, 2, 4, 1.0 / 30.0, stretch, bend
+        )
+        self.assertEqual(metrics["frames"], 2)
+        self.assertEqual(trajectory.shape, (3, 3))
+        self.assertTrue(np.all(np.isfinite(trajectory)))
+        self.assertTrue(np.isfinite(metrics["max_stretch_error"]))
+        self.assertTrue(np.isfinite(metrics["max_bend_error"]))
+        zero_velocity_metrics, zero_velocity_trajectory = run_case(
+            8, 1.0 / 60.0, 2, 4, 1.0 / 30.0, stretch, bend,
+            initial_lateral_velocity=0.0,
+        )
+        self.assertEqual(zero_velocity_metrics["initial_lateral_velocity"], 0.0)
+        self.assertTrue(np.all(np.isfinite(zero_velocity_trajectory)))
+
+
 if __name__ == "__main__":
     unittest.main()

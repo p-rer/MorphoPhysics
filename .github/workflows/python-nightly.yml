@@ -20,6 +20,11 @@ jobs:
       - run: python -m experiments.strand_dynamics.run --frames 3 --output build/strand.csv
       - run: python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 5 9 --dts 0.0083333333 0.0041666667 --final-time 0.0166666667 --output build/cosserat-dynamics.json
       - run: python -m experiments.strand_dynamics.run_cosserat_momentum --nodes 5 9 17 --dts 0.0005 0.00025 --final-time 0.001 --output build/cosserat-momentum.json
+      - name: Compare primary exact-Newton and Gauss-Newton references
+        run: |
+          python -m experiments.strand_dynamics.run_cosserat_implicit_exact_hessian_study \
+            --repeats 7 --require-success \
+            --output build/cosserat-implicit-exact-hessian.json > /dev/null
       - run: python -m experiments.solver_baselines.run --count 256 --steps 4 --dt 0.0166666667 --stiffness 10000
       - run: python -m experiments.solver_baselines.run_chain --points 64 --steps 4 --dt 0.0166666667 --stiffness 1000
       - run: python -m experiments.solver_baselines.sweep_chain --sizes 16 64 256 1024 --stiffnesses 100 1000 --mass-ratio 10 --stiffness-ratio 100 --steps 10 --repeats 2 --warmup-steps 1 --dt 0.0166666667
@@ -35,7 +40,7 @@ jobs:
       - run: python -m experiments.strand_dynamics.run_cosserat_discrete_mode_transient --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/cosserat-discrete-mode-transient.json > /dev/null
       - run: python -m experiments.strand_dynamics.der_dynamic_reference --nodes 5 9 17 --dts 0.02 0.01 --final-time 0.5 --output build/der-dynamic-reference.json > /dev/null
       - run: python -m experiments.strand_dynamics.run_kirchhoff_beam_reference --nodes 5 9 17 33 --output build/kirchhoff-cantilever.json > /dev/null
-      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/cosserat-momentum-ablation-long.json && test -s build/kirchhoff-dynamic-reference.json && test -s build/cosserat-discrete-mode-transient.json && test -s build/der-dynamic-reference.json
+      - run: test -s build/strand.csv && test -s build/cosserat-dynamics.json && test -s build/cosserat-momentum.json && test -s build/cosserat-implicit-exact-hessian.json && test -s build/lattice-sweep.json && test -s build/lattice-refinement.json && test -s build/lattice-directions.json && test -s build/lattice-spectrum.json && test -s build/spatial-anisotropy.json && test -s build/kirchhoff-cantilever.json && test -s build/cosserat-momentum-ablation.json && test -s build/cosserat-momentum-ablation-long.json && test -s build/kirchhoff-dynamic-reference.json && test -s build/cosserat-discrete-mode-transient.json && test -s build/der-dynamic-reference.json
       - uses: actions/upload-artifact@v4
         with:
           name: lattice-sweep-${{ matrix.python-version }}
@@ -70,6 +75,12 @@ jobs:
         with:
           name: cosserat-momentum-${{ matrix.python-version }}
           path: build/cosserat-momentum.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-implicit-exact-hessian-${{ matrix.python-version }}
+          path: build/cosserat-implicit-exact-hessian.json
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
