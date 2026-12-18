@@ -42,6 +42,13 @@ jobs:
             --final-time 0.03333333333333333 \
             --parameter-study \
             --output build/cosserat-rod-full-study.json
+      - name: Run XPBD mesh, timestep, substep, iteration, and compliance study
+        run: python -m experiments.strand_dynamics.run_xpbd_resolution_study --output build/xpbd-resolution-study.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xpbd-resolution-study
+          path: build/xpbd-resolution-study.json
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: cosserat-rod-foundation-study
