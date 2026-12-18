@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import numpy as np
 
 from experiments.strand_dynamics.cosserat_analytic import analytic_energy_gradient
@@ -10,10 +12,14 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     RodMassProperties,
+    RodStepResult,
+    StepDiagnostics,
     _configuration_from_increment,
+    _kinetic_energy,
     _prepare_step_terms,
     _validate_state,
     assemble_implicit_euler_newton_system,
+    block_tridiagonal_matvec,
     so3_left_jacobian,
 )
 from experiments.strand_dynamics.cosserat_exact_hessian import assemble_exact_hessian
@@ -190,4 +196,299 @@ def assemble_exact_implicit_euler_hessian(
         "coordinate_scale": np.asarray(
             reference_system["coordinate_scale"], dtype=np.float64
         ),
+        "residual": np.asarray(reference_system["residual"], dtype=np.float64),
+        "residual_scale": float(reference_system["scale"]),
+        "relative_residual": float(reference_system["relative_residual"]),
+        "damping_diagonal": np.asarray(terms[4], dtype=np.float64),
+        "damping_lower": np.asarray(terms[5], dtype=np.float64),
     }
+
+
+def implicit_euler_exact_newton_reference_step(
+    rod: DiscreteCosseratRod,
+    state: RodDynamicState,
+    mass_properties: RodMassProperties,
+    dt: float,
+    *,
+    external_force: np.ndarray | None = None,
+    gravity: np.ndarray | None = None,
+    options: ImplicitEulerOptions | None = None,
+) -> RodStepResult:
+    """Dense exact-Newton reference step with residual-merit globalization.
+
+    This small-system research solver uses the exact Hessian oracle above and
+    a general dense solve, so it does not assume the exact tangent is positive
+    definite. Backtracking uses the squared nonlinear-residual merit function.
+    It is intentionally separate from the production block-SPD Gauss-Newton
+    step; failed solves return the original state unchanged.
+    """
+    solver_options = ImplicitEulerOptions() if options is None else options
+    solver_options.validate()
+    if not np.isfinite(dt) or dt <= 0.0:
+        raise ValueError("dt must be finite and positive")
+    current = _validate_state(rod, state)
+    masses = mass_properties.validated(len(current.positions))
+    count = len(current.positions)
+    force = np.zeros((count, 6), dtype=np.float64)
+    if external_force is not None:
+        supplied = np.asarray(external_force, dtype=np.float64)
+        if supplied.shape != force.shape or not np.all(np.isfinite(supplied)):
+            raise ValueError("external_force must be finite with shape (node_count, 6)")
+        force += supplied
+    if gravity is not None:
+        acceleration = np.asarray(gravity, dtype=np.float64)
+        if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
+            raise ValueError("gravity must be a finite 3D vector")
+        force[:, :3] += masses.masses[:, None] * acceleration
+
+    before_energy = float(rod.elastic_energy(
+        current.positions, current.rotations
+    )["total"])
+    before_kinetic = _kinetic_energy(current, masses)
+    terms = _prepare_step_terms(
+        rod, current, masses, dt, force, solver_options
+    )
+    damping_diagonal = terms[4]
+    damping_lower = terms[5]
+
+    increment = np.zeros((count, 6), dtype=np.float64)
+    initial_residual = math.nan
+    final_residual = math.nan
+    final_relative = math.nan
+    maximum_linear_residual = 0.0
+    line_search_trials = 0
+    iterations = 0
+    status = "nonlinear_iteration_limit"
+    iteration_history: list[dict[str, float | int | str | bool | None]] = []
+
+    for iteration in range(solver_options.max_iterations + 1):
+        try:
+            system = assemble_exact_implicit_euler_hessian(
+                rod, current, masses, dt,
+                external_force=force,
+                options=solver_options,
+                increment=increment,
+            )
+        except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            status = f"assembly_failed: {error}"
+            iterations = iteration
+            break
+
+        residual = np.asarray(system["residual"], dtype=np.float64).reshape(-1)
+        residual_norm = float(np.linalg.norm(residual))
+        residual_scale = float(system["residual_scale"])
+        tolerance = (
+            solver_options.absolute_tolerance
+            + solver_options.relative_tolerance * residual_scale
+        )
+        if math.isnan(initial_residual):
+            initial_residual = residual_norm
+        final_residual = residual_norm
+        final_relative = float(system["relative_residual"])
+        if residual_norm <= tolerance:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "converged",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": residual_scale,
+                "tolerance": tolerance,
+            })
+            status = "converged"
+            iterations = iteration
+            break
+        if iteration == solver_options.max_iterations:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "nonlinear_iteration_limit",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": residual_scale,
+                "tolerance": tolerance,
+            })
+            status = "nonlinear_iteration_limit"
+            iterations = iteration
+            break
+
+        hessian = np.asarray(system["hessian"], dtype=np.float64)
+        eigenvalues = np.linalg.eigvalsh(hessian)
+        minimum_eigenvalue = float(eigenvalues[0])
+        maximum_eigenvalue = float(eigenvalues[-1])
+        try:
+            scaled_direction = np.linalg.solve(hessian, -residual)
+        except np.linalg.LinAlgError as error:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "exact_linear_solve_failed",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "error": str(error),
+                "exact_hessian_min_eigenvalue": minimum_eigenvalue,
+                "exact_hessian_max_eigenvalue": maximum_eigenvalue,
+            })
+            status = f"exact_linear_solve_failed: {error}"
+            iterations = iteration
+            break
+        if not np.all(np.isfinite(scaled_direction)):
+            status = "non_finite_exact_newton_direction"
+            iterations = iteration
+            break
+
+        linear_residual = hessian @ scaled_direction + residual
+        linear_relative_residual = float(
+            np.linalg.norm(linear_residual)
+            / max(residual_norm, np.finfo(np.float64).tiny)
+        )
+        maximum_linear_residual = max(
+            maximum_linear_residual, linear_relative_residual
+        )
+        if (
+            not np.isfinite(linear_relative_residual)
+            or linear_relative_residual > 5e-9
+        ):
+            status = "exact_linear_true_residual_failed"
+            iterations = iteration
+            break
+
+        merit_directional_derivative = float(
+            np.dot(residual, hessian @ scaled_direction)
+        )
+        if (
+            not np.isfinite(merit_directional_derivative)
+            or merit_directional_derivative >= 0.0
+        ):
+            status = "non_descent_residual_merit_direction"
+            iterations = iteration
+            break
+
+        free_nodes = np.asarray(system["free_nodes"], dtype=np.int64)
+        coordinate_scale = np.asarray(system["coordinate_scale"], dtype=np.float64)
+        direction = np.zeros_like(increment)
+        direction[free_nodes] = (
+            scaled_direction.reshape(len(free_nodes), 6)
+            * coordinate_scale[None, :]
+        )
+
+        accepted = False
+        step_length = 1.0
+        line_search_this_iteration = 0
+        merit = 0.5 * residual_norm**2
+        candidate_residual_norm: float | None = None
+        merit_bound: float | None = None
+        for _ in range(solver_options.max_line_search_iterations):
+            line_search_trials += 1
+            line_search_this_iteration += 1
+            candidate = increment + step_length * direction
+            try:
+                candidate_system = assemble_implicit_euler_newton_system(
+                    rod, current, masses, dt,
+                    external_force=force,
+                    options=solver_options,
+                    increment=candidate,
+                )
+                candidate_residual = np.asarray(
+                    candidate_system["residual"], dtype=np.float64
+                ).reshape(-1)
+                candidate_residual_norm = float(np.linalg.norm(candidate_residual))
+                candidate_merit = 0.5 * candidate_residual_norm**2
+            except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                candidate_residual_norm = None
+                candidate_merit = math.inf
+            merit_bound = (1.0 - 2.0 * solver_options.armijo * step_length) * merit
+            if np.isfinite(candidate_merit) and candidate_merit <= merit_bound:
+                increment = candidate
+                accepted = True
+                break
+            step_length *= solver_options.backtracking
+
+        iteration_history.append({
+            "iteration": iteration,
+            "status": "accepted" if accepted else "line_search_failed",
+            "residual_norm": residual_norm,
+            "relative_residual": final_relative,
+            "residual_scale": residual_scale,
+            "tolerance": tolerance,
+            "linear_relative_residual": linear_relative_residual,
+            "merit_directional_derivative": merit_directional_derivative,
+            "exact_hessian_min_eigenvalue": minimum_eigenvalue,
+            "exact_hessian_max_eigenvalue": maximum_eigenvalue,
+            "exact_hessian_condition_number": (
+                maximum_eigenvalue / minimum_eigenvalue
+                if minimum_eigenvalue > 0.0 else None
+            ),
+            "step_length": step_length if accepted else 0.0,
+            "line_search_trials": line_search_this_iteration,
+            "candidate_residual_norm": candidate_residual_norm,
+            "residual_merit_bound": merit_bound,
+        })
+        if not accepted:
+            status = "line_search_failed"
+            iterations = iteration
+            break
+
+    if status != "converged":
+        if math.isnan(initial_residual):
+            initial_residual = math.inf
+        if math.isnan(final_residual):
+            final_residual = math.inf
+        if math.isnan(final_relative):
+            final_relative = math.inf
+        diagnostics = StepDiagnostics(
+            status, iterations, initial_residual, final_residual, final_relative,
+            maximum_linear_residual, line_search_trials, before_energy, before_energy,
+            before_kinetic, before_kinetic, 0.0, 0.0, 0.0,
+            tuple(iteration_history),
+        )
+        return RodStepResult(False, current, diagnostics)
+
+    try:
+        positions, rotations = _configuration_from_increment(
+            rod, current, increment, solver_options.rotation_chart_limit
+        )
+        new_velocity = increment / dt
+        if not np.all(np.isfinite(new_velocity)):
+            raise FloatingPointError("updated velocity became non-finite")
+        updated = RodDynamicState(
+            positions,
+            rotations,
+            new_velocity[:, :3].copy(),
+            new_velocity[:, 3:].copy(),
+            current.time + dt,
+        )
+        after_energy = float(rod.elastic_energy(
+            positions, rotations
+        )["total"])
+        after_kinetic = _kinetic_energy(updated, masses)
+        velocity = new_velocity
+        damping_action = block_tridiagonal_matvec(
+            damping_diagonal, damping_lower, velocity
+        )
+        damping_dissipation = dt * float(np.sum(velocity * damping_action))
+        external_work = float(np.sum(force * increment))
+        if (
+            not np.isfinite(after_energy)
+            or not np.isfinite(after_kinetic)
+            or not np.isfinite(damping_dissipation)
+            or damping_dissipation < -1e-10
+            or not np.isfinite(external_work)
+        ):
+            raise FloatingPointError("non-finite or non-dissipative step diagnostic")
+    except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+        diagnostics = StepDiagnostics(
+            f"commit_failed: {error}", iterations, initial_residual, final_residual,
+            final_relative, maximum_linear_residual, line_search_trials,
+            before_energy, before_energy, before_kinetic, before_kinetic,
+            0.0, 0.0, 0.0, tuple(iteration_history),
+        )
+        return RodStepResult(False, current, diagnostics)
+
+    mechanical_change = (
+        after_energy + after_kinetic
+    ) - (before_energy + before_kinetic)
+    diagnostics = StepDiagnostics(
+        "converged", iterations, initial_residual, final_residual, final_relative,
+        maximum_linear_residual, line_search_trials, before_energy, after_energy,
+        before_kinetic, after_kinetic, max(0.0, damping_dissipation),
+        external_work, mechanical_change, tuple(iteration_history),
+    )
+    return RodStepResult(True, updated, diagnostics)
