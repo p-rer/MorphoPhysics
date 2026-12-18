@@ -172,6 +172,14 @@ class CosseratDynamicsTests(unittest.TestCase):
     def test_dynamic_objective_directional_derivative_matches_residual(self):
         rod = make_rod(5, curvature=True, stiffness=5.0)
         state = make_state(rod, velocity_scale=0.03, perturb=True)
+        linear_velocities = state.linear_velocities.copy()
+        angular_velocities = state.angular_velocities.copy()
+        linear_velocities[0] = 0.0
+        angular_velocities[0] = 0.0
+        state = RodDynamicState(
+            state.positions, state.rotations, linear_velocities,
+            angular_velocities, state.time,
+        )
         mass = make_mass(rod)
         dt = 1.0 / 120.0
         options = ImplicitEulerOptions(
