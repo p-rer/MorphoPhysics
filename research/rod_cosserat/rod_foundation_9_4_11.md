@@ -132,3 +132,56 @@ The 33-node failures at 1/120 and 1/240 s remain unresolved. The current results
 ### Variable-density quadrature refinement
 
 The mass model has since been upgraded from synthetic nodal rescaling to an elementwise linear-density quadrature. For element density interpolated from endpoint values rho_i and rho_(i+1), the row-sum lumped endpoint weights are l*(rho_i/3+rho_(i+1)/6) and l*(rho_i/6+rho_(i+1)/3). The same weights multiply the sectional area moments for body rotary inertia. Tests verify exact reduction to the existing constant-density dual-length lumping and conservation of integrated mass and sectional rotary inertia for the symmetric linear density profile. The full CI study now also includes dt=1/360 s to narrow the observed 33-node nonlinear convergence boundary.
+
+
+## Superseding study: variable-density quadrature and timestep bracket
+
+Current reproducible run: [Python PR checks #540](https://github.com/p-rer/MorphoPhysics/actions/runs/50194741529). Artifact: `cosserat-rod-foundation-study` (artifact ID 17181856714). Matching C++ verification: [C++ PR checks #242](https://github.com/p-rer/MorphoPhysics/actions/runs/50194741554).
+
+The current runner uses the linearly interpolated continuum density field and elementwise row-sum mass/rotary-inertia quadrature described above. Python CI passed all 243 unit tests, the strand smoke test, the Cosserat parameter smoke test, and the full study/artifact upload. C++ CI passed the build, all 6 CTest tests, the new constant/variable-density quadrature checks, and the native assembly/block-system comparisons.
+
+### Timestep and mesh outcomes
+
+All runs use final time 1/30 s. The timestep set is 1/120, 1/240, 1/360, and 1/480 s.
+
+| Nodes | 1/120 s | 1/240 s | 1/360 s | 1/480 s |
+|---:|---|---|---|---|
+| 9 | Complete | Complete | Complete | Complete |
+| 17 | Complete | **line_search_failed**, step 5 | Complete | Complete |
+| 33 | **line_search_failed**, step 1 | Complete | Complete | Complete |
+
+The failure pattern is non-monotonic in timestep: the 17-node case fails at 1/240 s but completes at 1/120 and 1/360 s; the 33-node case fails at 1/120 s but completes at 1/240, 1/360, and 1/480 s. Consequently, these data do not establish a monotonic timestep stability boundary. They establish path-dependent nonlinear convergence failures for specific mesh/timestep combinations.
+
+For the failed runs, the linear solves remained accurate:
+- 33 nodes, 1/120 s: nonlinear residual 3.086e-14 (relative 4.402e-9), maximum linear relative residual 1.181e-14, 34 line-search trials.
+- 17 nodes, 1/240 s: nonlinear residual 3.154e-14 (relative 3.143e-9), maximum linear relative residual 1.609e-15, 30 line-search trials.
+
+The observed failures therefore occur in the nonlinear line-search/convergence path, not because the block-tridiagonal linear solve has a large residual. The current evidence does not yet identify whether the dominant cause is objective/gradient conditioning, local nonconvexity, or a convergence criterion interacting with finite precision.
+
+The 33-node, 1/480-s trajectory remains the finest successful discrete reference. RMS position differences against it were 1.688e-3 m for 9 nodes and 4.633e-4 m for 17 nodes; RMS orientation differences were 7.859e-3 rad and 1.812e-3 rad respectively.
+
+Temporal RMS position differences against the 1/480-s trajectory at the same mesh were:
+
+| Nodes | 1/120 s | 1/240 s | 1/360 s |
+|---:|---:|---:|---:|
+| 9 | 8.861e-4 m | 2.961e-4 m | 9.879e-5 m |
+| 17 | 9.260e-4 m | unavailable (solver failure) | 1.034e-4 m |
+| 33 | unavailable (solver failure) | 3.157e-4 m | 1.054e-4 m |
+
+Where both runs completed, smaller timesteps reduced the measured trajectory difference. These comparisons are discrete-reference errors for this one initial field and final time; they do not establish a general temporal convergence order.
+
+### Material and continuum density sensitivity
+
+The parameter study uses 33 nodes, 1/480 s, and final time 1/30 s. The baseline completed all 16 steps. Axial scales 0.5/2, transverse-shear scales 0.5/2, twist scales 0.5/2, and line-density gradients -0.5/+0.5 all completed. The bending scale 0.5 failed at step 14 (`line_search_failed`, nonlinear residual 2.519e-14, relative 5.088e-9, maximum linear relative residual 1.949e-15); bending scale 2 completed. This is another non-monotonic nonlinear-solver outcome and must not be interpreted as a physical bending instability without further investigation.
+
+The density profile is rho(s)=rho0*(1+g*(2*s/L-1)). For each element, the left/right row-sum lumping weights are l*(rho_i/3+rho_(i+1)/6) and l*(rho_i/6+rho_(i+1)/3). These weights are applied to cross-sectional area for translational mass and to the two area moments and their sum for body rotary inertia. The symmetric profile preserves integrated total mass and sectional rotary inertia. Python and C++ tests verify that constant density reproduces the existing dual-length lumping and that the linearly varying profile conserves the integrated quantities.
+
+The mass-gradient cases produced RMS position differences of 1.069e-4 m (g=-0.5) and 1.676e-4 m (g=+0.5) relative to the uniform-density baseline. These are sensitivity differences, not errors against an external physical solution.
+
+### Independent batch observation
+
+At 33 nodes and 1/480 s, one-strand and four-strand independent batches completed all 16 steps. Four strands were processed sequentially, without inter-strand contact. The CI environment measured 541.5 ms/frame and 135.4 ms/strand-step for four strands. This is an environment-specific sequential baseline, not a parallel speedup claim.
+
+### Current interpretation and next solver investigation
+
+The nonlinear failures are not monotonic in timestep and occur even when the linear residual is around 1e-14. The next work should therefore avoid inferring a simple dt/h stability law. It should instrument the objective decrease, directional derivative, actual/predicted reduction, and residual trajectory per Newton iteration for the failing combinations; compare the analytic energy gradient against finite differences at those exact states; and isolate mass, bending, and rotational-coordinate scaling one factor at a time. Any change to line-search acceptance or convergence tolerance must be justified by these diagnostics rather than by merely increasing iteration limits or relaxing tolerances.
