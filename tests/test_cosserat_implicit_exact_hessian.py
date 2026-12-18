@@ -207,6 +207,31 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
                 self.assertLess(entry["merit_directional_derivative"], 0.0)
                 self.assertGreater(entry["line_search_trials"], 0)
 
+    def test_exact_newton_chart_failure_rolls_back_complete_state(self):
+        state = self.state.copy()
+        state.linear_velocities[:] = 0.0
+        state.angular_velocities[:] = 0.0
+        state.angular_velocities[1, 0] = 100.0
+        options = ImplicitEulerOptions(
+            max_iterations=5,
+            max_line_search_iterations=1,
+            rotation_chart_limit=1e-4,
+        )
+        result = implicit_euler_exact_newton_reference_step(
+            self.rod, state, self.mass, self.dt, options=options
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.diagnostics.status, "line_search_failed")
+        np.testing.assert_array_equal(result.state.positions, state.positions)
+        np.testing.assert_array_equal(result.state.rotations, state.rotations)
+        np.testing.assert_array_equal(
+            result.state.linear_velocities, state.linear_velocities
+        )
+        np.testing.assert_array_equal(
+            result.state.angular_velocities, state.angular_velocities
+        )
+        self.assertEqual(result.state.time, state.time)
+
     def test_fixed_node_elimination_matches_primary_assembly(self):
         fixed_options = ImplicitEulerOptions(
             mass_damping=0.35,
