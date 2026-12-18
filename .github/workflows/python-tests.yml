@@ -38,7 +38,7 @@ jobs:
         run: |
           python -m experiments.strand_dynamics.run_cosserat_dynamics \
             --nodes 9 17 33 \
-            --dts 0.008333333333333333 0.004166666666666667 \
+            --dts 0.008333333333333333 0.004166666666666667 0.0020833333333333333 \
             --final-time 0.03333333333333333 \
             --parameter-study \
             --output build/cosserat-rod-full-study.json

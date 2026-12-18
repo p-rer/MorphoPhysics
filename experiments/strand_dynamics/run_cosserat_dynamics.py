@@ -409,19 +409,27 @@ def run_study(
         for dt in time_steps:
             runs[(node_count, dt)] = run_case(node_count, dt, final_time)
 
-    reference_nodes = nodes[-1]
     reference_dt = time_steps[-1]
+    successful_reference_nodes = [
+        node_count for node_count in nodes
+        if _completed_run(runs[(node_count, reference_dt)][0], final_time)
+    ]
+    reference_nodes = max(successful_reference_nodes) if successful_reference_nodes else nodes[-1]
     reference_metrics, reference_state = runs[(reference_nodes, reference_dt)]
     reference_complete = _completed_run(reference_metrics, final_time)
 
     spatial = []
-    for node_count in nodes[:-1]:
+    for node_count in nodes:
+        if node_count == reference_nodes:
+            continue
         metrics, state = runs[(node_count, reference_dt)]
+        candidate_complete = _completed_run(metrics, final_time)
         comparison = {
             "nodes": node_count,
             "reference_nodes": reference_nodes,
             "dt": reference_dt,
-            "comparison_available": reference_complete and _completed_run(metrics, final_time),
+            "comparison_available": reference_complete and candidate_complete,
+            "candidate_failure": metrics.get("failure_diagnostics"),
         }
         if comparison["comparison_available"]:
             comparison.update(_state_error(reference_state, state))
@@ -481,7 +489,10 @@ def run_study(
         "spatial_refinement_errors": spatial,
         "time_refinement_errors": temporal,
         "combined_refinement_error": combined,
-        "reference_is_finest_computed_run_not_exact_solution": True,
+        "reference_nodes": reference_nodes,
+        "reference_dt": reference_dt,
+        "reference_run_completed": reference_complete,
+        "reference_is_finest_successful_run_not_exact_solution": True,
     }
 
 
@@ -550,7 +561,7 @@ def main() -> None:
     payload = run_study(args.nodes, args.dts, args.final_time)
     if args.parameter_study:
         payload["parameter_sensitivity"] = run_parameter_study(
-            args.nodes[-1], min(args.dts), args.final_time
+            int(payload["reference_nodes"]), float(payload["reference_dt"]), args.final_time
         )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
