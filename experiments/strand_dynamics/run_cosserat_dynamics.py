@@ -11,11 +11,10 @@ import numpy as np
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
-    RodMassProperties,
     circular_section_properties,
     implicit_euler_step,
     implicit_euler_batch,
-    lumped_mass_properties_variable_density,
+    lumped_mass_properties,
 )
 from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
@@ -68,14 +67,21 @@ def _build_case(
         shear_stiffness=shear,
         curvature_stiffness=curvature,
     )
-    nodal_parameter = np.linspace(-1.0, 1.0, node_count)
-    density_nodes = density * (1.0 + mass_gradient * nodal_parameter)
-    mass = lumped_mass_properties_variable_density(
+    mass = lumped_mass_properties(
         rod,
-        nodal_density=density_nodes,
+        density=density,
         cross_section_area=area,
         second_moments=moments,
     )
+    if mass_gradient != 0.0:
+        nodal_parameter = np.linspace(-1.0, 1.0, node_count)
+        weights = 1.0 + mass_gradient * nodal_parameter
+        normalization = float(np.dot(mass.masses, weights) / np.sum(mass.masses))
+        weights = weights / normalization
+        mass = RodMassProperties(
+            mass.masses * weights,
+            mass.body_rotational_inertia * weights[:, None, None],
+        ).validated(node_count)
     linear_velocity = np.zeros_like(positions)
     linear_velocity[:, 0] = 0.08 * np.sin(np.pi * parameter)
     state = RodDynamicState(
@@ -527,7 +533,7 @@ def run_parameter_study(
     return {
         "baseline": baseline_metrics,
         "mass_distribution": {
-            "definition": "continuum line density rho(s)=rho0*(1+gradient*(2*s/L-1)), linearly interpolated per element and row-sum lumped; rotary inertia uses the same density quadrature",
+            "definition": "linear nodal multiplier 1 + gradient * s, normalized to preserve total lumped mass; rotary inertia is scaled by the same nodal factor",
             "total_mass_preserved": True,
         },
         "cases": results,

@@ -91,7 +91,7 @@ No issue should be closed merely because an intermediate runner or a linear-syst
 
 The Python and C++ constitutive layers now expose matching energy aggregates and the five-part decomposition (axial, transverse shear, bending, twist, constitutive coupling). Python tests isolate axial extension, transverse shear, pure bending with a director-consistent centerline, and twist; an additional test checks exact energy recomposition for off-diagonal symmetric constitutive matrices. The C++ analytic test covers the straight-rest axial and transverse-shear cases and energy recomposition.
 
-The dynamic experiment runner now accepts independent axial, transverse-shear, bending, and twist stiffness scale factors. It also supports a linear nodal mass redistribution parameter constrained to preserve positive nodal masses and total lumped mass; the corresponding nodal rotary inertia is scaled consistently. The mass experiment is explicitly a controlled lumped-mass redistribution, not yet a continuum variable-density quadrature study. The parameter sensitivity runner compares each one-factor perturbation against a common baseline at the same mesh, timestep, and final physical time.
+The dynamic experiment runner accepts independent axial, transverse-shear, bending, and twist stiffness scale factors. Its mass-gradient parameter now defines a continuum line-density field rho(s)=rho0*(1+g*(2*s/L-1)), interpolated linearly per element. Nodal translational masses and sectional rotary inertias are row-sum lumped by integrating density times the linear shape functions. For |g|<1 the density remains positive, and the symmetric profile preserves the same integrated total mass as the uniform-density case. The parameter sensitivity runner compares each one-factor perturbation against a common baseline at the same mesh, timestep, and final physical time.
 
 The Python PR workflow includes a short parameter-sensitivity smoke run. The full experimental matrix remains a research run rather than a CI timing assertion. No numerical convergence result is claimed until the generated experiment output is inspected and compared across the prescribed mesh/time/material cases.
 
@@ -116,7 +116,7 @@ At 9 nodes, RMS position differences relative to 1/480 s were 8.861e-4 m at 1/12
 
 ### Material and mass sensitivity
 
-The one-factor study used 33 nodes, 1/480 s, and 1/30 s final time. All ten perturbations completed. Axial, transverse-shear, bending, and twist stiffnesses were independently scaled by 0.5 and 2.0. The mass experiment used linear nodal multipliers with gradients -0.5 and +0.5, normalized to preserve total lumped mass and scaling nodal rotary inertia by the same factor.
+The one-factor study used 33 nodes, 1/480 s, and 1/30 s final time. All ten perturbations completed. Axial, transverse-shear, bending, and twist stiffnesses were independently scaled by 0.5 and 2.0. The first recorded artifact used a synthetic nodal multiplier for the mass-gradient sensitivity. The current branch replaces that approximation with exact element integration of a linearly interpolated density field and reruns the sensitivity matrix; the old mass-sensitivity values are historical and are not the current quadrature result.
 
 These reported state differences are sensitivities relative to the baseline simulation, not errors against a known physical solution. The twist-only perturbations had negligible translational differences in this initially untwisted, straight configuration; this is expected from the chosen initial field and does not establish twist irrelevance in general geometries or coupled motions.
 
@@ -127,3 +127,8 @@ At 33 nodes and 1/480 s, both one-strand and four-strand independent batches com
 ### Remaining interpretation limits
 
 The 33-node failures at 1/120 and 1/240 s remain unresolved. The current results establish a reproducible failure boundary for this particular model, initialization, and solver configuration, not a general stability limit. The next investigation must inspect the Armijo objective decrease and nonlinear residual scaling at those failed steps, then vary one factor at a time (time step, stiffness, mass distribution, and rotation-coordinate scale) while preserving the last valid state. The lumped mass-gradient experiment is not a continuum variable-density quadrature validation. The native C++ nonlinear integrator is also not yet implemented; current C++ validation covers constitutive energy decomposition and existing native linear-system/assembly paths.
+
+
+### Variable-density quadrature refinement
+
+The mass model has since been upgraded from synthetic nodal rescaling to an elementwise linear-density quadrature. For element density interpolated from endpoint values rho_i and rho_(i+1), the row-sum lumped endpoint weights are l*(rho_i/3+rho_(i+1)/6) and l*(rho_i/6+rho_(i+1)/3). The same weights multiply the sectional area moments for body rotary inertia. Tests verify exact reduction to the existing constant-density dual-length lumping and conservation of integrated mass and sectional rotary inertia for the symmetric linear density profile. The full CI study now also includes dt=1/360 s to narrow the observed 33-node nonlinear convergence boundary.
