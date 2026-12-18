@@ -929,7 +929,8 @@ def implicit_euler_step(
                 break
             if (
                 line_search_trials_this_iteration == 1
-                and -step_length * directional_derivative < objective_ulp
+                and -step_length * directional_derivative
+                < float(system["objective_roundoff_estimate"])
             ):
                 try:
                     candidate_system = _assemble_newton_system(
@@ -1040,6 +1041,10 @@ def implicit_euler_step(
             "predicted_reduction": predicted_reduction,
             "objective_ulp": objective_ulp,
             "objective_roundoff_estimate": float(system["objective_roundoff_estimate"]),
+            "predicted_reduction_over_objective_roundoff_estimate": (
+                predicted_reduction / float(system["objective_roundoff_estimate"])
+                if float(system["objective_roundoff_estimate"]) > 0.0 else None
+            ),
             "candidate_objective_error_bound": candidate_objective_error_bound,
             "residual_merit_bound": residual_merit_bound,
             "candidate_residual_norm": candidate_residual_norm_for_history,
