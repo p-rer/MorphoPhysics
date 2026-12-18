@@ -11,6 +11,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     circular_section_properties,
     implicit_euler_step,
     lumped_mass_properties,
+    lumped_mass_properties_variable_density,
     solve_block_tridiagonal_spd,
     implicit_euler_batch,
 )
@@ -556,6 +557,49 @@ class CosseratFailureReportingTests(unittest.TestCase):
             self.assertIsNotNone(metrics["failure_diagnostics"])
             self.assertIn("status", metrics["failure_diagnostics"])
             self.assertEqual(metrics["steps_completed"], metrics["failure_diagnostics"]["step"] - 1)
+
+
+class VariableDensityMassQuadratureTests(unittest.TestCase):
+    def test_constant_density_matches_uniform_dual_length_lumping(self):
+        rod = make_rod(7)
+        area, moments = circular_section_properties(0.004)
+        density = 1200.0
+        uniform = lumped_mass_properties(
+            rod, density=density, cross_section_area=area, second_moments=moments
+        )
+        variable = lumped_mass_properties_variable_density(
+            rod, nodal_density=np.full(7, density),
+            cross_section_area=area, second_moments=moments,
+        )
+        np.testing.assert_allclose(variable.masses, uniform.masses, rtol=1e-14, atol=0.0)
+        np.testing.assert_allclose(
+            variable.body_rotational_inertia,
+            uniform.body_rotational_inertia,
+            rtol=1e-14, atol=0.0,
+        )
+
+    def test_linear_density_quadrature_preserves_integrated_mass_and_inertia(self):
+        rod = make_rod(7)
+        area, moments = circular_section_properties(0.004)
+        density = 1200.0
+        coordinate = np.linspace(-1.0, 1.0, 7)
+        nodal_density = density * (1.0 + 0.5 * coordinate)
+        mass = lumped_mass_properties_variable_density(
+            rod, nodal_density=nodal_density,
+            cross_section_area=area, second_moments=moments,
+        )
+        length = float(np.sum(rod.rest_lengths))
+        self.assertAlmostEqual(float(np.sum(mass.masses)), density * area * length, places=13)
+        expected_inertia = density * length * np.diag(
+            (moments[0], moments[1], sum(moments))
+        )
+        np.testing.assert_allclose(
+            np.sum(mass.body_rotational_inertia, axis=0),
+            expected_inertia,
+            rtol=1e-13, atol=1e-20,
+        )
+        self.assertTrue(np.all(mass.masses > 0.0))
+        self.assertGreater(mass.masses[-1], mass.masses[0])
 
 
 if __name__ == "__main__":
