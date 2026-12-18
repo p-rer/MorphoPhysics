@@ -6,6 +6,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     _assemble_gauss_newton_bands,
+    _block_tridiagonal_spectral_condition,
     assemble_implicit_euler_newton_system,
     block_tridiagonal_matvec,
     circular_section_properties,
@@ -123,6 +124,32 @@ class CosseratDynamicsTests(unittest.TestCase):
             rtol=2e-12,
             atol=2e-12,
         )
+
+    def test_block_tridiagonal_spectral_condition_matches_dense_reference(self):
+        diagonal = np.stack((
+            np.diag((4.0, 5.0)),
+            np.diag((6.0, 7.0)),
+            np.diag((8.0, 9.0)),
+        ))
+        lower = np.array((
+            ((0.12, -0.03), (0.04, 0.08)),
+            ((-0.06, 0.02), (0.01, 0.09)),
+        ))
+        dense = np.zeros((6, 6))
+        for index in range(3):
+            current = slice(2 * index, 2 * (index + 1))
+            dense[current, current] = diagonal[index]
+            if index < 2:
+                following = slice(2 * (index + 1), 2 * (index + 2))
+                dense[following, current] = lower[index]
+                dense[current, following] = lower[index].T
+        eigenvalues = np.linalg.eigvalsh(dense)
+        minimum, maximum, condition = _block_tridiagonal_spectral_condition(
+            diagonal, lower
+        )
+        self.assertAlmostEqual(minimum, float(eigenvalues[0]), places=12)
+        self.assertAlmostEqual(maximum, float(eigenvalues[-1]), places=12)
+        self.assertAlmostEqual(condition, float(eigenvalues[-1] / eigenvalues[0]), places=12)
 
     def test_block_solver_rejects_non_spd_pivot_and_invalid_shapes(self):
         diagonal = np.stack((np.eye(6), -np.eye(6)))
