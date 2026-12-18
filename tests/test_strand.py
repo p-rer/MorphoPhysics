@@ -150,6 +150,12 @@ class XPBDComplianceScalingTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(trajectory)))
         self.assertTrue(np.isfinite(metrics["max_stretch_error"]))
         self.assertTrue(np.isfinite(metrics["max_bend_error"]))
+        zero_velocity_metrics, zero_velocity_trajectory = run_case(
+            8, 1.0 / 60.0, 2, 4, 1.0 / 30.0, stretch, bend,
+            initial_lateral_velocity=0.0,
+        )
+        self.assertEqual(zero_velocity_metrics["initial_lateral_velocity"], 0.0)
+        self.assertTrue(np.all(np.isfinite(zero_velocity_trajectory)))
 
 
 if __name__ == "__main__":
