@@ -161,7 +161,44 @@ def build_foundation_reference_system() -> dict[str, np.ndarray | int | float]:
     gravity = np.array((0.0, -9.81, 0.0))
     external_force = np.zeros((node_count, 6), dtype=np.float64)
     external_force[:, :3] = mass.masses[:, None] * gravity
+    increment = np.zeros((node_count, 6), dtype=np.float64)
+    newton_system = assemble_implicit_euler_newton_system(
+        rod, state, mass, dt,
+        external_force=external_force,
+        options=options,
+        increment=increment,
+    )
+    diagonal = np.asarray(newton_system["diagonal"], dtype=np.float64)
+    lower = np.asarray(newton_system["lower"], dtype=np.float64)
+    rhs = np.asarray(newton_system["rhs"], dtype=np.float64).reshape(-1)
+    block_count = len(diagonal)
+    dense = np.zeros((6 * block_count, 6 * block_count), dtype=np.float64)
+    for index in range(block_count):
+        current = slice(6 * index, 6 * (index + 1))
+        dense[current, current] = diagonal[index]
+        if index + 1 < block_count:
+            following = slice(6 * (index + 1), 6 * (index + 2))
+            dense[following, current] = lower[index]
+            dense[current, following] = lower[index].T
+    try:
+        np.linalg.cholesky(dense)
+        reference_solution = np.linalg.solve(dense, rhs)
+    except np.linalg.LinAlgError as error:
+        raise AssertionError("foundation reference Newton matrix is not SPD") from error
+    dense_residual = dense @ reference_solution - rhs
+    relative_residual = float(
+        np.linalg.norm(dense_residual) / max(np.linalg.norm(rhs), 1e-30)
+    )
+    if not np.isfinite(relative_residual) or relative_residual > 2e-11:
+        raise AssertionError("foundation reference dense solve residual exceeded tolerance")
     return {
+        "block_size": 6,
+        "block_count": block_count,
+        "diagonal_blocks": diagonal,
+        "lower_blocks": lower,
+        "rhs": rhs,
+        "reference_solution": reference_solution,
+        "relative_residual": relative_residual,
         "node_count": node_count,
         "dt": dt,
         "max_iterations": options.max_iterations,
@@ -189,7 +226,7 @@ def build_foundation_reference_system() -> dict[str, np.ndarray | int | float]:
         "linear_velocities": state.linear_velocities,
         "angular_velocities": state.angular_velocities,
         "external_force": external_force,
-        "increment": np.zeros((node_count, 6), dtype=np.float64),
+        "increment": increment,
     }
 
 
@@ -349,8 +386,9 @@ def export_systems(
                 paths.append(path)
 
     reference_system = build_foundation_reference_system()
-    reference_path = output_dir / "cosserat_foundation_n33_dt1_240.native"
-    write_native_input(reference_path, reference_system)
+    reference_path = output_dir / "cosserat_foundation_n33_dt1_240.txt"
+    write_system(reference_path, reference_system)
+    write_native_input(reference_path.with_suffix(".native"), reference_system)
     write_trajectory(reference_path.with_suffix(".trajectory"), reference_system, step_count=8)
     paths.append(reference_path)
     return paths
