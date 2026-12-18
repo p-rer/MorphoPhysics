@@ -7,9 +7,11 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodDynamicState,
     RodMassProperties,
     assemble_implicit_euler_newton_system,
+    implicit_euler_step,
 )
 from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     assemble_exact_implicit_euler_hessian,
+    implicit_euler_exact_newton_reference_step,
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
 
@@ -152,6 +154,55 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
                 gauss_newton[following, block] = lower[node]
                 gauss_newton[block, following] = lower[node].T
         np.testing.assert_allclose(exact, gauss_newton, rtol=3e-10, atol=3e-10)
+
+    def test_exact_residual_merit_newton_matches_gauss_newton_solution(self):
+        options = ImplicitEulerOptions(
+            max_iterations=30,
+            relative_tolerance=2e-11,
+            absolute_tolerance=1e-13,
+            mass_damping=0.35,
+            stiffness_damping=0.0002,
+        )
+        gravity = np.array((0.0, -9.81, 0.0))
+        gauss_newton = implicit_euler_step(
+            self.rod, self.state, self.mass, self.dt,
+            gravity=gravity, options=options,
+        )
+        exact_newton = implicit_euler_exact_newton_reference_step(
+            self.rod, self.state, self.mass, self.dt,
+            gravity=gravity, options=options,
+        )
+        self.assertTrue(gauss_newton.success, gauss_newton.diagnostics.status)
+        self.assertTrue(exact_newton.success, exact_newton.diagnostics.status)
+        self.assertEqual(exact_newton.diagnostics.status, "converged")
+        self.assertLessEqual(exact_newton.diagnostics.final_relative_residual, 2e-11)
+        self.assertLessEqual(
+            exact_newton.diagnostics.maximum_linear_relative_residual, 5e-9
+        )
+        np.testing.assert_allclose(
+            exact_newton.state.positions,
+            gauss_newton.state.positions,
+            rtol=2e-8,
+            atol=2e-10,
+        )
+        np.testing.assert_allclose(
+            exact_newton.state.linear_velocities,
+            gauss_newton.state.linear_velocities,
+            rtol=2e-7,
+            atol=2e-9,
+        )
+        for node in range(len(self.rest_positions)):
+            relative_rotation = (
+                gauss_newton.state.rotations[node].T
+                @ exact_newton.state.rotations[node]
+            )
+            from experiments.strand_dynamics.cosserat_rod import so3_log
+            self.assertLess(float(np.linalg.norm(so3_log(relative_rotation))), 2e-7)
+        self.assertTrue(exact_newton.diagnostics.iteration_history)
+        for entry in exact_newton.diagnostics.iteration_history:
+            if entry["status"] == "accepted":
+                self.assertLess(entry["merit_directional_derivative"], 0.0)
+                self.assertGreater(entry["line_search_trials"], 0)
 
     def test_fixed_node_elimination_matches_primary_assembly(self):
         fixed_options = ImplicitEulerOptions(
