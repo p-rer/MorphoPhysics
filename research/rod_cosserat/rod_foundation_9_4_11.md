@@ -10,7 +10,7 @@ The repository already contains a local nodal Cosserat model with positions and 
 
 The current dynamic refinement runner compares node counts and time steps at one fixed material/mass setup. Its spatial reference is the finest computed mesh and its temporal reference is the smallest tested step; these are self-consistency comparisons, not exact continuum errors or convergence-order proofs. The current batch wrapper is sequential and independent-strand only. Existing C++ checks verify exported dynamic Newton linear systems against dense NumPy references; they do not constitute a native C++ nonlinear Cosserat time integrator.
 
-The constitutive energy currently groups translational shear/stretch and rotational curvature/twist. These are not yet four independently isolated modes: a follow-up diagnostic must split axial extension, transverse shear, two principal bending components, and twist using the strain components and material frame. Do not label shear as pure axial stretch or curvature as pure bending without component-level evidence.
+The constitutive energy exposes both the original shear/stretch and bend/twist aggregates and a mode-resolved decomposition: axial extension (material component 3), transverse shear (components 1–2), bending (curvature components 1–2), and twist (curvature component 3). For general symmetric sectional matrices, off-diagonal contributions are reported as constitutive_coupling; this term can be signed and is required so that the five components sum exactly to the total energy. The same decomposition is now available in the Python and C++ reference layers. The isolated-mode fixtures use a straight material frame; the bending fixture integrates the centerline along the rotating material tangent so that it does not inadvertently introduce shear.
 
 ## Model and derivative conventions
 
@@ -85,3 +85,12 @@ The matrix is a design target, not a claim that these cases already ran. Start w
 - **Python/C++:** the native implementation agrees with the reference on energies, gradients, matrices, solutions, and trajectories within documented tolerances, including selected failure cases.
 
 No issue should be closed merely because an intermediate runner or a linear-system kernel passes CI.
+
+
+### Implemented increment: mode-resolved energy and parameter sensitivity
+
+The Python and C++ constitutive layers now expose matching energy aggregates and the five-part decomposition (axial, transverse shear, bending, twist, constitutive coupling). Python tests isolate axial extension, transverse shear, pure bending with a director-consistent centerline, and twist; an additional test checks exact energy recomposition for off-diagonal symmetric constitutive matrices. The C++ analytic test covers the straight-rest axial and transverse-shear cases and energy recomposition.
+
+The dynamic experiment runner now accepts independent axial, transverse-shear, bending, and twist stiffness scale factors. It also supports a linear nodal mass redistribution parameter constrained to preserve positive nodal masses and total lumped mass; the corresponding nodal rotary inertia is scaled consistently. The mass experiment is explicitly a controlled lumped-mass redistribution, not yet a continuum variable-density quadrature study. The parameter sensitivity runner compares each one-factor perturbation against a common baseline at the same mesh, timestep, and final physical time.
+
+The Python PR workflow includes a short parameter-sensitivity smoke run. The full experimental matrix remains a research run rather than a CI timing assertion. No numerical convergence result is claimed until the generated experiment output is inspected and compared across the prescribed mesh/time/material cases.
