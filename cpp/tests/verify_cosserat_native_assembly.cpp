@@ -333,6 +333,40 @@ void verify_trajectory(const NativeInput& input,
             << " state_and_diagnostics=within_tolerance\n";
 }
 
+void verify_failure(
+    const NativeInput& input, const std::filesystem::path& failure_path) {
+  std::ifstream stream(failure_path);
+  if (!stream) throw std::runtime_error("failed to open " + failure_path.string());
+  std::string magic;
+  std::string expected_status;
+  int version = 0;
+  if (!(stream >> magic >> version >> expected_status) ||
+      magic != "MORPHO_COSSERAT_FAILURE" || version != 1) {
+    throw std::runtime_error("invalid failure reference: " + failure_path.string());
+  }
+  std::string trailing;
+  if (stream >> trailing) {
+    throw std::runtime_error("unexpected trailing failure-reference data");
+  }
+  const auto actual = morphophysics::dynamics::implicit_euler_step(
+      input.model, input.state, input.mass, input.dt, input.force, input.options);
+  if (actual.success || actual.diagnostics.status != expected_status) {
+    throw std::runtime_error(
+        "native failure status differs from Python reference: expected " +
+        expected_status + ", received " + actual.diagnostics.status);
+  }
+  if (actual.state.positions != input.state.positions ||
+      actual.state.rotations != input.state.rotations ||
+      actual.state.linear_velocities != input.state.linear_velocities ||
+      actual.state.angular_velocities != input.state.angular_velocities ||
+      actual.state.time != input.state.time) {
+    throw std::runtime_error("native failed step did not preserve the complete input state");
+  }
+  std::cout << failure_path.filename().string()
+            << " status=" << actual.diagnostics.status
+            << " rollback=preserved\\n";
+}
+
 void verify_native_input(const std::filesystem::path& native_path) {
   NativeInput input = read_native_input(native_path);
   std::filesystem::path expected_path = native_path;
@@ -385,14 +419,17 @@ void verify_native_input(const std::filesystem::path& native_path) {
 
 int main(int argc, char** argv) {
   try {
-    if ((argc != 3 && argc != 5) || std::string(argv[1]) != "--input-dir" ||
-        (argc == 5 && std::string(argv[3]) != "--expected-trajectory-count")) {
+    if ((argc != 3 && argc != 5 && argc != 7) ||
+        std::string(argv[1]) != "--input-dir" ||
+        (argc >= 5 && std::string(argv[3]) != "--expected-trajectory-count") ||
+        (argc == 7 && std::string(argv[5]) != "--expected-failure-count")) {
       throw std::invalid_argument(
           "usage: verify_cosserat_native_assembly --input-dir DIRECTORY "
-          "[--expected-trajectory-count COUNT]");
+          "[--expected-trajectory-count COUNT [--expected-failure-count COUNT]]");
     }
     std::size_t expected_trajectory_count = 0;
-    if (argc == 5) {
+    std::size_t expected_failure_count = 0;
+    if (argc >= 5) {
       std::size_t parsed_length = 0;
       const auto parsed_count = std::stoull(argv[4], &parsed_length);
       if (parsed_length != std::string(argv[4]).size()) {
@@ -400,31 +437,52 @@ int main(int argc, char** argv) {
       }
       expected_trajectory_count = static_cast<std::size_t>(parsed_count);
     }
+    if (argc == 7) {
+      std::size_t parsed_length = 0;
+      const auto parsed_count = std::stoull(argv[6], &parsed_length);
+      if (parsed_length != std::string(argv[6]).size()) {
+        throw std::invalid_argument("expected failure count must be an integer");
+      }
+      expected_failure_count = static_cast<std::size_t>(parsed_count);
+    }
     const std::filesystem::path directory(argv[2]);
     if (!std::filesystem::is_directory(directory)) {
       throw std::invalid_argument("input directory does not exist");
     }
     std::size_t verified = 0;
     std::size_t verified_trajectories = 0;
+    std::size_t verified_failures = 0;
     for (const auto& entry : std::filesystem::directory_iterator(directory)) {
       if (entry.is_regular_file() && entry.path().extension() == ".native") {
         verify_native_input(entry.path());
         auto trajectory_path = entry.path();
         trajectory_path.replace_extension(".trajectory");
         if (std::filesystem::exists(trajectory_path)) ++verified_trajectories;
+        auto failure_path = entry.path();
+        failure_path.replace_extension(".failure");
+        if (std::filesystem::exists(failure_path)) {
+          verify_failure(read_native_input(entry.path()), failure_path);
+          ++verified_failures;
+        }
         ++verified;
       }
     }
     if (verified == 0) throw std::runtime_error("no native Cosserat input files found");
-    if (argc == 5 && verified_trajectories != expected_trajectory_count) {
+    if (argc >= 5 && verified_trajectories != expected_trajectory_count) {
       throw std::runtime_error(
           "expected " + std::to_string(expected_trajectory_count) +
           " trajectory fixtures, found " + std::to_string(verified_trajectories));
     }
-    std::cout << "Verified " << verified << " native Cosserat assemblies and "
-              << verified_trajectories << " trajectories against Python.\n";
+    if (argc == 7 && verified_failures != expected_failure_count) {
+      throw std::runtime_error(
+          "expected " + std::to_string(expected_failure_count) +
+          " failure fixtures, found " + std::to_string(verified_failures));
+    }
+    std::cout << "Verified " << verified << " native Cosserat assemblies, "
+              << verified_trajectories << " trajectories, and "
+              << verified_failures << " failure rollbacks against Python.\\n";
   } catch (const std::exception& error) {
-    std::cerr << "FAIL: " << error.what() << '\n';
+    std::cerr << "FAIL: " << error.what() << '\\n';
     return 1;
   }
   return 0;
