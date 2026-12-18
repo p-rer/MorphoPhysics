@@ -385,23 +385,44 @@ void verify_native_input(const std::filesystem::path& native_path) {
 
 int main(int argc, char** argv) {
   try {
-    if (argc != 3 || std::string(argv[1]) != "--input-dir") {
+    if ((argc != 3 && argc != 5) || std::string(argv[1]) != "--input-dir" ||
+        (argc == 5 && std::string(argv[3]) != "--expected-trajectory-count")) {
       throw std::invalid_argument(
-          "usage: verify_cosserat_native_assembly --input-dir DIRECTORY");
+          "usage: verify_cosserat_native_assembly --input-dir DIRECTORY "
+          "[--expected-trajectory-count COUNT]");
+    }
+    std::size_t expected_trajectory_count = 0;
+    if (argc == 5) {
+      std::size_t parsed_length = 0;
+      const auto parsed_count = std::stoull(argv[4], &parsed_length);
+      if (parsed_length != std::string(argv[4]).size()) {
+        throw std::invalid_argument("expected trajectory count must be an integer");
+      }
+      expected_trajectory_count = static_cast<std::size_t>(parsed_count);
     }
     const std::filesystem::path directory(argv[2]);
     if (!std::filesystem::is_directory(directory)) {
       throw std::invalid_argument("input directory does not exist");
     }
     std::size_t verified = 0;
+    std::size_t verified_trajectories = 0;
     for (const auto& entry : std::filesystem::directory_iterator(directory)) {
       if (entry.is_regular_file() && entry.path().extension() == ".native") {
         verify_native_input(entry.path());
+        auto trajectory_path = entry.path();
+        trajectory_path.replace_extension(".trajectory");
+        if (std::filesystem::exists(trajectory_path)) ++verified_trajectories;
         ++verified;
       }
     }
     if (verified == 0) throw std::runtime_error("no native Cosserat input files found");
-    std::cout << "Verified " << verified << " native Cosserat assemblies against Python.\n";
+    if (argc == 5 && verified_trajectories != expected_trajectory_count) {
+      throw std::runtime_error(
+          "expected " + std::to_string(expected_trajectory_count) +
+          " trajectory fixtures, found " + std::to_string(verified_trajectories));
+    }
+    std::cout << "Verified " << verified << " native Cosserat assemblies and "
+              << verified_trajectories << " trajectories against Python.\n";
   } catch (const std::exception& error) {
     std::cerr << "FAIL: " << error.what() << '\n';
     return 1;
