@@ -68,7 +68,7 @@ class ImplicitEulerOptions:
     absolute_tolerance: float = 1e-11
     armijo: float = 1e-4
     backtracking: float = 0.5
-    max_line_search_iterations: int = 24
+    max_line_search_iterations: int = 64
     mass_damping: float = 0.0
     stiffness_damping: float = 0.0
     rotation_chart_limit: float = math.pi - 1e-5
