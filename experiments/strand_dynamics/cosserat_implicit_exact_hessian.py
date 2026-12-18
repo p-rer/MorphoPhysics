@@ -12,6 +12,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodMassProperties,
     _configuration_from_increment,
     _prepare_step_terms,
+    _validate_state,
     assemble_implicit_euler_newton_system,
     so3_left_jacobian,
 )
@@ -99,6 +100,8 @@ def assemble_exact_implicit_euler_hessian(
         raise ValueError("dt must be finite and positive")
 
     node_count = len(rod.rest_positions)
+    current = _validate_state(rod, state)
+    validated_mass = mass_properties.validated(node_count)
     force = np.zeros((node_count, 6), dtype=np.float64)
     if external_force is not None:
         supplied = np.asarray(external_force, dtype=np.float64)
@@ -109,7 +112,6 @@ def assemble_exact_implicit_euler_hessian(
         acceleration = np.asarray(gravity, dtype=np.float64)
         if acceleration.shape != (3,) or not np.all(np.isfinite(acceleration)):
             raise ValueError("gravity must be a finite 3D vector")
-        validated_mass = mass_properties.validated(node_count)
         force[:, :3] += validated_mass.masses[:, None] * acceleration
 
     delta = (
@@ -119,8 +121,8 @@ def assemble_exact_implicit_euler_hessian(
     )
     reference_system = assemble_implicit_euler_newton_system(
         rod,
-        state,
-        mass_properties,
+        current,
+        validated_mass,
         dt,
         external_force=force,
         options=solver_options,
@@ -128,11 +130,10 @@ def assemble_exact_implicit_euler_hessian(
     )
     free_nodes = np.asarray(reference_system["free_nodes"], dtype=np.int64)
     current_positions, current_rotations = _configuration_from_increment(
-        rod, state, delta, solver_options.rotation_chart_limit
+        rod, current, delta, solver_options.rotation_chart_limit
     )
-    validated_mass = mass_properties.validated(node_count)
     terms = _prepare_step_terms(
-        rod, state, validated_mass, dt, force, solver_options
+        rod, current, validated_mass, dt, force, solver_options
     )
     system_diagonal = terms[1]
     system_lower = terms[2]
