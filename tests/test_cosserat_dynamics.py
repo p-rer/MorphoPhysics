@@ -607,5 +607,24 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
         self.assertGreater(mass.masses[-1], mass.masses[0])
 
 
+class StableElasticEnergyDifferenceTests(unittest.TestCase):
+    def test_stable_difference_matches_direct_energy_difference(self):
+        rod = make_rod(7, curvature=True)
+        positions_before = rod.rest_positions.copy()
+        rotations_before = rod.rest_rotations.copy()
+        positions_after = positions_before.copy()
+        positions_after[-1, 0] += 1e-5
+        rotations_after = rotations_before.copy()
+        rotations_after[-1] = so3_exp(np.array((1e-5, -2e-5, 3e-5))) @ rotations_after[-1]
+        direct = (
+            rod.elastic_energy(positions_after, rotations_after)["total"]
+            - rod.elastic_energy(positions_before, rotations_before)["total"]
+        )
+        stable = _elastic_energy_difference(
+            rod, positions_before, rotations_before, positions_after, rotations_after
+        )
+        np.testing.assert_allclose(stable, direct, rtol=2e-9, atol=1e-18)
+
+
 if __name__ == "__main__":
     unittest.main()

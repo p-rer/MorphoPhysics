@@ -537,6 +537,37 @@ def _restrict_path_bands(
             reduced_lower[index] = lower[left]
     return reduced_diagonal, reduced_lower
 
+def _elastic_energy_difference(
+    rod: DiscreteCosseratRod,
+    positions_before: np.ndarray,
+    rotations_before: np.ndarray,
+    positions_after: np.ndarray,
+    rotations_after: np.ndarray,
+) -> float:
+    """Evaluate E(after)-E(before) using the symmetric quadratic identity."""
+    shear_before, curvature_before = rod.segment_strains(
+        positions_before, rotations_before
+    )
+    shear_after, curvature_after = rod.segment_strains(
+        positions_after, rotations_after
+    )
+    shear_delta = shear_after - shear_before
+    curvature_delta = curvature_after - curvature_before
+    shear_sum = shear_after + shear_before
+    curvature_sum = curvature_after + curvature_before
+    difference = 0.5 * float(np.sum(
+        rod.rest_lengths * np.einsum(
+            "ni,ij,nj->n", shear_delta, rod.shear_stiffness, shear_sum
+        )
+        + rod.rest_lengths * np.einsum(
+            "ni,ij,nj->n", curvature_delta, rod.curvature_stiffness, curvature_sum
+        )
+    ))
+    if not np.isfinite(difference):
+        raise FloatingPointError("elastic energy difference became non-finite")
+    return difference
+
+
 def _assemble_newton_system(
     rod: DiscreteCosseratRod,
     state: RodDynamicState,
@@ -806,15 +837,28 @@ def implicit_euler_step(
         accepted = False
         step_length = 1.0
         objective_before = float(system["objective"])
+        objective_ulp = math.ulp(abs(objective_before))
+        current_positions, current_rotations = _configuration_from_increment(
+            rod, current, increment, solver_options.rotation_chart_limit
+        )
+        inertial_at_current = block_tridiagonal_matvec(
+            system_diagonal, system_lower, increment
+        )
+        inertial_direction = block_tridiagonal_matvec(
+            system_diagonal, system_lower, direction
+        )
         last_candidate_objective: float | None = None
+        last_stable_objective_difference: float | None = None
         last_armijo_bound = math.nan
         last_step_length = 0.0
+        last_comparison_mode = "absolute"
         line_search_trials_this_iteration = 0
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
             line_search_trials_this_iteration += 1
             last_step_length = step_length
             candidate = increment + step_length * direction
+            predicted_reduction = -step_length * directional_derivative
             try:
                 candidate_positions, candidate_rotations = _configuration_from_increment(
                     rod, current, candidate, solver_options.rotation_chart_limit
@@ -839,7 +883,43 @@ def implicit_euler_step(
                 float(candidate_objective) if np.isfinite(candidate_objective) else None
             )
             last_armijo_bound = armijo_bound
-            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
+            last_stable_objective_difference = None
+            if predicted_reduction >= objective_ulp:
+                last_comparison_mode = "absolute"
+                accepted_trial = (
+                    np.isfinite(candidate_objective)
+                    and candidate_objective <= armijo_bound
+                )
+            else:
+                last_comparison_mode = "stable_difference"
+                try:
+                    elastic_difference = _elastic_energy_difference(
+                        rod,
+                        current_positions,
+                        current_rotations,
+                        candidate_positions,
+                        candidate_rotations,
+                    )
+                    last_stable_objective_difference = (
+                        step_length * float(np.sum(
+                            direction * (inertial_at_current - rhs_base)
+                        ))
+                        + 0.5 * step_length**2 * float(np.sum(
+                            direction * inertial_direction
+                        ))
+                        + dt**2 * elastic_difference
+                    )
+                except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                    last_stable_objective_difference = None
+                stable_armijo_bound = (
+                    solver_options.armijo * step_length * directional_derivative
+                )
+                accepted_trial = (
+                    last_stable_objective_difference is not None
+                    and np.isfinite(last_stable_objective_difference)
+                    and last_stable_objective_difference <= stable_armijo_bound
+                )
+            if accepted_trial:
                 increment = candidate
                 accepted = True
                 break
@@ -850,7 +930,6 @@ def implicit_euler_step(
             objective_before - last_candidate_objective
             if last_candidate_objective is not None else None
         )
-        objective_ulp = math.ulp(abs(objective_before))
         iteration_history.append({
             "iteration": iteration,
             "status": "accepted" if accepted else "line_search_failed",
@@ -864,10 +943,12 @@ def implicit_euler_step(
             "step_length": last_step_length,
             "step_norm": float(np.linalg.norm(last_step_length * direction)),
             "line_search_trials": line_search_trials_this_iteration,
+            "objective_comparison_mode": last_comparison_mode,
             "objective_before": objective_before,
             "candidate_objective": last_candidate_objective,
             "armijo_bound": last_armijo_bound,
             "actual_reduction": actual_reduction,
+            "stable_objective_difference": last_stable_objective_difference,
             "predicted_reduction": predicted_reduction,
             "objective_ulp": objective_ulp,
             "predicted_reduction_over_ulp": (
