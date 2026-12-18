@@ -88,7 +88,7 @@ def assemble_exact_implicit_euler_hessian(
     gravity: np.ndarray | None = None,
     options: ImplicitEulerOptions | None = None,
     increment: np.ndarray | None = None,
-) -> dict[str, np.ndarray]:
+) -> dict[str, np.ndarray | float]:
     """Assemble the exact dense Hessian of the primary implicit-Euler objective.
 
     This is a small-system research oracle, not a production Newton path.
