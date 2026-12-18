@@ -142,6 +142,42 @@ void test_energy_gradient_and_gauss_newton() {
   }
 }
 
+void test_mode_resolved_energy_components() {
+  const auto model = make_rod();
+  const auto positions = model.rest_positions;
+  const auto rotations = model.rest_rotations;
+  const auto rest = rod::elastic_energy_components(model, positions, rotations);
+  require(std::abs(rest.total) < 1e-14 &&
+          std::abs(rest.axial) < 1e-14 &&
+          std::abs(rest.transverse_shear) < 1e-14 &&
+          std::abs(rest.bending) < 1e-14 &&
+          std::abs(rest.twist) < 1e-14,
+          "rest-state mode energies must vanish");
+
+  auto extended = positions;
+  for (auto& point : extended) point[2] *= 1.2;
+  const auto axial = rod::elastic_energy_components(model, extended, rotations);
+  require(axial.axial > 0.0 &&
+          std::abs(axial.transverse_shear) < 1e-13 &&
+          std::abs(axial.bending) < 1e-13 &&
+          std::abs(axial.twist) < 1e-13,
+          "axial extension must be isolated from other modes");
+
+  auto sheared = positions;
+  for (auto& point : sheared) point[0] += 0.1 * point[2];
+  const auto shear = rod::elastic_energy_components(model, sheared, rotations);
+  require(shear.transverse_shear > 0.0 &&
+          std::abs(shear.axial) < 1e-13 &&
+          std::abs(shear.bending) < 1e-13 &&
+          std::abs(shear.twist) < 1e-13,
+          "transverse shear must be isolated from other modes");
+
+  double decomposed = axial.axial + axial.transverse_shear + axial.bending +
+      axial.twist + axial.constitutive_coupling;
+  require(std::abs(decomposed - axial.total) < 1e-13,
+          "mode-resolved energy components must sum to total energy");
+}
+
 void test_inverse_jacobian_directional_derivative() {
   const Vec3 phi{0.31,-0.22,0.17};
   const Vec3 direction{-0.13,0.19,0.07};
@@ -179,6 +215,7 @@ int main() {
   try {
     test_strain_jacobian();
     test_energy_gradient_and_gauss_newton();
+    test_mode_resolved_energy_components();
     test_inverse_jacobian_directional_derivative();
     test_so3_validation_uses_absolute_tolerance();
   } catch (const std::exception& error) {
