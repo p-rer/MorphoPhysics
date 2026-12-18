@@ -279,6 +279,20 @@ class CosseratDynamicsTests(unittest.TestCase):
         reference = np.linalg.solve(dense, rhs)
         np.testing.assert_allclose(result.solution.reshape(-1), reference, rtol=2e-10, atol=2e-10)
         self.assertLess(result.relative_residual, 2e-10)
+        component_sum = (
+            system["inertial_component_norm"]
+            + system["rhs_component_norm"]
+            + system["elastic_component_norm"]
+        )
+        self.assertAlmostEqual(system["residual_component_sum_norm"], component_sum, places=14)
+        self.assertGreaterEqual(system["residual_cancellation_ratio"], 0.0)
+        self.assertLessEqual(system["residual_cancellation_ratio"], 1.0 + 1e-14)
+        np.testing.assert_allclose(
+            system["relative_residual"],
+            np.linalg.norm(system["residual"]) / system["scale"],
+            rtol=1e-14,
+            atol=1e-14,
+        )
         expected_scale = 1.0 / float(np.sum(rod.rest_lengths))
         np.testing.assert_allclose(
             system["coordinate_scale"],
