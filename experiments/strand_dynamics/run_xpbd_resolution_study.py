@@ -121,6 +121,7 @@ def run_case(
         "simulated_time": frame_count * dt,
         "simulation_seconds": elapsed,
         "milliseconds_per_frame": 1000.0 * elapsed / frame_count,
+        "milliseconds_per_simulated_second": 1000.0 * elapsed / final_time,
         "max_stretch_error": errors["max_stretch_error"],
         "max_bend_error": errors["max_bend_error"],
         "stretch_constraint_energy": float(
