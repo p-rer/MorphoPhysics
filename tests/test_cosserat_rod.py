@@ -128,3 +128,87 @@ class DiscreteCosseratRodTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CosseratModeResolvedEnergyTests(unittest.TestCase):
+    def setUp(self):
+        self.positions = np.column_stack((
+            np.zeros(5), np.zeros(5), np.linspace(0.0, 1.0, 5)
+        ))
+        self.rotations = np.broadcast_to(
+            np.eye(3), (len(self.positions), 3, 3)
+        ).copy()
+        self.shear_stiffness = np.diag((2.0, 3.0, 5.0))
+        self.curvature_stiffness = np.diag((7.0, 11.0, 13.0))
+        self.rod = DiscreteCosseratRod(
+            self.positions, self.rotations,
+            shear_stiffness=self.shear_stiffness,
+            curvature_stiffness=self.curvature_stiffness,
+        )
+
+    def test_rest_state_has_zero_energy_in_every_mode(self):
+        energy = self.rod.elastic_energy()
+        for mode in ("axial", "transverse_shear", "bending", "twist",
+                     "constitutive_coupling", "total"):
+            self.assertAlmostEqual(energy[mode], 0.0, places=14)
+
+    def test_axial_extension_isolated(self):
+        positions = self.positions.copy()
+        positions[:, 2] *= 1.2
+        energy = self.rod.elastic_energy(positions, self.rotations)
+        self.assertGreater(energy["axial"], 0.0)
+        for mode in ("transverse_shear", "bending", "twist"):
+            self.assertAlmostEqual(energy[mode], 0.0, places=13)
+        self.assertAlmostEqual(energy["total"], energy["axial"], places=13)
+
+    def test_transverse_shear_isolated(self):
+        positions = self.positions.copy()
+        positions[:, 0] += 0.1 * self.positions[:, 2]
+        energy = self.rod.elastic_energy(positions, self.rotations)
+        self.assertGreater(energy["transverse_shear"], 0.0)
+        for mode in ("axial", "bending", "twist"):
+            self.assertAlmostEqual(energy[mode], 0.0, places=13)
+        self.assertAlmostEqual(energy["total"], energy["transverse_shear"], places=13)
+
+    def test_twist_isolated(self):
+        rotations = np.stack([
+            so3_exp(np.array((0.0, 0.0, 0.2 * z)))
+            for z in self.positions[:, 2]
+        ])
+        energy = self.rod.elastic_energy(self.positions, rotations)
+        self.assertGreater(energy["twist"], 0.0)
+        for mode in ("axial", "transverse_shear", "bending"):
+            self.assertAlmostEqual(energy[mode], 0.0, places=12)
+        self.assertAlmostEqual(energy["total"], energy["twist"], places=12)
+
+    def test_bending_isolated(self):
+        rotations = np.stack([
+            so3_exp(np.array((0.15 * z, 0.0, 0.0)))
+            for z in self.positions[:, 2]
+        ])
+        energy = self.rod.elastic_energy(self.positions, rotations)
+        self.assertGreater(energy["bending"], 0.0)
+        for mode in ("axial", "transverse_shear", "twist"):
+            self.assertAlmostEqual(energy[mode], 0.0, places=12)
+        self.assertAlmostEqual(energy["total"], energy["bending"], places=12)
+
+    def test_off_diagonal_constitutive_coupling_is_reported_and_energy_is_conserved(self):
+        shear = np.array(((2.0, 0.2, 0.1), (0.2, 3.0, 0.15), (0.1, 0.15, 5.0)))
+        curvature = np.array(((7.0, 0.3, 0.2), (0.3, 11.0, 0.4), (0.2, 0.4, 13.0)))
+        rod = DiscreteCosseratRod(
+            self.positions, self.rotations,
+            shear_stiffness=shear, curvature_stiffness=curvature,
+        )
+        positions = self.positions.copy()
+        positions[:, 0] += 0.03 * self.positions[:, 2]
+        positions[:, 2] *= 1.04
+        rotations = np.stack([
+            so3_exp(np.array((0.04 * z, -0.02 * z, 0.03 * z)))
+            for z in self.positions[:, 2]
+        ])
+        energy = rod.elastic_energy(positions, rotations)
+        components = sum(energy[key] for key in (
+            "axial", "transverse_shear", "bending", "twist",
+            "constitutive_coupling",
+        ))
+        self.assertAlmostEqual(components, energy["total"], places=13)
