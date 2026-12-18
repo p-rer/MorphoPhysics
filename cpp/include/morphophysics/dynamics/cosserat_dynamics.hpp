@@ -235,6 +235,7 @@ struct NewtonSystem {
   std::vector<std::size_t> free_nodes;
   Vec6 coordinate_scale{};
   double objective = 0.0;
+  double objective_roundoff_estimate = 0.0;
   double scale = 0.0;
   double relative_residual = 0.0;
 };
@@ -585,11 +586,16 @@ inline NewtonSystem assemble_newton_system(
     }
   }
   const double energy = rod::elastic_energy(model, positions, rotations);
+  double objective_component_abs_sum = 0.0;
   for (std::size_t node = 0; node < free_nodes.size(); ++node) {
     const Vec6 inertial = multiply6(reduced_system.first[node], reduced_increment[node]);
     for (std::size_t dof = 0; dof < 6; ++dof) {
-      result.objective += 0.5 * reduced_increment[node][dof] * inertial[dof] -
-                          reduced_increment[node][dof] * reduced_rhs[node][dof];
+      const double inertial_term =
+          0.5 * reduced_increment[node][dof] * inertial[dof];
+      const double rhs_term =
+          -reduced_increment[node][dof] * reduced_rhs[node][dof];
+      result.objective += inertial_term + rhs_term;
+      objective_component_abs_sum += std::abs(inertial_term) + std::abs(rhs_term);
     }
   }
   for (std::size_t edge = 0; edge + 1 < free_nodes.size(); ++edge) {
@@ -597,11 +603,25 @@ inline NewtonSystem assemble_newton_system(
     if (free_nodes[edge + 1] == left + 1) {
       const Vec6 product = multiply6(reduced_system.second[edge], reduced_increment[edge]);
       for (std::size_t dof = 0; dof < 6; ++dof) {
-        result.objective += reduced_increment[edge + 1][dof] * product[dof];
+        const double coupling_term = reduced_increment[edge + 1][dof] * product[dof];
+        result.objective += coupling_term;
+        objective_component_abs_sum += std::abs(coupling_term);
       }
     }
   }
-  result.objective += dt * dt * energy;
+  const double elastic_term = dt * dt * energy;
+  result.objective += elastic_term;
+  objective_component_abs_sum += std::abs(elastic_term);
+  const std::size_t operation_count =
+      2 * reduced_increment.size() * 6 + 128 * model.rest_lengths.size() + 3;
+  const double operation_error =
+      static_cast<double>(operation_count) * std::numeric_limits<double>::epsilon();
+  if (operation_error < 1.0) {
+    result.objective_roundoff_estimate =
+        operation_error / (1.0 - operation_error) * objective_component_abs_sum;
+  } else {
+    result.objective_roundoff_estimate = std::numeric_limits<double>::infinity();
+  }
   result.scale = std::max({norm2(scaled_rhs), dt * dt * norm2(scaled_gradient),
                            norm2(scaled_inertial), std::numeric_limits<double>::min()});
   const double residual_norm = [&]() {
@@ -610,8 +630,9 @@ inline NewtonSystem assemble_newton_system(
     return std::sqrt(static_cast<double>(sum));
   }();
   result.relative_residual = residual_norm / result.scale;
-  if (!std::isfinite(result.objective) || !std::isfinite(result.scale) ||
-      !std::isfinite(result.relative_residual)) {
+  if (!std::isfinite(result.objective) ||
+      !std::isfinite(result.objective_roundoff_estimate) ||
+      !std::isfinite(result.scale) || !std::isfinite(result.relative_residual)) {
     throw std::overflow_error("Newton system diagnostics became non-finite");
   }
   return result;
