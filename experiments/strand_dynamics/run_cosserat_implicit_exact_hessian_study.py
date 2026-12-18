@@ -164,7 +164,7 @@ def _coupled_case(node_count: int, dt: float, seed: int):
     return rod, mass, state
 
 
-def _indefinite_curvature_probe() -> dict[str, float | int | bool]:
+def _indefinite_curvature_probe() -> dict[str, Any]:
     parameter = np.linspace(0.0, 0.8, 3)
     rest_positions = np.column_stack((
         0.25 * np.cos(parameter),
@@ -185,13 +185,6 @@ def _indefinite_curvature_probe() -> dict[str, float | int | bool]:
         (0.1, 1.8, 0.15),
         (0.0, 0.15, 2.2),
     ))
-    stiffness_scale = 1e7
-    rod = DiscreteCosseratRod(
-        rest_positions,
-        rest_rotations,
-        shear_stiffness=stiffness_scale * shear,
-        curvature_stiffness=stiffness_scale * curvature,
-    )
     positions = rest_positions.copy()
     positions[1] += np.array((0.045, -0.028, 0.021))
     positions[2] += np.array((-0.018, 0.012, 0.009))
@@ -218,45 +211,11 @@ def _indefinite_curvature_probe() -> dict[str, float | int | bool]:
         )),
     )
     dt = 0.1
-    exact = np.asarray(assemble_exact_implicit_euler_hessian(
-        rod, state, mass, dt
-    )["hessian"], dtype=np.float64)
-    system = assemble_implicit_euler_newton_system(
-        rod, state, mass, dt, increment=np.zeros((3, 6))
-    )
-    diagonal = np.asarray(system["diagonal"], dtype=np.float64)
-    lower = np.asarray(system["lower"], dtype=np.float64)
-    gauss_newton = np.zeros_like(exact)
-    for node in range(len(diagonal)):
-        current = slice(6 * node, 6 * (node + 1))
-        gauss_newton[current, current] = diagonal[node]
-        if node + 1 < len(diagonal):
-            following = slice(6 * (node + 1), 6 * (node + 2))
-            gauss_newton[following, current] = lower[node]
-            gauss_newton[current, following] = lower[node].T
-
-    exact_minimum = float(np.min(np.linalg.eigvalsh(exact)))
-    gauss_newton_minimum = float(np.min(np.linalg.eigvalsh(gauss_newton)))
-    if not exact_minimum < 0.0:
-        raise AssertionError(
-            "stress probe failed to expose negative exact implicit-Hessian curvature"
-        )
-    if not gauss_newton_minimum > 0.0:
-        raise AssertionError(
-            "Gauss-Newton reference lost positive definiteness in the stress probe"
-        )
-
     options = ImplicitEulerOptions(
         max_iterations=40,
         relative_tolerance=1e-9,
         absolute_tolerance=1e-12,
         fixed_nodes=(),
-    )
-    gauss_newton_step = implicit_euler_step(
-        rod, state, mass, dt, options=options
-    )
-    exact_newton_step = implicit_euler_exact_newton_reference_step(
-        rod, state, mass, dt, options=options
     )
 
     def step_summary(result: RodStepResult) -> dict[str, Any]:
@@ -298,22 +257,72 @@ def _indefinite_curvature_probe() -> dict[str, float | int | bool]:
             ),
         }
 
+    cases: list[dict[str, Any]] = []
+    for stiffness_scale in (1e3, 1e5, 1e7):
+        rod = DiscreteCosseratRod(
+            rest_positions,
+            rest_rotations,
+            shear_stiffness=stiffness_scale * shear,
+            curvature_stiffness=stiffness_scale * curvature,
+        )
+        exact = np.asarray(assemble_exact_implicit_euler_hessian(
+            rod, state, mass, dt
+        )["hessian"], dtype=np.float64)
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt, options=options,
+            increment=np.zeros((3, 6))
+        )
+        diagonal = np.asarray(system["diagonal"], dtype=np.float64)
+        lower = np.asarray(system["lower"], dtype=np.float64)
+        gauss_newton = np.zeros_like(exact)
+        for node in range(len(diagonal)):
+            current = slice(6 * node, 6 * (node + 1))
+            gauss_newton[current, current] = diagonal[node]
+            if node + 1 < len(diagonal):
+                following = slice(6 * (node + 1), 6 * (node + 2))
+                gauss_newton[following, current] = lower[node]
+                gauss_newton[current, following] = lower[node].T
+
+        exact_minimum = float(np.min(np.linalg.eigvalsh(exact)))
+        gauss_newton_minimum = float(np.min(np.linalg.eigvalsh(gauss_newton)))
+        if not exact_minimum < 0.0:
+            raise AssertionError(
+                "stress probe failed to expose negative exact implicit-Hessian curvature "
+                f"at stiffness scale {stiffness_scale:g}"
+            )
+        if not gauss_newton_minimum > 0.0:
+            raise AssertionError(
+                "Gauss-Newton reference lost positive definiteness "
+                f"at stiffness scale {stiffness_scale:g}"
+            )
+
+        gauss_newton_step = implicit_euler_step(
+            rod, state, mass, dt, options=options
+        )
+        exact_newton_step = implicit_euler_exact_newton_reference_step(
+            rod, state, mass, dt, options=options
+        )
+        cases.append({
+            "nodes": len(rest_positions),
+            "dt": dt,
+            "stiffness_scale": stiffness_scale,
+            "exact_minimum_eigenvalue": exact_minimum,
+            "gauss_newton_minimum_eigenvalue": gauss_newton_minimum,
+            "exact_hessian_indefinite": True,
+            "gauss_newton_hessian_positive_definite": True,
+            "gauss_newton_step": step_summary(gauss_newton_step),
+            "exact_newton_step": step_summary(exact_newton_step),
+        })
+
     return {
-        "nodes": len(rest_positions),
+        "parameter_sweep": [1e3, 1e5, 1e7],
         "dt": dt,
-        "stiffness_scale": stiffness_scale,
-        "exact_minimum_eigenvalue": exact_minimum,
-        "gauss_newton_minimum_eigenvalue": gauss_newton_minimum,
-        "exact_hessian_indefinite": True,
-        "gauss_newton_hessian_positive_definite": True,
-        "gauss_newton_step": step_summary(gauss_newton_step),
-        "exact_newton_step": step_summary(exact_newton_step),
+        "cases": cases,
         "interpretation": (
             "stress-only nonlinear solver probe; outcomes are diagnostic and "
             "are not included in the ordinary-case failure count"
         ),
     }
-
 
 def _cases(dt: float, smoke: bool):
     cases = []
