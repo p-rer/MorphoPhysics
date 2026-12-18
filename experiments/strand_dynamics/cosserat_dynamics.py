@@ -877,6 +877,7 @@ def implicit_euler_step(
         accepted = False
         step_length = 1.0
         objective_before = float(system["objective"])
+        objective_ulp = math.ulp(abs(objective_before))
         last_candidate_objective: float | None = None
         last_armijo_bound = math.nan
         last_step_length = 0.0
@@ -884,6 +885,12 @@ def implicit_euler_step(
         full_step_objective: float | None = None
         full_step_residual_norm: float | None = None
         full_step_relative_residual: float | None = None
+        candidate_residual_norm_for_history: float | None = None
+        candidate_relative_residual_for_history: float | None = None
+        candidate_objective_error_bound: float | None = None
+        residual_merit_bound: float | None = None
+        acceptance_mode: str | None = None
+        roundoff_fallback_used = False
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
             line_search_trials_this_iteration += 1
@@ -918,7 +925,51 @@ def implicit_euler_step(
             if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
                 increment = candidate
                 accepted = True
+                acceptance_mode = "objective_armijo"
                 break
+            if (
+                line_search_trials_this_iteration == 1
+                and -step_length * directional_derivative < objective_ulp
+            ):
+                try:
+                    candidate_system = _assemble_newton_system(
+                        rod, current, candidate, dt, system_diagonal, system_lower,
+                        rhs_base, solver_options, free_nodes,
+                    )
+                    candidate_residual_norm = float(
+                        np.linalg.norm(np.asarray(candidate_system["residual"]))
+                    )
+                    candidate_relative_residual = float(
+                        candidate_system["relative_residual"]
+                    )
+                    objective_difference = (
+                        objective_before - float(candidate_system["objective"])
+                    )
+                    candidate_objective_error_bound = (
+                        float(system["objective_roundoff_estimate"])
+                        + float(candidate_system["objective_roundoff_estimate"])
+                    )
+                    residual_merit_bound = (
+                        1.0 - solver_options.armijo * step_length
+                    ) * residual_norm
+                    full_step_residual_norm = candidate_residual_norm
+                    full_step_relative_residual = candidate_relative_residual
+                    candidate_residual_norm_for_history = candidate_residual_norm
+                    candidate_relative_residual_for_history = candidate_relative_residual
+                    full_step_objective = float(candidate_system["objective"])
+                    if (
+                        abs(objective_difference) <= candidate_objective_error_bound
+                        and candidate_residual_norm <= residual_merit_bound
+                    ):
+                        candidate_objective = float(candidate_system["objective"])
+                        last_candidate_objective = candidate_objective
+                        increment = candidate
+                        accepted = True
+                        acceptance_mode = "residual_merit_roundoff"
+                        roundoff_fallback_used = True
+                        break
+                except (ValueError, FloatingPointError, np.linalg.LinAlgError):
+                    pass
             step_length *= solver_options.backtracking
 
         predicted_reduction = -last_step_length * directional_derivative
@@ -926,12 +977,11 @@ def implicit_euler_step(
             objective_before - last_candidate_objective
             if last_candidate_objective is not None else None
         )
-        objective_ulp = math.ulp(abs(objective_before))
         full_step_actual_reduction = (
             objective_before - full_step_objective
             if full_step_objective is not None else None
         )
-        if not accepted:
+        if not accepted and full_step_residual_norm is None:
             try:
                 full_step_system = _assemble_newton_system(
                     rod, current, increment + direction, dt,
@@ -955,7 +1005,7 @@ def implicit_euler_step(
             "gauss_newton_max_eigenvalue": None,
             "gauss_newton_condition_number": None,
         }
-        if not accepted:
+        if not accepted or roundoff_fallback_used:
             try:
                 minimum_eigenvalue, maximum_eigenvalue, condition_number = (
                     _block_tridiagonal_spectral_condition(
@@ -989,6 +1039,13 @@ def implicit_euler_step(
             "actual_reduction": actual_reduction,
             "predicted_reduction": predicted_reduction,
             "objective_ulp": objective_ulp,
+            "objective_roundoff_estimate": float(system["objective_roundoff_estimate"]),
+            "candidate_objective_error_bound": candidate_objective_error_bound,
+            "residual_merit_bound": residual_merit_bound,
+            "candidate_residual_norm": candidate_residual_norm_for_history,
+            "candidate_relative_residual": candidate_relative_residual_for_history,
+            "acceptance_mode": acceptance_mode,
+            "roundoff_fallback_used": roundoff_fallback_used,
             "predicted_reduction_over_ulp": (
                 predicted_reduction / objective_ulp if objective_ulp > 0.0 else None
             ),
