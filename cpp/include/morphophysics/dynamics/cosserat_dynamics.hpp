@@ -601,11 +601,17 @@ inline NewtonSystem assemble_newton_system(
   for (std::size_t edge = 0; edge + 1 < free_nodes.size(); ++edge) {
     const std::size_t left = free_nodes[edge];
     if (free_nodes[edge + 1] == left + 1) {
-      const Vec6 product = multiply6(reduced_system.second[edge], reduced_increment[edge]);
+      const Vec6 product_left = multiply6(
+          reduced_system.second[edge], reduced_increment[edge]);
+      const Vec6 product_right = multiply6(
+          transpose6(reduced_system.second[edge]), reduced_increment[edge + 1]);
       for (std::size_t dof = 0; dof < 6; ++dof) {
-        const double coupling_term = reduced_increment[edge + 1][dof] * product[dof];
+        const double coupling_term =
+            reduced_increment[edge + 1][dof] * product_left[dof];
         result.objective += coupling_term;
-        objective_component_abs_sum += std::abs(coupling_term);
+        objective_component_abs_sum +=
+            0.5 * std::abs(reduced_increment[edge][dof] * product_right[dof]) +
+            0.5 * std::abs(coupling_term);
       }
     }
   }
