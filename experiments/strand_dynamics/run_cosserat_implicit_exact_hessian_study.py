@@ -245,6 +245,59 @@ def _indefinite_curvature_probe() -> dict[str, float | int | bool]:
         raise AssertionError(
             "Gauss-Newton reference lost positive definiteness in the stress probe"
         )
+
+    options = ImplicitEulerOptions(
+        max_iterations=40,
+        relative_tolerance=1e-9,
+        absolute_tolerance=1e-12,
+        fixed_nodes=(),
+    )
+    gauss_newton_step = implicit_euler_step(
+        rod, state, mass, dt, options=options
+    )
+    exact_newton_step = implicit_euler_exact_newton_reference_step(
+        rod, state, mass, dt, options=options
+    )
+
+    def step_summary(result: RodStepResult) -> dict[str, Any]:
+        history = result.diagnostics.iteration_history
+        negative_curvature_count = sum(
+            1
+            for entry in history
+            if entry.get("exact_hessian_min_eigenvalue") is not None
+            and float(entry["exact_hessian_min_eigenvalue"]) < 0.0
+        )
+        rollback_preserved = (
+            np.array_equal(result.state.positions, state.positions)
+            and np.array_equal(result.state.rotations, state.rotations)
+            and np.array_equal(
+                result.state.linear_velocities, state.linear_velocities
+            )
+            and np.array_equal(
+                result.state.angular_velocities, state.angular_velocities
+            )
+            and result.state.time == state.time
+        )
+        return {
+            "success": result.success,
+            "status": result.diagnostics.status,
+            "iterations": result.diagnostics.iterations,
+            "line_search_trials": result.diagnostics.line_search_trials,
+            "initial_residual": _finite_or_none(
+                result.diagnostics.initial_residual
+            ),
+            "final_residual": _finite_or_none(
+                result.diagnostics.final_residual
+            ),
+            "final_relative_residual": _finite_or_none(
+                result.diagnostics.final_relative_residual
+            ),
+            "negative_exact_hessian_iterations": negative_curvature_count,
+            "rollback_preserved": (
+                rollback_preserved if not result.success else None
+            ),
+        }
+
     return {
         "nodes": len(rest_positions),
         "dt": dt,
@@ -253,6 +306,12 @@ def _indefinite_curvature_probe() -> dict[str, float | int | bool]:
         "gauss_newton_minimum_eigenvalue": gauss_newton_minimum,
         "exact_hessian_indefinite": True,
         "gauss_newton_hessian_positive_definite": True,
+        "gauss_newton_step": step_summary(gauss_newton_step),
+        "exact_newton_step": step_summary(exact_newton_step),
+        "interpretation": (
+            "stress-only nonlinear solver probe; outcomes are diagnostic and "
+            "are not included in the ordinary-case failure count"
+        ),
     }
 
 
