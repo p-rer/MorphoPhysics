@@ -34,3 +34,16 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - run: python -m experiments.strand_dynamics.run --frames 3 --output build/strand-smoke.csv
       - run: python -m experiments.strand_dynamics.run_cosserat_dynamics --nodes 3 5 --dts 0.008333333333333333 0.004166666666666667 --final-time 0.008333333333333333 --parameter-study --output build/cosserat-rod-parameter-smoke.json
+      - name: Run rod mesh, timestep, material, and mass study
+        run: |
+          python -m experiments.strand_dynamics.run_cosserat_dynamics \
+            --nodes 9 17 33 \
+            --dts 0.008333333333333333 0.004166666666666667 \
+            --final-time 0.03333333333333333 \
+            --parameter-study \
+            --output build/cosserat-rod-full-study.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-rod-foundation-study
+          path: build/cosserat-rod-full-study.json
+          if-no-files-found: error
