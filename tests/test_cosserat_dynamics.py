@@ -230,6 +230,8 @@ class CosseratDynamicsTests(unittest.TestCase):
             np.sum(np.asarray(system["residual"]) * scaled_direction)
         )
         self.assertLess(directional_derivative, 0.0)
+        self.assertGreater(float(system["objective_roundoff_estimate"]), 0.0)
+        self.assertTrue(np.isfinite(float(system["objective_roundoff_estimate"])))
 
         physical_direction = np.zeros_like(increment)
         physical_direction[np.asarray(system["free_nodes"])] = (
@@ -645,6 +647,16 @@ class CosseratDynamicsTests(unittest.TestCase):
 
 
 class CosseratFailureReportingTests(unittest.TestCase):
+    def test_roundoff_limited_full_step_uses_residual_merit_fallback(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import run_case
+
+        metrics, state = run_case(33, 1.0 / 240.0, 1.0 / 30.0)
+        self.assertEqual(metrics["failure_count"], 0)
+        self.assertEqual(metrics["steps_completed"], metrics["steps"])
+        self.assertGreaterEqual(metrics["roundoff_residual_fallback_count"], 1)
+        self.assertTrue(np.all(np.isfinite(state.positions)))
+        self.assertTrue(np.all(np.isfinite(state.rotations)))
+
     def test_fine_rod_failure_is_reported_with_last_valid_state(self):
         from experiments.strand_dynamics.run_cosserat_dynamics import run_case
 
