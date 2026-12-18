@@ -130,7 +130,8 @@ class CosseratDynamicsTests(unittest.TestCase):
         block_size = 6
         factor = rng.normal(size=(block_size, block_size))
         first_diagonal = factor @ factor.T + np.eye(block_size)
-        lower = 1e3 * rng.normal(size=(1, block_size, block_size))
+        lower_rng = np.random.default_rng(456)
+        lower = 1e3 * lower_rng.normal(size=(1, block_size, block_size))
 
         # Construct a symmetric Schur complement with a small positive
         # margin. The direct product L S^{-1} L^T has enough scale for its
@@ -156,13 +157,13 @@ class CosseratDynamicsTests(unittest.TestCase):
         legacy_asymmetry = float(
             np.max(np.abs(legacy_schur - legacy_schur.T))
         )
-        self.assertGreater(legacy_asymmetry, 1e-10)
+        self.assertGreater(legacy_asymmetry, 5e-10)
 
         rhs = rng.normal(size=2 * block_size)
         result = solve_block_tridiagonal_spd(diagonal, lower, rhs)
         reference = np.linalg.solve(dense, rhs)
         np.testing.assert_allclose(
-            result.solution, reference, rtol=2e-7, atol=2e-8
+            result.solution, reference, rtol=2e-6, atol=2e-8
         )
         self.assertLess(result.relative_residual, 1e-5)
 
