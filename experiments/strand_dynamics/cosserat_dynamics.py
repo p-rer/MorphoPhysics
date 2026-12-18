@@ -68,7 +68,7 @@ class ImplicitEulerOptions:
     absolute_tolerance: float = 1e-11
     armijo: float = 1e-4
     backtracking: float = 0.5
-    max_line_search_iterations: int = 64
+    max_line_search_iterations: int = 24
     mass_damping: float = 0.0
     stiffness_damping: float = 0.0
     rotation_chart_limit: float = math.pi - 1e-5
@@ -132,10 +132,6 @@ class StepDiagnostics:
     damping_dissipation_estimate: float
     external_work_estimate: float
     mechanical_energy_change: float
-    last_directional_derivative: float = math.nan
-    last_objective_difference: float = math.nan
-    last_armijo_bound: float = math.nan
-    last_line_search_step_length: float = math.nan
 
 
 @dataclass(frozen=True)
@@ -500,37 +496,6 @@ def _restrict_path_bands(
             reduced_lower[index] = lower[left]
     return reduced_diagonal, reduced_lower
 
-def _elastic_energy_difference(
-    rod: DiscreteCosseratRod,
-    positions_before: np.ndarray,
-    rotations_before: np.ndarray,
-    positions_after: np.ndarray,
-    rotations_after: np.ndarray,
-) -> float:
-    """Compute E(after)-E(before) without subtracting two close total energies."""
-    shear_before, curvature_before = rod.segment_strains(
-        positions_before, rotations_before
-    )
-    shear_after, curvature_after = rod.segment_strains(
-        positions_after, rotations_after
-    )
-    shear_delta = shear_after - shear_before
-    curvature_delta = curvature_after - curvature_before
-    shear_sum = shear_after + shear_before
-    curvature_sum = curvature_after + curvature_before
-    difference = 0.5 * float(np.sum(
-        rod.rest_lengths * np.einsum(
-            "ni,ij,nj->n", shear_delta, rod.shear_stiffness, shear_sum
-        )
-        + rod.rest_lengths * np.einsum(
-            "ni,ij,nj->n", curvature_delta, rod.curvature_stiffness, curvature_sum
-        )
-    ))
-    if not np.isfinite(difference):
-        raise FloatingPointError("elastic energy difference became non-finite")
-    return difference
-
-
 def _assemble_newton_system(
     rod: DiscreteCosseratRod,
     state: RodDynamicState,
@@ -698,10 +663,6 @@ def implicit_euler_step(
     final_relative = math.nan
     maximum_linear_residual = 0.0
     line_search_trials = 0
-    last_directional_derivative = math.nan
-    last_objective_difference = math.nan
-    last_armijo_bound = math.nan
-    last_line_search_step_length = math.nan
     iterations = 0
     status = "nonlinear_iteration_limit"
 
@@ -752,7 +713,6 @@ def implicit_euler_step(
         coordinate_scale = np.asarray(system["coordinate_scale"])
         direction[free_nodes] = scaled_direction * coordinate_scale[None, :]
         directional_derivative = float(np.sum(residual * scaled_direction))
-        last_directional_derivative = directional_derivative
         if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
             status = "non_descent_newton_direction"
             iterations = iteration
@@ -760,47 +720,30 @@ def implicit_euler_step(
 
         accepted = False
         step_length = 1.0
-        current_positions, current_rotations = _configuration_from_increment(
-            rod, current, increment, solver_options.rotation_chart_limit
-        )
-        inertial_at_current = block_tridiagonal_matvec(
-            system_diagonal, system_lower, increment
-        )
-        inertial_direction = block_tridiagonal_matvec(
-            system_diagonal, system_lower, direction
-        )
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
-            last_line_search_step_length = step_length
             candidate = increment + step_length * direction
             try:
                 candidate_positions, candidate_rotations = _configuration_from_increment(
                     rod, current, candidate, solver_options.rotation_chart_limit
                 )
-                elastic_difference = _elastic_energy_difference(
-                    rod,
-                    current_positions,
-                    current_rotations,
-                    candidate_positions,
-                    candidate_rotations,
+                candidate_energy = rod.elastic_energy(
+                    candidate_positions, candidate_rotations
+                )["total"]
+                candidate_inertial = block_tridiagonal_matvec(
+                    system_diagonal, system_lower, candidate
                 )
-                objective_difference = (
-                    step_length * float(np.sum(
-                        direction * (inertial_at_current - rhs_base)
-                    ))
-                    + 0.5 * step_length**2 * float(np.sum(
-                        direction * inertial_direction
-                    ))
-                    + dt**2 * elastic_difference
+                candidate_objective = (
+                    0.5 * float(np.sum(candidate * candidate_inertial))
+                    - float(np.sum(candidate * rhs_base))
+                    + dt**2 * candidate_energy
                 )
             except (ValueError, FloatingPointError, np.linalg.LinAlgError):
-                objective_difference = math.inf
-            armijo_bound = (
+                candidate_objective = math.inf
+            armijo_bound = float(system["objective"]) + (
                 solver_options.armijo * step_length * directional_derivative
             )
-            last_objective_difference = objective_difference
-            last_armijo_bound = armijo_bound
-            if np.isfinite(objective_difference) and objective_difference <= armijo_bound:
+            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
                 increment = candidate
                 accepted = True
                 break
@@ -821,8 +764,6 @@ def implicit_euler_step(
             status, iterations, initial_residual, final_residual, final_relative,
             maximum_linear_residual, line_search_trials, before_energy, before_energy,
             before_kinetic, before_kinetic, 0.0, 0.0, 0.0,
-            last_directional_derivative, last_objective_difference,
-            last_armijo_bound, last_line_search_step_length,
         )
         return RodStepResult(False, current, diagnostics)
 
