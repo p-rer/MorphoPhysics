@@ -270,3 +270,17 @@ A hybrid experiment was attempted: compute the objective difference by the symme
 The current implementation retains the original Armijo acceptance rule and the per-iteration diagnostic history, including predicted-decrease/ULP ratio, objective values, actual/predicted reduction, direction norm, and line-search step. No convergence tolerance or iteration limit was relaxed. The next solver study must compare the Gauss–Newton model against the true local energy curvature and assess a mathematically specified globalization method (for example, a trust-region model with a justified metric) before changing acceptance behavior.
 
 Current verification after reverting the experimental fallback: [Python PR checks #549](https://github.com/p-rer/MorphoPhysics/actions/runs/50197052424), artifact `cosserat-rod-foundation-study` (ID 17181244402), and [C++ PR checks #251](https://github.com/p-rer/MorphoPhysics/actions/runs/50197052282). Python unit tests, smoke tests, full study, and artifact upload passed; C++ build and all checks passed.
+
+## Native nonlinear trajectory parity fixtures (2026-12-18)
+
+The C++ PR workflow now uses the same deterministic Cosserat fixture selection as the manual C++ workflow. It exports 12 small Newton systems (3, 5, and 8 nodes; two time steps; two seeds), plus the dedicated 33-node foundation system. The exporter emits trajectory references for four selected cases:
+
+- 3 nodes, dt = 1/120 s, seed 1729: 3 steps.
+- 5 nodes, dt = 1/120 s, seed 1730: 3 steps.
+- 8 nodes, dt = 1/60 s, seed 1729: 3 steps.
+- 33 nodes, dt = 1/240 s: 8 steps.
+
+The native verifier compares positions, rotations, translational/angular velocities, simulation time, nonlinear residual, iteration and line-search counts, elastic/kinetic energies, and damping diagnostics against the Python trajectories. Both the PR and manual C++ workflows pass `--expected-trajectory-count 4`; the verifier fails when the generated trajectory count differs, so missing fixtures cannot silently skip trajectory parity.
+
+This establishes short-trajectory parity for the selected fixtures, not parity over the full parameter space. Variable-density dynamic trajectories, off-diagonal constitutive coupling, broader rest curvature/twist families, and selected failure/rollback trajectory comparisons remain open.
+
