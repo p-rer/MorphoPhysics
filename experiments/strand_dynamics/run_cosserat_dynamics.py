@@ -171,6 +171,8 @@ def run_case(
                     "objective_roundoff_estimate": entry["objective_roundoff_estimate"],
                     "objective_difference_error_bound": entry["candidate_objective_error_bound"],
                     "predicted_reduction_over_ulp": entry["predicted_reduction_over_ulp"],
+                    "predicted_reduction_over_objective_roundoff_estimate":
+                        entry["predicted_reduction_over_objective_roundoff_estimate"],
                     "gauss_newton_condition_number": entry["gauss_newton_condition_number"],
                 })
         if not result.success:
