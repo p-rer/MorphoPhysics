@@ -10,6 +10,7 @@ import numpy as np
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
+    RodMassProperties,
     circular_section_properties,
     implicit_euler_step,
     implicit_euler_batch,
@@ -22,7 +23,21 @@ from experiments.strand_dynamics.cosserat_rod import (
 )
 
 
-def _build_case(node_count: int, x_offset: float = 0.0) -> tuple[DiscreteCosseratRod, object, RodDynamicState]:
+def _build_case(
+    node_count: int,
+    x_offset: float = 0.0,
+    *,
+    axial_scale: float = 1.0,
+    transverse_shear_scale: float = 1.0,
+    bending_scale: float = 1.0,
+    twist_scale: float = 1.0,
+    mass_gradient: float = 0.0,
+) -> tuple[DiscreteCosseratRod, RodMassProperties, RodDynamicState]:
+    scales = (axial_scale, transverse_shear_scale, bending_scale, twist_scale)
+    if any(not np.isfinite(value) or value <= 0.0 for value in scales):
+        raise ValueError("all constitutive scale factors must be finite and positive")
+    if not np.isfinite(mass_gradient) or abs(mass_gradient) >= 1.0:
+        raise ValueError("mass_gradient must be finite with absolute value below one")
     length = 0.8
     radius = 0.004
     density = 1200.0
@@ -37,14 +52,14 @@ def _build_case(node_count: int, x_offset: float = 0.0) -> tuple[DiscreteCossera
     positions[:, 2] = length * parameter
     rotations = np.broadcast_to(np.eye(3), (node_count, 3, 3)).copy()
     shear = np.diag((
-        shear_correction * shear_modulus * area,
-        shear_correction * shear_modulus * area,
-        young_modulus * area,
+        transverse_shear_scale * shear_correction * shear_modulus * area,
+        transverse_shear_scale * shear_correction * shear_modulus * area,
+        axial_scale * young_modulus * area,
     ))
     curvature = np.diag((
-        young_modulus * moments[0],
-        young_modulus * moments[1],
-        shear_modulus * sum(moments),
+        bending_scale * young_modulus * moments[0],
+        bending_scale * young_modulus * moments[1],
+        twist_scale * shear_modulus * sum(moments),
     ))
     rod = DiscreteCosseratRod(
         positions,
@@ -58,6 +73,15 @@ def _build_case(node_count: int, x_offset: float = 0.0) -> tuple[DiscreteCossera
         cross_section_area=area,
         second_moments=moments,
     )
+    if mass_gradient != 0.0:
+        nodal_parameter = np.linspace(-1.0, 1.0, node_count)
+        weights = 1.0 + mass_gradient * nodal_parameter
+        normalization = float(np.dot(mass.masses, weights) / np.sum(mass.masses))
+        weights = weights / normalization
+        mass = RodMassProperties(
+            mass.masses * weights,
+            mass.body_rotational_inertia * weights[:, None, None],
+        ).validated(node_count)
     linear_velocity = np.zeros_like(positions)
     linear_velocity[:, 0] = 0.08 * np.sin(np.pi * parameter)
     state = RodDynamicState(
@@ -74,6 +98,12 @@ def run_case(
     node_count: int,
     dt: float,
     final_time: float,
+    *,
+    axial_scale: float = 1.0,
+    transverse_shear_scale: float = 1.0,
+    bending_scale: float = 1.0,
+    twist_scale: float = 1.0,
+    mass_gradient: float = 0.0,
 ) -> tuple[dict[str, float | int], RodDynamicState]:
     if node_count < 3:
         raise ValueError("node_count must be at least three")
@@ -83,7 +113,14 @@ def run_case(
     if steps < 1 or not np.isclose(steps * dt, final_time, rtol=1e-8, atol=1e-12):
         raise ValueError("final_time must be an integer multiple of dt")
 
-    rod, mass, state = _build_case(node_count)
+    rod, mass, state = _build_case(
+        node_count,
+        axial_scale=axial_scale,
+        transverse_shear_scale=transverse_shear_scale,
+        bending_scale=bending_scale,
+        twist_scale=twist_scale,
+        mass_gradient=mass_gradient,
+    )
     initial_state = state.copy()
     options = ImplicitEulerOptions(
         max_iterations=35,
@@ -390,6 +427,44 @@ def run_study(
     }
 
 
+def run_parameter_study(
+    node_count: int,
+    dt: float,
+    final_time: float,
+) -> dict[str, object]:
+    """Vary one physical constitutive group or the lumped mass profile at a time."""
+    baseline_metrics, baseline_state = run_case(node_count, dt, final_time)
+    cases = (
+        ("axial", {"axial_scale": 0.5}),
+        ("axial", {"axial_scale": 2.0}),
+        ("transverse_shear", {"transverse_shear_scale": 0.5}),
+        ("transverse_shear", {"transverse_shear_scale": 2.0}),
+        ("bending", {"bending_scale": 0.5}),
+        ("bending", {"bending_scale": 2.0}),
+        ("twist", {"twist_scale": 0.5}),
+        ("twist", {"twist_scale": 2.0}),
+        ("mass_distribution", {"mass_gradient": -0.5}),
+        ("mass_distribution", {"mass_gradient": 0.5}),
+    )
+    results = []
+    for parameter, values in cases:
+        metrics, state = run_case(node_count, dt, final_time, **values)
+        results.append({
+            "parameter": parameter,
+            "values": values,
+            "metrics": metrics,
+            "difference_from_baseline": _state_error(baseline_state, state),
+        })
+    return {
+        "baseline": baseline_metrics,
+        "mass_distribution": {
+            "definition": "linear nodal multiplier 1 + gradient * s, normalized to preserve total lumped mass; rotary inertia is scaled by the same nodal factor",
+            "total_mass_preserved": True,
+        },
+        "cases": results,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Run implicit-Euler local Cosserat rod timestep and resolution convergence study."
@@ -397,6 +472,7 @@ def main() -> None:
     parser.add_argument("--nodes", type=int, nargs="+", default=[9, 17, 33])
     parser.add_argument("--dts", type=float, nargs="+", default=[1.0 / 120.0, 1.0 / 240.0])
     parser.add_argument("--final-time", type=float, default=1.0 / 30.0)
+    parser.add_argument("--parameter-study", action="store_true")
     parser.add_argument("--output", type=Path, default=Path("build/cosserat-dynamics.json"))
     args = parser.parse_args()
     if any(node_count < 3 for node_count in args.nodes):
@@ -407,6 +483,10 @@ def main() -> None:
         raise SystemExit("final time must be finite and positive")
 
     payload = run_study(args.nodes, args.dts, args.final_time)
+    if args.parameter_study:
+        payload["parameter_sensitivity"] = run_parameter_study(
+            args.nodes[-1], min(args.dts), args.final_time
+        )
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(payload, indent=2))
