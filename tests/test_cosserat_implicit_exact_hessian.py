@@ -2,6 +2,10 @@ import unittest
 
 import numpy as np
 
+from experiments.strand_dynamics.run_cosserat_implicit_exact_hessian_study import (
+    _indefinite_curvature_probe,
+)
+
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
@@ -309,6 +313,22 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         self.assertGreater(gauss_newton_minimum, 0.0)
         self.assertTrue(np.all(np.isfinite(exact)))
         np.testing.assert_allclose(exact, exact.T, rtol=2e-9, atol=2e-8)
+
+    def test_indefinite_stress_rejects_roundoff_limited_residual_worsening_gn_step(self):
+        probe = _indefinite_curvature_probe()
+        severe = next(
+            case for case in probe["cases"]
+            if case["stiffness_scale"] == 1e7
+        )
+        gauss_newton = severe["gauss_newton_step"]
+        self.assertFalse(gauss_newton["success"])
+        self.assertEqual(gauss_newton["status"], "line_search_failed")
+        self.assertEqual(
+            gauss_newton["terminal_acceptance_mode"],
+            "roundoff_residual_merit_rejected",
+        )
+        self.assertTrue(gauss_newton["terminal_candidate_residual_worse"])
+        self.assertTrue(gauss_newton["rollback_preserved"])
 
     def test_fixed_node_elimination_matches_primary_assembly(self):
         fixed_options = ImplicitEulerOptions(
