@@ -169,6 +169,55 @@ class CosseratDynamicsTests(unittest.TestCase):
                 ) / (2.0 * step)
         np.testing.assert_allclose(analytic, numerical, rtol=3e-5, atol=2e-7)
 
+    def test_dynamic_objective_directional_derivative_matches_residual(self):
+        rod = make_rod(5, curvature=True, stiffness=5.0)
+        state = make_state(rod, velocity_scale=0.03, perturb=True)
+        mass = make_mass(rod)
+        dt = 1.0 / 120.0
+        options = ImplicitEulerOptions(
+            mass_damping=0.08, stiffness_damping=0.002, fixed_nodes=(0,)
+        )
+        increment = np.zeros((5, 6))
+        for node in range(1, 5):
+            increment[node, :3] = np.array((0.0002, -0.0001, 0.00005)) * node
+            increment[node, 3:] = np.array((0.004, -0.003, 0.002)) * node
+
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt, gravity=np.array((0.0, -9.81, 0.0)),
+            options=options, increment=increment,
+        )
+        scaled_direction = solve_block_tridiagonal_spd(
+            np.asarray(system["diagonal"]),
+            np.asarray(system["lower"]),
+            np.asarray(system["rhs"]),
+        ).solution.reshape(-1, 6)
+        directional_derivative = float(
+            np.sum(np.asarray(system["residual"]) * scaled_direction)
+        )
+        self.assertLess(directional_derivative, 0.0)
+
+        physical_direction = np.zeros_like(increment)
+        physical_direction[np.asarray(system["free_nodes"])] = (
+            scaled_direction * np.asarray(system["coordinate_scale"])[None, :]
+        )
+
+        def objective_at(parameter):
+            trial = increment + parameter * physical_direction
+            return float(assemble_implicit_euler_newton_system(
+                rod, state, mass, dt,
+                gravity=np.array((0.0, -9.81, 0.0)),
+                options=options, increment=trial,
+            )["objective"])
+
+        errors = []
+        for step in (1e-3, 3e-4, 1e-4):
+            numerical = (objective_at(step) - objective_at(-step)) / (2.0 * step)
+            errors.append(abs(numerical - directional_derivative))
+        self.assertLess(
+            min(errors),
+            2e-5 * abs(directional_derivative) + 1e-13,
+        )
+
     def test_implicit_newton_system_is_spd_and_matches_dense_solve(self):
         rod = make_rod(5, curvature=True, stiffness=5.0)
         state = make_state(rod, velocity_scale=0.03, perturb=True)
