@@ -16,6 +16,19 @@ The constitutive energy exposes both the original shear/stretch and bend/twist a
 
 Issue #4's original acceptance criteria are specifically about the initial XPBD strand model: particle-count and timestep/substep/iteration sweeps, independent stretch/bend compliance sweeps, constraint error and tip-trajectory measurements, and resolution-consistent calibration of the discrete second-difference bending term. The Cosserat study in this workstream instead varies continuum sectional rigidities, density distribution, mesh resolution, and backward-Euler timestep. These are relevant rod-discretization results, but they do not directly validate XPBD compliance or the original XPBD bending calibration. Unless Issue #4 is explicitly re-scoped, its original XPBD acceptance study remains outstanding and the issue must remain open.
 
+## Cosserat nonlinear stagnation: conditioning and residual cancellation diagnostics
+
+The failure diagnostics now record the three scaled residual components (inertial product, right-hand side, and elastic gradient), their norm sum, the residual-to-component-sum cancellation ratio, and—only when Armijo line search fails—the spectral bounds and condition number of the scaled Gauss–Newton system. The spectral estimate is formed from a dense reconstruction of the block-tridiagonal matrix on the failure path; it does not alter the solve or the convergence criteria.
+
+The latest study artifact at code head `fe2c83e` reports:
+
+- 33 nodes, dt=1/240 s: nonlinear residual 8.067e-14 against tolerance 2.445e-14; linear relative residual 5.783e-15; scaled Gauss–Newton eigenvalue range 1.912e-8 to 3.470e-1, condition number 1.815e7; residual cancellation ratio 5.446e-9.
+- 33 nodes, dt=1/480 s with axial-stiffness scale 2: nonlinear residual 3.228e-14 against tolerance 2.116e-14; linear relative residual 1.712e-15; scaled Gauss–Newton eigenvalue range 1.818e-8 to 2.077e-1, condition number 1.142e7; residual cancellation ratio 2.863e-9.
+
+For double precision, multiplying these condition estimates by machine epsilon gives approximately 4.03e-9 and 2.54e-9, respectively, which is of the same order as the measured residual cancellation ratios. In both cases, the predicted objective decrease is far below one ULP (ratios 1.11e-7 and 3.13e-8), despite the recomputed linear residuals remaining near 1e-15. This is strong evidence that the final Armijo decision is limited by the combination of conditioning and objective-value resolution, rather than by an inaccurate block-tridiagonal linear solve.
+
+This is an empirical consistency check, not a rigorous forward-error bound for the nonlinear residual. The condition number belongs to the scaled Gauss–Newton matrix, not the exact nonlinear Hessian. The residual remains above its configured tolerance, so the step is still reported as failed and rolled back; no tolerance has been relaxed and no precision-limited convergence has been declared. The next diagnostic is to measure the residual after the full Newton trial step and determine whether a residual-based merit function can make progress without accepting the tiny backtracked steps that previously stagnated.
+
 ## XPBD strand compliance calibration for Issue #4
 
 The original Issue #4 concerns the point-mass XPBD strand, not the Cosserat sectional-rigidity model. Its stretch and bend compliance must therefore be studied separately. For uniform material spacing h, the existing distance constraint has C_s approximately h epsilon under uniform axial strain epsilon. With L/h edges, the discrete constraint energy sum(C_s^2)/(2 alpha_s) scales as L h epsilon^2/(2 alpha_s). Matching the continuum axial energy EA L epsilon^2/2 gives alpha_s proportional to h/EA; at fixed EA, alpha_s(h)=alpha_s(h_ref) h/h_ref.
