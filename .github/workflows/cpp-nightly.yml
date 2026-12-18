@@ -43,6 +43,7 @@ jobs:
           build/cpp/verify_cosserat_native_assembly
           --input-dir build/cosserat-dynamic-systems
           --expected-trajectory-count 5
+          --expected-failure-count 1
       - name: Verify native LDLT on implicit Cosserat Newton systems
         run: >-
           build/cpp/verify_cosserat_block_system
