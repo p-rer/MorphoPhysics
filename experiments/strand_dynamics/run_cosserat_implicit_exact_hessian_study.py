@@ -305,9 +305,20 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             }
             for entry in history[-8:]
         ]
+        terminal_entry = history[-1] if history else {}
+        terminal_candidate_residual = terminal_entry.get(
+            "candidate_residual_norm"
+        )
+        terminal_residual = terminal_entry.get("residual_norm")
         return {
             "success": result.success,
             "status": result.diagnostics.status,
+            "terminal_acceptance_mode": terminal_entry.get("acceptance_mode"),
+            "terminal_candidate_residual_worse": (
+                float(terminal_candidate_residual) > float(terminal_residual)
+                if terminal_candidate_residual is not None
+                and terminal_residual is not None else None
+            ),
             "iterations": result.diagnostics.iterations,
             "line_search_trials": result.diagnostics.line_search_trials,
             "initial_residual": _finite_or_none(
@@ -381,6 +392,23 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
         exact_newton_step = implicit_euler_exact_newton_reference_step(
             rod, state, mass, dt, options=options
         )
+        if stiffness_scale == 1e7 and not gauss_newton_step.success:
+            terminal = (
+                gauss_newton_step.diagnostics.iteration_history[-1]
+                if gauss_newton_step.diagnostics.iteration_history else {}
+            )
+            if (
+                gauss_newton_step.diagnostics.status != "line_search_failed"
+                or terminal.get("acceptance_mode")
+                != "roundoff_residual_merit_rejected"
+                or not step_summary(gauss_newton_step)["rollback_preserved"]
+                or float(terminal.get("candidate_residual_norm", math.inf))
+                <= float(terminal.get("residual_norm", -math.inf))
+            ):
+                raise AssertionError(
+                    "roundoff-limited residual-worsening GN candidate was not "
+                    "rejected with exact rollback"
+                )
         cases.append({
             "nodes": len(rest_positions),
             "dt": dt,
