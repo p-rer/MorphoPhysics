@@ -409,7 +409,10 @@ class CosseratDynamicsTests(unittest.TestCase):
             gravity=gravity,
             options=ImplicitEulerOptions(**common, rotation_length_scale=1.6),
         )
-        self.assertTrue(short_scale.success, short_scale.diagnostics.status)
+        self.assertTrue(
+            short_scale.success,
+            f"{short_scale.diagnostics.status}: {short_scale.diagnostics.iteration_history!r}",
+        )
         self.assertTrue(long_scale.success, long_scale.diagnostics.status)
         np.testing.assert_allclose(short_scale.state.positions, long_scale.state.positions, rtol=2e-8, atol=2e-10)
         np.testing.assert_allclose(short_scale.state.rotations, long_scale.state.rotations, rtol=2e-8, atol=2e-10)
