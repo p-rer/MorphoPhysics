@@ -311,7 +311,12 @@ def implicit_euler_exact_newton_reference_step(
             break
 
         hessian = np.asarray(system["hessian"], dtype=np.float64)
-        eigenvalues = np.linalg.eigvalsh(hessian)
+        try:
+            eigenvalues = np.linalg.eigvalsh(hessian)
+        except np.linalg.LinAlgError as error:
+            status = f"exact_hessian_spectrum_failed: {error}"
+            iterations = iteration
+            break
         minimum_eigenvalue = float(eigenvalues[0])
         maximum_eigenvalue = float(eigenvalues[-1])
         try:
@@ -375,9 +380,11 @@ def implicit_euler_exact_newton_reference_step(
         merit = 0.5 * residual_norm**2
         candidate_residual_norm: float | None = None
         merit_bound: float | None = None
+        last_step_length = 0.0
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
             line_search_this_iteration += 1
+            last_step_length = step_length
             candidate = increment + step_length * direction
             try:
                 candidate_system = assemble_implicit_euler_newton_system(
@@ -416,7 +423,7 @@ def implicit_euler_exact_newton_reference_step(
                 maximum_eigenvalue / minimum_eigenvalue
                 if minimum_eigenvalue > 0.0 else None
             ),
-            "step_length": step_length if accepted else 0.0,
+            "step_length": last_step_length,
             "line_search_trials": line_search_this_iteration,
             "candidate_residual_norm": candidate_residual_norm,
             "residual_merit_bound": merit_bound,
