@@ -79,9 +79,11 @@ def run_case(
     if node_count < 3 or substeps < 1 or iterations < 1:
         raise ValueError("node_count, substeps, and iterations are outside their valid ranges")
     if not all(np.isfinite(value) and value > 0.0 for value in (
-        dt, final_time, stretch_compliance, bend_compliance, initial_lateral_velocity
+        dt, final_time, stretch_compliance, bend_compliance
     )):
         raise ValueError("time and compliance parameters must be finite and positive")
+    if not np.isfinite(initial_lateral_velocity) or initial_lateral_velocity < 0.0:
+        raise ValueError("initial_lateral_velocity must be finite and non-negative")
     frame_count = int(round(final_time / dt))
     if frame_count < 1 or not np.isclose(frame_count * dt, final_time, rtol=1e-12, atol=1e-14):
         raise ValueError("final_time must be an integer multiple of dt")
