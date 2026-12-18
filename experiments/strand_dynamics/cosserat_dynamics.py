@@ -937,29 +937,28 @@ def implicit_euler_step(
             if line_search_trials_this_iteration == 1:
                 full_step_objective = last_candidate_objective
             last_armijo_bound = armijo_bound
-            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
-                increment = candidate
-                accepted = True
-                acceptance_mode = "objective_armijo"
-                break
-            if (
-                line_search_trials_this_iteration == 1
-                and -step_length * directional_derivative
+            predicted_reduction = -step_length * directional_derivative
+            roundoff_limited = (
+                predicted_reduction
                 < float(system["objective_roundoff_estimate"])
-            ):
+            )
+            if roundoff_limited:
+                if line_search_trials_this_iteration > 1:
+                    acceptance_mode = "roundoff_limited_backtrack_rejected"
+                    break
                 try:
                     candidate_system = _assemble_newton_system(
                         rod, current, candidate, dt, system_diagonal, system_lower,
                         rhs_base, solver_options, free_nodes,
                     )
+                    candidate_objective = float(candidate_system["objective"])
+                    last_candidate_objective = candidate_objective
+                    objective_difference = objective_before - candidate_objective
                     candidate_residual_norm = float(
                         np.linalg.norm(np.asarray(candidate_system["residual"]))
                     )
                     candidate_relative_residual = float(
                         candidate_system["relative_residual"]
-                    )
-                    objective_difference = (
-                        objective_before - float(candidate_system["objective"])
                     )
                     candidate_objective_error_bound = (
                         float(system["objective_roundoff_estimate"])
@@ -968,24 +967,41 @@ def implicit_euler_step(
                     residual_merit_bound = (
                         1.0 - solver_options.armijo * step_length
                     ) * residual_norm
+                    full_step_objective = candidate_objective
                     full_step_residual_norm = candidate_residual_norm
                     full_step_relative_residual = candidate_relative_residual
                     candidate_residual_norm_for_history = candidate_residual_norm
                     candidate_relative_residual_for_history = candidate_relative_residual
-                    full_step_objective = float(candidate_system["objective"])
+                    armijo_required_reduction = (
+                        solver_options.armijo * predicted_reduction
+                    )
+                    reliable_objective_reduction = (
+                        objective_difference - candidate_objective_error_bound
+                    )
+                    if reliable_objective_reduction >= armijo_required_reduction:
+                        increment = candidate
+                        accepted = True
+                        acceptance_mode = "objective_armijo_above_roundoff"
+                        break
                     if (
                         abs(objective_difference) <= candidate_objective_error_bound
                         and candidate_residual_norm <= residual_merit_bound
                     ):
-                        candidate_objective = float(candidate_system["objective"])
-                        last_candidate_objective = candidate_objective
                         increment = candidate
                         accepted = True
                         acceptance_mode = "residual_merit_roundoff"
                         roundoff_fallback_used = True
                         break
+                    acceptance_mode = "roundoff_residual_merit_rejected"
+                    break
                 except (ValueError, FloatingPointError, np.linalg.LinAlgError):
-                    pass
+                    acceptance_mode = "roundoff_candidate_assembly_failed"
+                    break
+            if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
+                increment = candidate
+                accepted = True
+                acceptance_mode = "objective_armijo"
+                break
             step_length *= solver_options.backtracking
 
         predicted_reduction = -last_step_length * directional_derivative
