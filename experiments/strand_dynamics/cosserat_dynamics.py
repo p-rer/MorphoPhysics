@@ -615,10 +615,29 @@ def _assemble_newton_system(
     diagonal = diagonal * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
     lower = lower * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
     energy = rod.elastic_energy(positions, rotations)["total"]
+    inertial_objective_term = 0.5 * float(
+        np.sum(reduced_increment * inertial_product)
+    )
+    rhs_objective_term = -float(
+        np.sum(reduced_increment * reduced_rhs_base)
+    )
+    elastic_objective_term = dt**2 * energy
     objective = (
-        0.5 * float(np.sum(reduced_increment * inertial_product))
-        - float(np.sum(reduced_increment * reduced_rhs_base))
-        + dt**2 * energy
+        inertial_objective_term + rhs_objective_term + elastic_objective_term
+    )
+    objective_component_abs_sum = (
+        0.5 * float(np.sum(np.abs(reduced_increment * inertial_product)))
+        + float(np.sum(np.abs(reduced_increment * reduced_rhs_base)))
+        + abs(elastic_objective_term)
+    )
+    objective_operation_count = (
+        2 * reduced_increment.size + 128 * len(rod.rest_lengths) + 3
+    )
+    objective_operation_error = objective_operation_count * np.finfo(np.float64).eps
+    objective_roundoff_estimate = (
+        objective_operation_error / (1.0 - objective_operation_error)
+        * objective_component_abs_sum
+        if objective_operation_error < 1.0 else math.inf
     )
     inertial_component_norm = float(np.linalg.norm(scaled_inertial_product))
     rhs_component_norm = float(np.linalg.norm(scaled_rhs_base))
@@ -645,6 +664,8 @@ def _assemble_newton_system(
         "coordinate_scale": coordinate_scale,
         "objective": objective,
         "energy": energy,
+        "objective_component_abs_sum": objective_component_abs_sum,
+        "objective_roundoff_estimate": objective_roundoff_estimate,
         "scale": scale,
         "relative_residual": residual_norm / scale,
         "inertial_component_norm": inertial_component_norm,
