@@ -88,7 +88,10 @@ def _finite_or_none(value: float) -> float | None:
     return result if math.isfinite(result) else None
 
 
-def _diagnostics(result: RodStepResult, elapsed: float) -> dict[str, Any]:
+def _diagnostics(
+    result: RodStepResult,
+    timing_samples: list[float],
+) -> dict[str, Any]:
     history = result.diagnostics.iteration_history
     eigenvalues = [
         float(entry["exact_hessian_min_eigenvalue"])
@@ -100,6 +103,7 @@ def _diagnostics(result: RodStepResult, elapsed: float) -> dict[str, Any]:
         for entry in history
         if entry.get("exact_hessian_max_eigenvalue") is not None
     ]
+    samples = [float(value) for value in timing_samples]
     return {
         "success": result.success,
         "status": result.diagnostics.status,
@@ -107,15 +111,21 @@ def _diagnostics(result: RodStepResult, elapsed: float) -> dict[str, Any]:
         "line_search_trials": result.diagnostics.line_search_trials,
         "initial_residual": _finite_or_none(result.diagnostics.initial_residual),
         "final_residual": _finite_or_none(result.diagnostics.final_residual),
-        "final_relative_residual": _finite_or_none(result.diagnostics.final_relative_residual),
-        "maximum_linear_relative_residual":
-            _finite_or_none(result.diagnostics.maximum_linear_relative_residual),
+        "final_relative_residual": _finite_or_none(
+            result.diagnostics.final_relative_residual
+        ),
+        "maximum_linear_relative_residual": _finite_or_none(
+            result.diagnostics.maximum_linear_relative_residual
+        ),
         "minimum_exact_hessian_eigenvalue":
             min(eigenvalues) if eigenvalues else None,
         "maximum_exact_hessian_eigenvalue":
             max(maximum_eigenvalues) if maximum_eigenvalues else None,
         "exact_hessian_indefinite_observed": any(value < 0.0 for value in eigenvalues),
-        "wall_seconds": elapsed,
+        "wall_seconds_median": float(np.median(samples)),
+        "wall_seconds_min": min(samples),
+        "wall_seconds_max": max(samples),
+        "wall_seconds_samples": samples,
         "mechanical_energy_change": _finite_or_none(
             result.diagnostics.mechanical_energy_change
         ),
@@ -126,7 +136,6 @@ def _diagnostics(result: RodStepResult, elapsed: float) -> dict[str, Any]:
             result.diagnostics.external_work_estimate
         ),
     }
-
 
 def _coupled_case(node_count: int, dt: float, seed: int):
     values = build_coupled_variable_density_system(
@@ -184,9 +193,15 @@ def _cases(dt: float, smoke: bool):
     return cases
 
 
-def run_study(dt: float = 1.0 / 240.0, smoke: bool = False) -> dict[str, Any]:
+def run_study(
+    dt: float = 1.0 / 240.0,
+    smoke: bool = False,
+    repeats: int = 5,
+) -> dict[str, Any]:
     if not np.isfinite(dt) or dt <= 0.0:
         raise ValueError("dt must be finite and positive")
+    if repeats < 1:
+        raise ValueError("repeats must be positive")
     options = ImplicitEulerOptions(
         max_iterations=35,
         relative_tolerance=2e-9,
@@ -197,18 +212,41 @@ def run_study(dt: float = 1.0 / 240.0, smoke: bool = False) -> dict[str, Any]:
     )
     records: list[dict[str, Any]] = []
     for name, rod, mass, state in _cases(dt, smoke):
-        start = time.perf_counter()
-        gauss_newton = implicit_euler_step(
-            rod, state, mass, dt, gravity=GRAVITY, options=options
-        )
-        gauss_newton_seconds = time.perf_counter() - start
+        def run_gauss_newton() -> RodStepResult:
+            return implicit_euler_step(
+                rod, state, mass, dt, gravity=GRAVITY, options=options
+            )
 
-        start = time.perf_counter()
-        exact_newton = implicit_euler_exact_newton_reference_step(
-            rod, state, mass, dt, gravity=GRAVITY, options=options
-        )
-        exact_newton_seconds = time.perf_counter() - start
+        def run_exact_newton() -> RodStepResult:
+            return implicit_euler_exact_newton_reference_step(
+                rod, state, mass, dt, gravity=GRAVITY, options=options
+            )
 
+        warmup_gauss_newton = run_gauss_newton()
+        warmup_exact_newton = run_exact_newton()
+        gauss_newton_samples: list[float] = []
+        exact_newton_samples: list[float] = []
+        gauss_newton_results: list[RodStepResult] = []
+        exact_newton_results: list[RodStepResult] = []
+        for repeat in range(repeats):
+            ordered = (
+                (("gauss_newton", run_gauss_newton), ("exact_newton", run_exact_newton))
+                if repeat % 2 == 0
+                else (("exact_newton", run_exact_newton), ("gauss_newton", run_gauss_newton))
+            )
+            for method, run in ordered:
+                start = time.perf_counter()
+                result = run()
+                elapsed = time.perf_counter() - start
+                if method == "gauss_newton":
+                    gauss_newton_samples.append(elapsed)
+                    gauss_newton_results.append(result)
+                else:
+                    exact_newton_samples.append(elapsed)
+                    exact_newton_results.append(result)
+
+        gauss_newton = gauss_newton_results[-1]
+        exact_newton = exact_newton_results[-1]
         rest_length = float(np.sum(rod.rest_lengths))
         comparison = None
         if gauss_newton.success and exact_newton.success:
@@ -219,11 +257,15 @@ def run_study(dt: float = 1.0 / 240.0, smoke: bool = False) -> dict[str, Any]:
             "case": name,
             "nodes": len(rod.rest_positions),
             "dt": dt,
+            "warmup": {
+                "gauss_newton_success": warmup_gauss_newton.success,
+                "exact_newton_success": warmup_exact_newton.success,
+            },
             "gauss_newton": _diagnostics(
-                gauss_newton, gauss_newton_seconds
+                gauss_newton, gauss_newton_samples
             ),
             "exact_newton": _diagnostics(
-                exact_newton, exact_newton_seconds
+                exact_newton, exact_newton_samples
             ),
             "exact_vs_gauss_newton_final_state_difference": comparison,
         })
@@ -240,6 +282,9 @@ def run_study(dt: float = 1.0 / 240.0, smoke: bool = False) -> dict[str, Any]:
             "exact_newton_globalization": "squared nonlinear-residual merit Armijo backtracking",
             "gauss_newton_linear_solver": "block-tridiagonal SPD LDLT",
             "exact_newton_linear_solver": "dense general direct solve; no SPD assumption or regularization",
+            "warmup_runs_per_method": 1,
+            "timed_repeats_per_method": repeats,
+            "timing_summary": "median of repeated single-step wall times; GN/Exact order alternates by repeat",
             "physical_error_interpretation":
                 "final-state difference is solver discrepancy, not error against an exact physical solution",
         },
@@ -248,6 +293,8 @@ def run_study(dt: float = 1.0 / 240.0, smoke: bool = False) -> dict[str, Any]:
         "failure_count": sum(
             int(not item["gauss_newton"]["success"])
             + int(not item["exact_newton"]["success"])
+            + int(not item["warmup"]["gauss_newton_success"])
+            + int(not item["warmup"]["exact_newton_success"])
             for item in records
         ),
         "cases": records,
@@ -259,6 +306,7 @@ def main() -> None:
         description="Compare primary implicit-Euler Gauss-Newton and exact-Newton references."
     )
     parser.add_argument("--dt", type=float, default=1.0 / 240.0)
+    parser.add_argument("--repeats", type=int, default=5)
     parser.add_argument(
         "--output",
         type=Path,
@@ -268,7 +316,7 @@ def main() -> None:
     parser.add_argument("--require-success", action="store_true")
     args = parser.parse_args()
 
-    result = run_study(args.dt, args.smoke)
+    result = run_study(args.dt, args.smoke, args.repeats)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
     print(json.dumps({
@@ -282,6 +330,8 @@ def main() -> None:
                 "exact_status": entry["exact_newton"]["status"],
                 "gn_iterations": entry["gauss_newton"]["iterations"],
                 "exact_iterations": entry["exact_newton"]["iterations"],
+                "gn_seconds_median": entry["gauss_newton"]["wall_seconds_median"],
+                "exact_seconds_median": entry["exact_newton"]["wall_seconds_median"],
                 "exact_min_eigenvalue": entry["exact_newton"]["minimum_exact_hessian_eigenvalue"],
                 "state_difference": entry["exact_vs_gauss_newton_final_state_difference"],
             }
