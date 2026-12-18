@@ -662,6 +662,10 @@ class CosseratFailureReportingTests(unittest.TestCase):
             self.assertIn("predicted_reduction_over_ulp", history[-1])
             self.assertIn("residual_cancellation_ratio", history[-1])
             self.assertIn("gauss_newton_condition_number", history[-1])
+            self.assertIn("full_step_residual_norm", history[-1])
+            self.assertIn("full_step_residual_reduction_ratio", history[-1])
+            if history[-1]["full_step_residual_norm"] is not None:
+                self.assertTrue(np.isfinite(history[-1]["full_step_residual_norm"]))
             self.assertGreaterEqual(history[-1]["residual_cancellation_ratio"], 0.0)
             self.assertLessEqual(history[-1]["residual_cancellation_ratio"], 1.0 + 1e-14)
             if history[-1]["gauss_newton_condition_number"] is not None:
