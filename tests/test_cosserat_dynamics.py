@@ -658,10 +658,14 @@ class CosseratFailureReportingTests(unittest.TestCase):
             self.assertIsNotNone(metrics["failure_diagnostics"])
             self.assertIn("status", metrics["failure_diagnostics"])
             self.assertTrue(metrics["failure_diagnostics"]["iteration_history"])
-            self.assertIn(
-                "predicted_reduction_over_ulp",
-                metrics["failure_diagnostics"]["iteration_history"][-1],
-            )
+            history = metrics["failure_diagnostics"]["iteration_history"]
+            self.assertIn("predicted_reduction_over_ulp", history[-1])
+            self.assertIn("residual_cancellation_ratio", history[-1])
+            self.assertIn("gauss_newton_condition_number", history[-1])
+            self.assertGreaterEqual(history[-1]["residual_cancellation_ratio"], 0.0)
+            self.assertLessEqual(history[-1]["residual_cancellation_ratio"], 1.0 + 1e-14)
+            if history[-1]["gauss_newton_condition_number"] is not None:
+                self.assertGreater(history[-1]["gauss_newton_condition_number"], 0.0)
             self.assertEqual(metrics["steps_completed"], metrics["failure_diagnostics"]["step"] - 1)
 
 
