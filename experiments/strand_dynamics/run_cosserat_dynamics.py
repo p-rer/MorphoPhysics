@@ -162,6 +162,7 @@ def run_case(
                 "final_relative_residual": diagnostics.final_relative_residual,
                 "maximum_linear_relative_residual": diagnostics.maximum_linear_relative_residual,
                 "line_search_trials": diagnostics.line_search_trials,
+                "iteration_history": diagnostics.iteration_history,
             }
             break
         state = result.state
@@ -275,6 +276,7 @@ def run_batch_case(
                     "final_relative_residual": diagnostics.final_relative_residual,
                     "maximum_linear_relative_residual": diagnostics.maximum_linear_relative_residual,
                     "line_search_trials": diagnostics.line_search_trials,
+                    "iteration_history": diagnostics.iteration_history,
                 }
                 continue
             states[index] = result.state

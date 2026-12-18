@@ -556,6 +556,11 @@ class CosseratFailureReportingTests(unittest.TestCase):
         if metrics["failure_count"]:
             self.assertIsNotNone(metrics["failure_diagnostics"])
             self.assertIn("status", metrics["failure_diagnostics"])
+            self.assertTrue(metrics["failure_diagnostics"]["iteration_history"])
+            self.assertIn(
+                "predicted_reduction_over_ulp",
+                metrics["failure_diagnostics"]["iteration_history"][-1],
+            )
             self.assertEqual(metrics["steps_completed"], metrics["failure_diagnostics"]["step"] - 1)
 
 

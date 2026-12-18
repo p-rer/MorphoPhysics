@@ -132,6 +132,7 @@ class StepDiagnostics:
     damping_dissipation_estimate: float
     external_work_estimate: float
     mechanical_energy_change: float
+    iteration_history: tuple[dict[str, float | int | str | bool | None], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -703,6 +704,7 @@ def implicit_euler_step(
     final_relative = math.nan
     maximum_linear_residual = 0.0
     line_search_trials = 0
+    iteration_history: list[dict[str, float | int | str | bool | None]] = []
     iterations = 0
     status = "nonlinear_iteration_limit"
 
@@ -725,10 +727,26 @@ def implicit_euler_step(
         final_residual = residual_norm
         final_relative = float(system["relative_residual"])
         if residual_norm <= tolerance:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "converged",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "converged"
             iterations = iteration
             break
         if iteration == solver_options.max_iterations:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "nonlinear_iteration_limit",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "nonlinear_iteration_limit"
             iterations = iteration
             break
@@ -740,11 +758,28 @@ def implicit_euler_step(
                 np.asarray(system["rhs"]),
             )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "linear_solve_failed",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = f"linear_solve_failed: {error}"
             iterations = iteration
             break
         maximum_linear_residual = max(maximum_linear_residual, linear.relative_residual)
         if linear.relative_residual > 5e-9:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "linear_true_residual_failed",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "linear_relative_residual": linear.relative_residual,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "linear_true_residual_failed"
             iterations = iteration
             break
@@ -754,14 +789,31 @@ def implicit_euler_step(
         direction[free_nodes] = scaled_direction * coordinate_scale[None, :]
         directional_derivative = float(np.sum(residual * scaled_direction))
         if not np.isfinite(directional_derivative) or directional_derivative >= 0.0:
+            iteration_history.append({
+                "iteration": iteration,
+                "status": "non_descent_newton_direction",
+                "residual_norm": residual_norm,
+                "relative_residual": final_relative,
+                "linear_relative_residual": linear.relative_residual,
+                "directional_derivative": directional_derivative,
+                "residual_scale": scale,
+                "tolerance": tolerance,
+            })
             status = "non_descent_newton_direction"
             iterations = iteration
             break
 
         accepted = False
         step_length = 1.0
+        objective_before = float(system["objective"])
+        last_candidate_objective: float | None = None
+        last_armijo_bound = math.nan
+        last_step_length = 0.0
+        line_search_trials_this_iteration = 0
         for _ in range(solver_options.max_line_search_iterations):
             line_search_trials += 1
+            line_search_trials_this_iteration += 1
+            last_step_length = step_length
             candidate = increment + step_length * direction
             try:
                 candidate_positions, candidate_rotations = _configuration_from_increment(
@@ -780,14 +832,48 @@ def implicit_euler_step(
                 )
             except (ValueError, FloatingPointError, np.linalg.LinAlgError):
                 candidate_objective = math.inf
-            armijo_bound = float(system["objective"]) + (
+            armijo_bound = objective_before + (
                 solver_options.armijo * step_length * directional_derivative
             )
+            last_candidate_objective = (
+                float(candidate_objective) if np.isfinite(candidate_objective) else None
+            )
+            last_armijo_bound = armijo_bound
             if np.isfinite(candidate_objective) and candidate_objective <= armijo_bound:
                 increment = candidate
                 accepted = True
                 break
             step_length *= solver_options.backtracking
+
+        predicted_reduction = -last_step_length * directional_derivative
+        actual_reduction = (
+            objective_before - last_candidate_objective
+            if last_candidate_objective is not None else None
+        )
+        objective_ulp = math.ulp(abs(objective_before))
+        iteration_history.append({
+            "iteration": iteration,
+            "status": "accepted" if accepted else "line_search_failed",
+            "residual_norm": residual_norm,
+            "relative_residual": final_relative,
+            "residual_scale": scale,
+            "tolerance": tolerance,
+            "linear_relative_residual": linear.relative_residual,
+            "directional_derivative": directional_derivative,
+            "direction_norm": float(np.linalg.norm(direction)),
+            "step_length": last_step_length,
+            "step_norm": float(np.linalg.norm(last_step_length * direction)),
+            "line_search_trials": line_search_trials_this_iteration,
+            "objective_before": objective_before,
+            "candidate_objective": last_candidate_objective,
+            "armijo_bound": last_armijo_bound,
+            "actual_reduction": actual_reduction,
+            "predicted_reduction": predicted_reduction,
+            "objective_ulp": objective_ulp,
+            "predicted_reduction_over_ulp": (
+                predicted_reduction / objective_ulp if objective_ulp > 0.0 else None
+            ),
+        })
         if not accepted:
             status = "line_search_failed"
             iterations = iteration
@@ -804,6 +890,7 @@ def implicit_euler_step(
             status, iterations, initial_residual, final_residual, final_relative,
             maximum_linear_residual, line_search_trials, before_energy, before_energy,
             before_kinetic, before_kinetic, 0.0, 0.0, 0.0,
+            tuple(iteration_history),
         )
         return RodStepResult(False, current, diagnostics)
 
@@ -842,7 +929,7 @@ def implicit_euler_step(
             f"commit_failed: {error}", iterations, initial_residual, final_residual,
             final_relative, maximum_linear_residual, line_search_trials,
             before_energy, before_energy, before_kinetic, before_kinetic,
-            0.0, 0.0, 0.0,
+            0.0, 0.0, 0.0, tuple(iteration_history),
         )
         return RodStepResult(False, current, diagnostics)
 
@@ -851,7 +938,7 @@ def implicit_euler_step(
         "converged", iterations, initial_residual, final_residual, final_relative,
         maximum_linear_residual, line_search_trials, before_energy, after_energy,
         before_kinetic, after_kinetic, max(0.0, damping_dissipation),
-        external_work, mechanical_change,
+        external_work, mechanical_change, tuple(iteration_history),
     )
     return RodStepResult(True, updated, diagnostics)
 
