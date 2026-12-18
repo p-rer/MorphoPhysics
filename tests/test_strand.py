@@ -122,6 +122,19 @@ class XPBDComplianceScalingTests(unittest.TestCase):
             for earlier, later in zip(relative_errors, relative_errors[1:])
         ))
 
+    def test_xpbd_study_uses_mesh_consistent_lumped_line_mass(self):
+        from experiments.strand_dynamics.run_xpbd_resolution_study import (
+            LENGTH,
+            lumped_nodal_masses,
+        )
+
+        for nodes in (8, 16, 32, 64, 128):
+            masses = lumped_nodal_masses(nodes)
+            self.assertEqual(masses.shape, (nodes,))
+            self.assertAlmostEqual(float(np.sum(masses)), LENGTH, places=14)
+            self.assertAlmostEqual(masses[0], masses[-1], places=14)
+            np.testing.assert_allclose(masses[1:-1], LENGTH / (nodes - 1))
+
     def test_xpbd_resolution_study_case_reports_finite_diagnostics(self):
         from experiments.strand_dynamics.run_xpbd_resolution_study import (
             continuum_scaled_compliances,
