@@ -313,3 +313,20 @@ The implementation does not symmetrize the result or add diagonal regularization
 
 This is an exact-Hessian assembly oracle for small systems, not a solver substitution. It does not currently provide an indefinite-capable linear solver, trust-region globalization, convergence comparison, or C++ implementation. The exact elastic tangent can have negative curvature away from rest; the production block LDLᵀ path remains the SPD Gauss–Newton path until a separate solver strategy has been derived and validated. No production runtime behavior was changed by this increment.
 
+## Primary force-form implicit-Euler exact-Hessian comparison (2026-12-18)
+
+The primary residual-form implicit-Euler objective now has a small-system exact-Hessian oracle and a separate dense exact-Newton reference step with squared-residual Armijo globalization. The oracle includes the exact discrete elastic Hessian and the SO(3) increment-chart curvature, uses the same frozen inertial/Rayleigh matrix, fixed-node principal-submatrix elimination, and generalized-coordinate congruence as the production Gauss–Newton assembly. It does not symmetrize or regularize the exact matrix. The reference solver uses a general dense direct solve and recomputes the true linear residual; it is not a production or C++ replacement.
+
+Three derivative/structure checks and two step-level checks pass in the Python unit-test suite: centered residual-Jacobian agreement on a deformed curved/twisted rod, exact-to-GN reduction at zero strain, fixed-node elimination, exact/GN convergence to the same discrete step, and exact-step rollback on chart rejection.
+
+The PR smoke study uses two 1/240-s cases, one warm-up per method and five timed repeats with alternating method order. Both methods converged in both cases, with zero failures:
+
+| Case | GN iterations | Exact iterations | GN median | Exact median | Final relative residual, GN / exact |
+|---|---:|---:|---:|---:|---:|
+| Straight, uniform density, 3 nodes | 2 | 2 | 6.149 ms | 67.715 ms | 1.069e-12 / 2.716e-14 |
+| Helical rest, twisted frames, off-diagonal SPD stiffness, variable density, 5 nodes | 5 | 3 | 18.183 ms | 166.885 ms | 5.279e-10 / 5.280e-14 |
+
+The exact/GN final states agree to (1.30\times10^{-15}) and (8.08\times10^{-14}) RMS position error relative to rest length, and to (2.10\times10^{-14}) and (2.46\times10^{-11}) rad RMS orientation error, respectively. The two cases' exact-Hessian minimum eigenvalues were positive (1.092e-7 and 1.294e-6); no indefinite-Hessian behavior was exercised. In these two small hosted-runner cases, the dense exact-Newton reference was about 11.0x and 9.2x slower by median single-step wall time, despite using fewer iterations in the helical case. This is a small-system comparison of distinct linear solvers/globalization paths, not a portable performance claim or a large-system conclusion.
+
+The Python PR workflow (#628) completed the full unit tests, the primary exact/GN smoke, the rod mesh/material/density study, and was still running the XPBD study at the time of this record. The C++ PR workflow (#330) passed build, all six CTest targets, native assembly/block checks, five short trajectory comparisons, and one exact rollback comparison. The exact-Hessian reference remains Python-only; production dynamics remain Gauss–Newton.
+
