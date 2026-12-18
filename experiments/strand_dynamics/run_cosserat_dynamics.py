@@ -138,8 +138,10 @@ def run_case(
     damping_dissipation = 0.0
     external_work = 0.0
     mechanical_energy_change = 0.0
+    failure_diagnostics: dict[str, object] | None = None
+    steps_completed = 0
     start = time.perf_counter()
-    for _ in range(steps):
+    for step_index in range(steps):
         result = implicit_euler_step(
             rod,
             state,
@@ -148,12 +150,6 @@ def run_case(
             gravity=np.array((0.0, -9.81, 0.0)),
             options=options,
         )
-        if not result.success:
-            raise RuntimeError(
-                f"dynamic Cosserat step failed for nodes={node_count}, dt={dt}: "
-                f"{result.diagnostics.status}"
-            )
-        state = result.state
         diagnostics = result.diagnostics
         maximum_residual = max(maximum_residual, diagnostics.final_relative_residual)
         maximum_absolute_residual = max(maximum_absolute_residual, diagnostics.final_residual)
@@ -162,20 +158,37 @@ def run_case(
         )
         maximum_iterations = max(maximum_iterations, diagnostics.iterations)
         line_search_trials += diagnostics.line_search_trials
+        if not result.success:
+            failure_diagnostics = {
+                "step": step_index + 1,
+                "status": diagnostics.status,
+                "iterations": diagnostics.iterations,
+                "initial_residual": diagnostics.initial_residual,
+                "final_residual": diagnostics.final_residual,
+                "final_relative_residual": diagnostics.final_relative_residual,
+                "maximum_linear_relative_residual": diagnostics.maximum_linear_relative_residual,
+                "line_search_trials": diagnostics.line_search_trials,
+            }
+            break
+        state = result.state
+        steps_completed += 1
         damping_dissipation += diagnostics.damping_dissipation_estimate
         external_work += diagnostics.external_work_estimate
         mechanical_energy_change += diagnostics.mechanical_energy_change
     elapsed = time.perf_counter() - start
+    failure_count = int(failure_diagnostics is not None)
 
     return {
         "nodes": node_count,
         "dt": dt,
         "rotation_coordinate_length_scale": float(np.sum(rod.rest_lengths)),
         "steps": steps,
-        "simulated_time": steps * dt,
+        "steps_completed": steps_completed,
+        "simulated_time": state.time - initial_state.time,
         "wall_seconds": elapsed,
-        "milliseconds_per_step": 1000.0 * elapsed / steps,
-        "failure_count": 0,
+        "milliseconds_per_step": 1000.0 * elapsed / max(steps_completed, 1),
+        "failure_count": failure_count,
+        "failure_diagnostics": failure_diagnostics,
         "maximum_absolute_nonlinear_residual": maximum_absolute_residual,
         "maximum_relative_nonlinear_residual": maximum_residual,
         "maximum_relative_linear_residual": maximum_linear_residual,
@@ -353,6 +366,18 @@ def _state_error(
     }
 
 
+def _completed_run(metrics: dict[str, object], final_time: float) -> bool:
+    return (
+        metrics.get("failure_count") == 0
+        and math.isclose(
+            float(metrics.get("simulated_time", 0.0)),
+            final_time,
+            rel_tol=1e-8,
+            abs_tol=1e-12,
+        )
+    )
+
+
 def run_study(
     node_counts: list[int],
     dts: list[float],
@@ -369,40 +394,56 @@ def run_study(
 
     reference_nodes = nodes[-1]
     reference_dt = time_steps[-1]
-    reference_state = runs[(reference_nodes, reference_dt)][1]
+    reference_metrics, reference_state = runs[(reference_nodes, reference_dt)]
+    reference_complete = _completed_run(reference_metrics, final_time)
 
     spatial = []
     for node_count in nodes[:-1]:
         metrics, state = runs[(node_count, reference_dt)]
-        spatial.append({
+        comparison = {
             "nodes": node_count,
             "reference_nodes": reference_nodes,
             "dt": reference_dt,
-            **_state_error(reference_state, state),
-        })
+            "comparison_available": reference_complete and _completed_run(metrics, final_time),
+        }
+        if comparison["comparison_available"]:
+            comparison.update(_state_error(reference_state, state))
+        spatial.append(comparison)
 
     temporal = []
     for node_count in nodes:
-        fine_state = runs[(node_count, reference_dt)][1]
+        fine_metrics, fine_state = runs[(node_count, reference_dt)]
         for dt in time_steps[:-1]:
-            coarse_state = runs[(node_count, dt)][1]
-            temporal.append({
+            coarse_metrics, coarse_state = runs[(node_count, dt)]
+            available = (
+                _completed_run(fine_metrics, final_time)
+                and _completed_run(coarse_metrics, final_time)
+            )
+            comparison = {
                 "nodes": node_count,
                 "dt": dt,
                 "reference_dt": reference_dt,
-                **_state_error(fine_state, coarse_state),
-            })
+                "comparison_available": available,
+            }
+            if available:
+                comparison.update(_state_error(fine_state, coarse_state))
+            temporal.append(comparison)
 
-    combined = []
     coarsest_dt = time_steps[0]
     coarsest_nodes = nodes[0]
-    combined.append({
+    coarse_metrics, coarse_state = runs[(coarsest_nodes, coarsest_dt)]
+    combined_available = (
+        reference_complete and _completed_run(coarse_metrics, final_time)
+    )
+    combined = {
         "nodes": coarsest_nodes,
         "dt": coarsest_dt,
         "reference_nodes": reference_nodes,
         "reference_dt": reference_dt,
-        **_state_error(reference_state, runs[(coarsest_nodes, coarsest_dt)][1]),
-    })
+        "comparison_available": combined_available,
+    }
+    if combined_available:
+        combined.update(_state_error(reference_state, coarse_state))
 
     return {
         "model": "rooted_local_nodal_cosserat_rod",
@@ -422,7 +463,7 @@ def run_study(
         ],
         "spatial_refinement_errors": spatial,
         "time_refinement_errors": temporal,
-        "combined_refinement_error": combined[0],
+        "combined_refinement_error": combined,
         "reference_is_finest_computed_run_not_exact_solution": True,
     }
 
@@ -449,11 +490,18 @@ def run_parameter_study(
     results = []
     for parameter, values in cases:
         metrics, state = run_case(node_count, dt, final_time, **values)
+        comparison_available = (
+            _completed_run(baseline_metrics, final_time)
+            and _completed_run(metrics, final_time)
+        )
         results.append({
             "parameter": parameter,
             "values": values,
             "metrics": metrics,
-            "difference_from_baseline": _state_error(baseline_state, state),
+            "comparison_available": comparison_available,
+            "difference_from_baseline": (
+                _state_error(baseline_state, state) if comparison_available else None
+            ),
         })
     return {
         "baseline": baseline_metrics,
