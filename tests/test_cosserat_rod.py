@@ -126,10 +126,6 @@ class DiscreteCosseratRodTests(unittest.TestCase):
             rod.elastic_energy(degenerate)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class CosseratModeResolvedEnergyTests(unittest.TestCase):
     def setUp(self):
         self.positions = np.column_stack((
@@ -186,7 +182,13 @@ class CosseratModeResolvedEnergyTests(unittest.TestCase):
             so3_exp(np.array((0.15 * z, 0.0, 0.0)))
             for z in self.positions[:, 2]
         ])
-        energy = self.rod.elastic_energy(self.positions, rotations)
+        positions = np.zeros_like(self.positions)
+        rest_edge_length = self.rod.rest_lengths[0]
+        for edge in range(len(positions) - 1):
+            positions[edge + 1] = (
+                positions[edge] + rest_edge_length * rotations[edge][:, 2]
+            )
+        energy = self.rod.elastic_energy(positions, rotations)
         self.assertGreater(energy["bending"], 0.0)
         for mode in ("axial", "transverse_shear", "twist"):
             self.assertAlmostEqual(energy[mode], 0.0, places=12)
@@ -212,3 +214,7 @@ class CosseratModeResolvedEnergyTests(unittest.TestCase):
             "constitutive_coupling",
         ))
         self.assertAlmostEqual(components, energy["total"], places=13)
+
+
+if __name__ == "__main__":
+    unittest.main()
