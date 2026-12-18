@@ -971,6 +971,10 @@ inline RodStepResult implicit_euler_step(
 
     bool accepted = false;
     double step_length = 1.0;
+    const double objective_magnitude = std::abs(system.objective);
+    const double objective_ulp =
+        std::nextafter(objective_magnitude, std::numeric_limits<double>::infinity()) -
+        objective_magnitude;
     const auto line_search_start = std::chrono::steady_clock::now();
     for (std::size_t trial = 0; trial < options.max_line_search_iterations; ++trial) {
       ++line_search_trials;
@@ -993,6 +997,28 @@ inline RodStepResult implicit_euler_step(
         increment = std::move(candidate);
         accepted = true;
         break;
+      }
+      if (trial == 0 && -step_length * directional_derivative < objective_ulp) {
+        try {
+          const NewtonSystem candidate_system = assemble_newton_system(
+              model, state, candidate, dt, terms, options, free_nodes);
+          const double candidate_residual_norm = vector_norm(candidate_system.residual);
+          const double objective_difference =
+              system.objective - candidate_system.objective;
+          const double objective_difference_error =
+              system.objective_roundoff_estimate +
+              candidate_system.objective_roundoff_estimate;
+          const double residual_merit_bound =
+              (1.0 - options.armijo * step_length) * residual_norm;
+          if (std::abs(objective_difference) <= objective_difference_error &&
+              candidate_residual_norm <= residual_merit_bound) {
+            increment = std::move(candidate);
+            accepted = true;
+            ++roundoff_residual_fallback_count;
+            break;
+          }
+        } catch (const std::exception&) {
+        }
       }
       step_length *= options.backtracking;
     }
