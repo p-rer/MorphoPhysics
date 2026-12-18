@@ -537,6 +537,156 @@ def write_trajectory(
             )
 
 
+def build_chart_failure_system() -> dict[str, np.ndarray | int | float]:
+    system = build_dynamic_system(5, 0.004, 1742)
+    rest_positions = np.asarray(system["rest_positions"], dtype=np.float64)
+    rest_rotations = np.asarray(system["rest_rotations"], dtype=np.float64)
+    positions = rest_positions.copy()
+    rotations = rest_rotations.copy()
+    linear_velocities = np.zeros_like(positions)
+    angular_velocities = np.zeros_like(positions)
+    angular_velocities[1, 0] = 100.0
+    external_force = np.zeros((len(positions), 6), dtype=np.float64)
+    increment = np.zeros((len(positions), 6), dtype=np.float64)
+
+    rod = DiscreteCosseratRod(
+        rest_positions,
+        rest_rotations,
+        shear_stiffness=np.asarray(system["shear_stiffness"]),
+        curvature_stiffness=np.asarray(system["curvature_stiffness"]),
+    )
+    mass = RodMassProperties(
+        np.asarray(system["masses"]),
+        np.asarray(system["body_rotational_inertia"]),
+    )
+    state = RodDynamicState(
+        positions, rotations, linear_velocities, angular_velocities, 0.0
+    )
+    options = ImplicitEulerOptions(
+        max_line_search_iterations=1,
+        mass_damping=float(system["mass_damping"]),
+        stiffness_damping=float(system["stiffness_damping"]),
+        rotation_chart_limit=1e-4,
+        fixed_nodes=(0,),
+    )
+    newton_system = assemble_implicit_euler_newton_system(
+        rod, state, mass, 0.004,
+        external_force=external_force,
+        options=options,
+        increment=increment,
+    )
+    diagonal = np.asarray(newton_system["diagonal"], dtype=np.float64)
+    lower = np.asarray(newton_system["lower"], dtype=np.float64)
+    rhs = np.asarray(newton_system["rhs"], dtype=np.float64).reshape(-1)
+    block_count = len(diagonal)
+    dense = np.zeros((6 * block_count, 6 * block_count), dtype=np.float64)
+    for index in range(block_count):
+        current = slice(6 * index, 6 * (index + 1))
+        dense[current, current] = diagonal[index]
+        if index + 1 < block_count:
+            following = slice(6 * (index + 1), 6 * (index + 2))
+            dense[following, current] = lower[index]
+            dense[current, following] = lower[index].T
+    try:
+        np.linalg.cholesky(dense)
+        reference = np.linalg.solve(dense, rhs)
+    except np.linalg.LinAlgError as error:
+        raise AssertionError("chart-failure Newton matrix is not SPD") from error
+    residual = dense @ reference - rhs
+    relative_residual = float(
+        np.linalg.norm(residual) / max(np.linalg.norm(rhs), 1e-30)
+    )
+    if not np.isfinite(relative_residual) or relative_residual > 2e-11:
+        raise AssertionError("chart-failure Newton reference residual exceeded tolerance")
+
+    system.update({
+        "block_size": 6,
+        "block_count": block_count,
+        "diagonal_blocks": diagonal,
+        "lower_blocks": lower,
+        "rhs": rhs,
+        "reference_solution": reference,
+        "relative_residual": relative_residual,
+        "dt": 0.004,
+        "node_count": len(positions),
+        "max_iterations": options.max_iterations,
+        "max_line_search_iterations": options.max_line_search_iterations,
+        "relative_tolerance": options.relative_tolerance,
+        "absolute_tolerance": options.absolute_tolerance,
+        "armijo": options.armijo,
+        "backtracking": options.backtracking,
+        "rotation_chart_limit": options.rotation_chart_limit,
+        "rotation_length_scale": -1.0,
+        "fixed_nodes": np.asarray(options.fixed_nodes, dtype=np.int64),
+        "positions": positions,
+        "rotations": rotations,
+        "linear_velocities": linear_velocities,
+        "angular_velocities": angular_velocities,
+        "external_force": external_force,
+        "increment": increment,
+    })
+    return system
+
+
+def write_failure_reference(
+    path: Path,
+    system: dict[str, np.ndarray | int | float],
+) -> None:
+    rod = DiscreteCosseratRod(
+        np.asarray(system["rest_positions"]),
+        np.asarray(system["rest_rotations"]),
+        shear_stiffness=np.asarray(system["shear_stiffness"]),
+        curvature_stiffness=np.asarray(system["curvature_stiffness"]),
+    )
+    mass = RodMassProperties(
+        np.asarray(system["masses"]),
+        np.asarray(system["body_rotational_inertia"]),
+    )
+    state = RodDynamicState(
+        np.asarray(system["positions"]).copy(),
+        np.asarray(system["rotations"]).copy(),
+        np.asarray(system["linear_velocities"]).copy(),
+        np.asarray(system["angular_velocities"]).copy(),
+        0.0,
+    )
+    options = ImplicitEulerOptions(
+        max_iterations=int(system["max_iterations"]),
+        max_line_search_iterations=int(system["max_line_search_iterations"]),
+        relative_tolerance=float(system["relative_tolerance"]),
+        absolute_tolerance=float(system["absolute_tolerance"]),
+        armijo=float(system["armijo"]),
+        backtracking=float(system["backtracking"]),
+        mass_damping=float(system["mass_damping"]),
+        stiffness_damping=float(system["stiffness_damping"]),
+        rotation_chart_limit=float(system["rotation_chart_limit"]),
+        fixed_nodes=tuple(int(value) for value in np.asarray(system["fixed_nodes"])),
+    )
+    result = implicit_euler_step(
+        rod,
+        state,
+        mass,
+        float(system["dt"]),
+        external_force=np.asarray(system["external_force"], dtype=np.float64),
+        options=options,
+    )
+    if result.success or result.diagnostics.status != "line_search_failed":
+        raise AssertionError(
+            "Python chart-boundary failure fixture did not report line_search_failed: "
+            f"{result.diagnostics.status}"
+        )
+    if (
+        not np.array_equal(result.state.positions, state.positions)
+        or not np.array_equal(result.state.rotations, state.rotations)
+        or not np.array_equal(result.state.linear_velocities, state.linear_velocities)
+        or not np.array_equal(result.state.angular_velocities, state.angular_velocities)
+        or result.state.time != state.time
+    ):
+        raise AssertionError("Python chart-boundary failure did not preserve the complete state")
+    with path.open("w", encoding="utf-8") as stream:
+        stream.write("MORPHO_COSSERAT_FAILURE 1\\n")
+        stream.write(f"{result.diagnostics.status}\\n")
+
+
 def export_systems(
     node_counts: list[int], dts: list[float], seeds: list[int], output_dir: Path
 ) -> list[Path]:
@@ -564,6 +714,13 @@ def export_systems(
     write_native_input(coupled_path.with_suffix(".native"), coupled_system)
     write_trajectory(coupled_path.with_suffix(".trajectory"), coupled_system, step_count=4)
     paths.append(coupled_path)
+
+    failure_system = build_chart_failure_system()
+    failure_path = output_dir / "cosserat_chart_failure_n5_dt0_004_seed1742.txt"
+    write_system(failure_path, failure_system)
+    write_native_input(failure_path.with_suffix(".native"), failure_system)
+    write_failure_reference(failure_path.with_suffix(".failure"), failure_system)
+    paths.append(failure_path)
 
     reference_system = build_foundation_reference_system()
     reference_path = output_dir / "cosserat_foundation_n33_dt1_240.txt"
