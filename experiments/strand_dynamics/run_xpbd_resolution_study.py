@@ -46,6 +46,7 @@ def _build_strand(
     stretch_compliance: float,
     bend_compliance: float,
     length: float = LENGTH,
+    initial_lateral_velocity: float = 0.6,
 ) -> XPBDStrand:
     positions = np.zeros((node_count, 3), dtype=np.float64)
     positions[:, 1] = -np.linspace(0.0, length, node_count)
@@ -53,7 +54,7 @@ def _build_strand(
     inverse_masses = 1.0 / nodal_masses
     inverse_masses[0] = 0.0
     velocities = np.zeros_like(positions)
-    velocities[:, 0] = np.linspace(0.0, 0.6, node_count)
+    velocities[:, 0] = np.linspace(0.0, initial_lateral_velocity, node_count)
     return XPBDStrand(
         positions,
         inverse_masses,
@@ -73,11 +74,12 @@ def run_case(
     final_time: float,
     stretch_compliance: float,
     bend_compliance: float,
+    initial_lateral_velocity: float = 0.6,
 ) -> tuple[dict[str, float | int], np.ndarray]:
     if node_count < 3 or substeps < 1 or iterations < 1:
         raise ValueError("node_count, substeps, and iterations are outside their valid ranges")
     if not all(np.isfinite(value) and value > 0.0 for value in (
-        dt, final_time, stretch_compliance, bend_compliance
+        dt, final_time, stretch_compliance, bend_compliance, initial_lateral_velocity
     )):
         raise ValueError("time and compliance parameters must be finite and positive")
     frame_count = int(round(final_time / dt))
@@ -85,7 +87,8 @@ def run_case(
         raise ValueError("final_time must be an integer multiple of dt")
 
     strand = _build_strand(
-        node_count, dt, substeps, stretch_compliance, bend_compliance
+        node_count, dt, substeps, stretch_compliance, bend_compliance,
+        initial_lateral_velocity=initial_lateral_velocity,
     )
     trajectory = np.empty((frame_count + 1, 3), dtype=np.float64)
     trajectory[0] = strand.positions[-1]
@@ -111,6 +114,7 @@ def run_case(
         "dt": dt,
         "substeps": substeps,
         "iterations": iterations,
+        "initial_lateral_velocity": initial_lateral_velocity,
         "frames": frame_count,
         "simulated_time": frame_count * dt,
         "simulation_seconds": elapsed,
@@ -237,6 +241,20 @@ def run_study() -> dict[str, object]:
     compliance_reference_metrics, compliance_reference = run_case(
         temporal_nodes, 1.0 / 60.0, 4, 12, FINAL_TIME, *temporal_compliances
     )
+    velocity_reference_metrics, velocity_reference = run_case(
+        temporal_nodes, 1.0 / 60.0, 4, 12, FINAL_TIME,
+        *temporal_compliances, initial_lateral_velocity=0.6,
+    )
+    velocity_results = []
+    for velocity in (0.0, 0.3, 0.6, 1.2):
+        metrics, trajectory = run_case(
+            temporal_nodes, 1.0 / 60.0, 4, 12, FINAL_TIME,
+            *temporal_compliances, initial_lateral_velocity=velocity,
+        )
+        velocity_results.append(_attach_reference_error(
+            metrics, trajectory, velocity_reference, 1.0 / 60.0, 1.0 / 60.0
+        ))
+
     compliance_results = []
     base_stretch, base_bend = temporal_compliances
     for parameter, factor in (
@@ -279,6 +297,8 @@ def run_study() -> dict[str, object]:
         "iteration_sensitivity": iteration_results,
         "compliance_reference": compliance_reference_metrics,
         "compliance_sensitivity": compliance_results,
+        "initial_velocity_reference": velocity_reference_metrics,
+        "initial_velocity_sensitivity": velocity_results,
         "interpretation": (
             "Trajectory errors use the stated discrete reference, not an exact continuum solution. "
             "The h and h^3 compliance laws follow the discrete energy scaling of the distance and "
@@ -301,6 +321,7 @@ def main() -> None:
         "substep_cases": len(result["substep_sensitivity"]),
         "iteration_cases": len(result["iteration_sensitivity"]),
         "compliance_cases": len(result["compliance_sensitivity"]),
+        "initial_velocity_cases": len(result["initial_velocity_sensitivity"]),
     }, indent=2))
 
 
