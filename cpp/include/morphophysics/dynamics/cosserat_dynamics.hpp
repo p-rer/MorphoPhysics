@@ -101,6 +101,56 @@ inline RodMassProperties lumped_mass_properties(
   return result;
 }
 
+inline RodMassProperties lumped_mass_properties_variable_density(
+    const DiscreteCosseratRod& model, const std::vector<double>& nodal_density,
+    double cross_section_area, const std::array<double, 2>& second_moments) {
+  model.validate();
+  const std::size_t count = model.rest_positions.size();
+  if (nodal_density.size() != count) {
+    throw std::invalid_argument("nodal density must have one value per rod node");
+  }
+  if (!std::isfinite(cross_section_area) || !(cross_section_area > 0.0)) {
+    throw std::invalid_argument("cross-sectional area must be finite and positive");
+  }
+  for (double density : nodal_density) {
+    if (!std::isfinite(density) || !(density > 0.0)) {
+      throw std::invalid_argument("nodal density must be finite and positive");
+    }
+  }
+  for (double moment : second_moments) {
+    if (!std::isfinite(moment) || !(moment > 0.0)) {
+      throw std::invalid_argument("principal area moments must be finite and positive");
+    }
+  }
+
+  RodMassProperties result;
+  result.masses.assign(count, 0.0);
+  result.body_rotational_inertia.assign(count, std::array<double, 9>{});
+  for (std::size_t edge = 0; edge + 1 < count; ++edge) {
+    const double length = model.rest_lengths[edge];
+    const double rho_left = nodal_density[edge];
+    const double rho_right = nodal_density[edge + 1];
+    const double left_weight = length * (rho_left / 3.0 + rho_right / 6.0);
+    const double right_weight = length * (rho_left / 6.0 + rho_right / 3.0);
+    result.masses[edge] += cross_section_area * left_weight;
+    result.masses[edge + 1] += cross_section_area * right_weight;
+    const double left_moments[3] = {
+        second_moments[0] * left_weight,
+        second_moments[1] * left_weight,
+        (second_moments[0] + second_moments[1]) * left_weight};
+    const double right_moments[3] = {
+        second_moments[0] * right_weight,
+        second_moments[1] * right_weight,
+        (second_moments[0] + second_moments[1]) * right_weight};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      result.body_rotational_inertia[edge][3 * axis + axis] += left_moments[axis];
+      result.body_rotational_inertia[edge + 1][3 * axis + axis] += right_moments[axis];
+    }
+  }
+  result.validate(count);
+  return result;
+}
+
 inline std::vector<Vec6> gravity_forces(
     const RodMassProperties& mass, const Vec3& gravity) {
   mass.validate(mass.masses.size());

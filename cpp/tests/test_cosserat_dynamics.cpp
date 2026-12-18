@@ -240,6 +240,59 @@ void test_lumped_mass_gravity_and_uniform_translation() {
           "damping dissipation estimate must be non-negative");
 }
 
+void test_variable_density_mass_quadrature() {
+  const auto model = make_rod();
+  constexpr double density = 950.0;
+  constexpr double area = 2.0e-4;
+  const std::array<double, 2> moments{1.0e-8, 1.5e-8};
+  const auto uniform = dynamics::lumped_mass_properties(
+      model, density, area, moments);
+  const auto uniform_density = std::vector<double>(model.rest_positions.size(), density);
+  const auto integrated_uniform = dynamics::lumped_mass_properties_variable_density(
+      model, uniform_density, area, moments);
+  require(uniform.masses.size() == integrated_uniform.masses.size(),
+          "constant-density quadrature changed the node count");
+  for (std::size_t node = 0; node < uniform.masses.size(); ++node) {
+    require(std::abs(uniform.masses[node] - integrated_uniform.masses[node]) < 1e-14,
+            "constant-density quadrature differs from dual-length lumping");
+    for (std::size_t entry = 0; entry < 9; ++entry) {
+      require(std::abs(uniform.body_rotational_inertia[node][entry] -
+                       integrated_uniform.body_rotational_inertia[node][entry]) < 1e-20,
+              "constant-density rotary inertia differs from dual-length lumping");
+    }
+  }
+
+  std::vector<double> coordinate(model.rest_positions.size(), 0.0);
+  for (std::size_t edge = 0; edge < model.rest_lengths.size(); ++edge) {
+    coordinate[edge + 1] = coordinate[edge] + model.rest_lengths[edge];
+  }
+  const double total_length = coordinate.back();
+  std::vector<double> density_values(coordinate.size());
+  for (std::size_t node = 0; node < coordinate.size(); ++node) {
+    const double normalized = 2.0 * coordinate[node] / total_length - 1.0;
+    density_values[node] = density * (1.0 + 0.5 * normalized);
+  }
+  const auto variable = dynamics::lumped_mass_properties_variable_density(
+      model, density_values, area, moments);
+  const double total_mass = std::accumulate(
+      variable.masses.begin(), variable.masses.end(), 0.0);
+  require(std::abs(total_mass - density * area * total_length) < 1e-13,
+          "linear-density quadrature did not preserve integrated mass");
+  std::array<double, 9> total_inertia{};
+  for (const auto& node_inertia : variable.body_rotational_inertia) {
+    for (std::size_t entry = 0; entry < 9; ++entry) {
+      total_inertia[entry] += node_inertia[entry];
+    }
+  }
+  require(std::abs(total_inertia[0] - density * total_length * moments[0]) < 1e-20 &&
+          std::abs(total_inertia[4] - density * total_length * moments[1]) < 1e-20 &&
+          std::abs(total_inertia[8] - density * total_length *
+              (moments[0] + moments[1])) < 1e-20,
+          "linear-density quadrature did not preserve integrated sectional inertia");
+  require(variable.masses.back() > variable.masses.front(),
+          "increasing line density did not increase distal nodal mass");
+}
+
 void test_batch_failure_isolation_and_parallel_parity() {
   const auto model = make_rod();
   const auto mass = make_mass(model.rest_positions.size());
@@ -349,6 +402,7 @@ int main() {
     test_fixed_node_separation_and_invalid_mass();
     test_step_commit_and_transactional_rollback();
     test_lumped_mass_gravity_and_uniform_translation();
+    test_variable_density_mass_quadrature();
     test_batch_failure_isolation_and_parallel_parity();
     test_line_search_failure_and_non_finite_input();
   } catch (const std::exception& error) {
