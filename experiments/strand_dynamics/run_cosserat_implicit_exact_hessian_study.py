@@ -212,7 +212,7 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
     )
     dt = 0.1
     options = ImplicitEulerOptions(
-        max_iterations=40,
+        max_iterations=100,
         relative_tolerance=1e-9,
         absolute_tolerance=1e-12,
         fixed_nodes=(),
@@ -282,6 +282,19 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             "exact_hessian_min_eigenvalue",
             "exact_hessian_max_eigenvalue",
         )
+        accepted_entries = [
+            entry for entry in history if entry.get("status") == "accepted"
+        ]
+        accepted_step_lengths = [
+            float(entry["step_length"])
+            for entry in accepted_entries
+            if entry.get("step_length") is not None
+        ]
+        line_search_counts = [
+            int(entry["line_search_trials"])
+            for entry in history
+            if entry.get("line_search_trials") is not None
+        ]
         history_tail = [
             {
                 key: _finite_or_none(entry[key])
@@ -307,6 +320,16 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
                 result.diagnostics.final_relative_residual
             ),
             "negative_exact_hessian_iterations": negative_curvature_count,
+            "accepted_step_count": len(accepted_entries),
+            "minimum_accepted_step_length": (
+                min(accepted_step_lengths) if accepted_step_lengths else None
+            ),
+            "accepted_steps_below_1e-3": sum(
+                step < 1e-3 for step in accepted_step_lengths
+            ),
+            "maximum_line_search_trials_per_iteration": (
+                max(line_search_counts) if line_search_counts else 0
+            ),
             "iteration_history_tail": history_tail,
             "rollback_preserved": (
                 rollback_preserved if not result.success else None
@@ -372,6 +395,7 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
 
     return {
         "parameter_sweep": [1e3, 1e5, 1e7],
+        "nonlinear_iteration_budget": 100,
         "dt": dt,
         "cases": cases,
         "interpretation": (
