@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import time
 from pathlib import Path
 
@@ -104,7 +105,7 @@ def run_case(
     bending_scale: float = 1.0,
     twist_scale: float = 1.0,
     mass_gradient: float = 0.0,
-) -> tuple[dict[str, float | int], RodDynamicState]:
+) -> tuple[dict[str, object], RodDynamicState]:
     if node_count < 3:
         raise ValueError("node_count must be at least three")
     if not np.isfinite(dt) or dt <= 0.0 or not np.isfinite(final_time) or final_time <= 0.0:
