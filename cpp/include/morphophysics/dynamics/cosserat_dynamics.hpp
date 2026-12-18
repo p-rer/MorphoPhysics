@@ -1030,13 +1030,15 @@ inline RodStepResult implicit_euler_step(
         accepted = true;
         break;
       }
-      last_objective_ulp = objective_ulp;
-      last_predicted_reduction = -step_length * directional_derivative;
-      last_step_length = step_length;
-      last_directional_derivative = directional_derivative;
-      last_objective_difference = system.objective - candidate_objective;
-      last_residual_merit_bound =
-          (1.0 - options.armijo * step_length) * residual_norm;
+      if (trial == 0) {
+        last_objective_ulp = objective_ulp;
+        last_predicted_reduction = -step_length * directional_derivative;
+        last_step_length = step_length;
+        last_directional_derivative = directional_derivative;
+        last_objective_difference = system.objective - candidate_objective;
+        last_residual_merit_bound =
+            (1.0 - options.armijo * step_length) * residual_norm;
+      }
       if (trial == 0 && last_predicted_reduction < objective_ulp) {
         try {
           const NewtonSystem candidate_system = assemble_newton_system(
