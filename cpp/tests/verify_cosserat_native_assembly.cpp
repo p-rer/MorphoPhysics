@@ -364,7 +364,7 @@ void verify_failure(
   }
   std::cout << failure_path.filename().string()
             << " status=" << actual.diagnostics.status
-            << " rollback=preserved\\n";
+            << " rollback=preserved\n";
 }
 
 void verify_native_input(const std::filesystem::path& native_path) {
@@ -480,9 +480,9 @@ int main(int argc, char** argv) {
     }
     std::cout << "Verified " << verified << " native Cosserat assemblies, "
               << verified_trajectories << " trajectories, and "
-              << verified_failures << " failure rollbacks against Python.\\n";
+              << verified_failures << " failure rollbacks against Python.\n";
   } catch (const std::exception& error) {
-    std::cerr << "FAIL: " << error.what() << '\\n';
+    std::cerr << "FAIL: " << error.what() << '\n';
     return 1;
   }
   return 0;
