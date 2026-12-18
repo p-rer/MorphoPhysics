@@ -92,7 +92,7 @@ The matrix is a design target, not a claim that these cases already ran. Start w
 ## Completion gates
 
 - **#9:** mode-resolved constitutive behavior, derivatives, dynamic equations, and stated model limitations are independently checked; rest curvature/twist, objectivity, and coupled-coordinate structure are covered.
-- **#4:** reproducible mesh/time/material/mass sweeps exist; resolution dependence and any justified parameter mapping are documented with numerical evidence.
+- **#4:** both the original XPBD strand criteria (particle-count, timestep, substep, iteration, stretch/bend-compliance sweeps and resolution-consistent compliance calibration) and the Cosserat mesh/time/material/mass study are covered with reproducible numerical evidence; the two model classes remain distinct.
 - **#11:** implicit integration and algebraic convergence are evaluated separately; solver comparisons use matched residual/error criteria; failure and rollback paths are tested; parallel/batch claims are measured rather than inferred.
 - **Python/C++:** the native implementation agrees with the reference on energies, gradients, matrices, solutions, and trajectories within documented tolerances, including selected failure cases.
 
