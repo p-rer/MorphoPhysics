@@ -185,3 +185,10 @@ At 33 nodes and 1/480 s, one-strand and four-strand independent batches complete
 ### Current interpretation and next solver investigation
 
 The nonlinear failures are not monotonic in timestep and occur even when the linear residual is around 1e-14. The next work should therefore avoid inferring a simple dt/h stability law. It should instrument the objective decrease, directional derivative, actual/predicted reduction, and residual trajectory per Newton iteration for the failing combinations; compare the analytic energy gradient against finite differences at those exact states; and isolate mass, bending, and rotational-coordinate scaling one factor at a time. Any change to line-search acceptance or convergence tolerance must be justified by these diagnostics rather than by merely increasing iteration limits or relaxing tolerances.
+
+
+### Analytic derivative and Gauss–Newton structure tests
+
+The Python test suite now independently compares the full analytic energy gradient against centered finite differences using additive translations and world-frame left rotational perturbations. It also assembles the dense Gauss–Newton matrix from 12x12 element blocks and verifies element/block symmetry, positive semidefiniteness within floating-point tolerance, exact assembly against the element reference, and block-tridiagonal node support. The C++ analytic tests already perform centered gradient checks and verify symmetry/positive-semidefiniteness of the local Gauss–Newton blocks.
+
+These checks establish properties of the Gauss–Newton approximation, not the exact nonlinear energy Hessian. The exact Hessian still contains second derivatives of the strain map and is not asserted to be positive semidefinite.
