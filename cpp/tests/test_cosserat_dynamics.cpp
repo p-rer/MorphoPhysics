@@ -51,9 +51,11 @@ DiscreteCosseratRod make_rod() {
 DiscreteCosseratRod make_straight_rod(std::size_t count, double length) {
   DiscreteCosseratRod model;
   constexpr double pi = 3.14159265358979323846;
-  constexpr double radius = 0.006;
-  constexpr double young = 1.2e6;
-  constexpr double shear = 4.5e5;
+  constexpr double radius = 0.004;
+  constexpr double young = 2.0e6;
+  constexpr double poisson = 0.35;
+  const double shear = young / (2.0 * (1.0 + poisson));
+  const double shear_correction = 6.0 / 7.0;
   const double area = pi * radius * radius;
   const double moment = pi * std::pow(radius, 4) / 4.0;
   const double spacing = length / static_cast<double>(count - 1);
@@ -68,7 +70,9 @@ DiscreteCosseratRod make_straight_rod(std::size_t count, double length) {
     model.rest_positions[node] = {0.0, 0.0, coordinate};
   }
   model.shear_stiffness = diagonal3(
-      shear * area, shear * area, young * area);
+      shear_correction * shear * area,
+      shear_correction * shear * area,
+      young * area);
   model.curvature_stiffness = diagonal3(
       young * moment, young * moment, shear * 2.0 * moment);
   model.validate();
@@ -369,7 +373,7 @@ void test_roundoff_residual_merit_fallback_matches_python_case() {
   constexpr std::size_t node_count = 33;
   constexpr double length = 0.8;
   constexpr double density = 1200.0;
-  constexpr double radius = 0.006;
+  constexpr double radius = 0.004;
   constexpr double pi = 3.14159265358979323846;
   constexpr double dt = 1.0 / 240.0;
   const double area = pi * radius * radius;
