@@ -85,7 +85,7 @@ Unlike a fixed absolute threshold, the right-hand side scales with the actual tr
 
 The identity does not apply unchanged to frozen inertia, nonzero Rayleigh damping, external loads, fixed nodes without reaction reconstruction, or contact forces. External loads contribute their net angular impulse; damping and constraints require their corresponding terms. Choosing the exact or Gauss--Newton Jacobian does not alter the residual identity, although it can change convergence and the residual left at the stopping point.
 
-The existing angular-balance unit test still covers only its original straight, three-node case with its established \(2\times10^{-12}\) absolute threshold. An extension to curved/twisted geometries should first evaluate this residual correction rather than reuse that threshold. The wider 48-case ablation remains a separate finite-step drift study and does not claim exact angular-momentum conservation.
+At the time this identity was first derived, the angular-balance unit test covered only the original straight, three-node case with its established \(2\times10^{-12}\) absolute threshold. The finite-precision extension added below evaluates the residual correction on curved/twisted geometries instead of reusing that fixed threshold. The wider 48-case ablation remains a separate finite-step drift study and does not claim exact angular-momentum conservation.
 
 ## Interpretation limits
 
@@ -123,7 +123,7 @@ This experiment now excites non-rigid transverse and rotational motion and exten
 
 ## Finite-precision angular-balance regression (2026-12-21)
 
-The residual-mediated identity above now has a finite-precision regression test in `tests/test_cosserat_angular_momentum_balance.py`. It covers 12 one-step cases: 3- and 5-node curved/twisted rods, each with uniform density and two linear density gradients (`rho(s)=950[1+g(2s/L-1)]`, `g=-0.5,0,+0.5)). The density field stays positive and has the same integrated total mass for all three gradients. The variable-density mass and sectional inertia are assembled by the row-sum quadrature in `lumped_mass_properties_variable_density`; the test independently checks total mass against `950 A sum(ell_e)` to a 64-epsilon scaled tolerance.
+The residual-mediated identity above now has a finite-precision regression test in `tests/test_cosserat_angular_momentum_balance.py`. It covers 12 one-step cases: 3- and 5-node curved/twisted rods, each with uniform density and two linear density gradients (`rho(s)=950[1+g(2s/L-1)]`, `g=-0.5,0,+0.5`). The density field stays positive and has the same integrated total mass for all three gradients. The variable-density mass and sectional inertia are assembled by the row-sum quadrature in `lumped_mass_properties_variable_density`; the test independently checks total mass against `950 A sum(ell_e)` to a 64-epsilon scaled tolerance.
 
 For every case, the test:
 - solves one undamped, unconstrained, configuration-dependent-inertia backward-Euler spatial-momentum step;
