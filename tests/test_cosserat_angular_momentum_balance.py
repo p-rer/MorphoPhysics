@@ -43,18 +43,21 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
         for node_count in (3, 5):
             for geometry in ("curved", "twisted"):
                 with self.subTest(node_count=node_count, geometry=geometry):
-                    rod, mass, initial = build_free_case(node_count, geometry)
+                    rod, mass, base_state = build_free_case(node_count, geometry)
                     material_coordinate = np.linspace(0.0, 1.0, node_count)
                     excitation = np.sin(np.pi * material_coordinate)
-                    initial.linear_velocities += (
-                        0.04
+                    initial = RodDynamicState(
+                        base_state.positions,
+                        base_state.rotations,
+                        base_state.linear_velocities
+                        + 0.04
                         * excitation[:, None]
-                        * np.array((1.0, 0.0, 0.0))[None, :]
-                    )
-                    initial.angular_velocities += (
-                        0.6
+                        * np.array((1.0, 0.0, 0.0))[None, :],
+                        base_state.angular_velocities
+                        + 0.6
                         * excitation[:, None]
-                        * np.array((0.0, 1.0, 0.0))[None, :]
+                        * np.array((0.0, 1.0, 0.0))[None, :],
+                        base_state.time,
                     )
 
                     step = implicit_euler_spatial_momentum_step(
