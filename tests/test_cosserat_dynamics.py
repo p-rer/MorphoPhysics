@@ -703,6 +703,9 @@ class CosseratRestGeometryTests(unittest.TestCase):
                 shear, curvature = rod.segment_strains()
                 np.testing.assert_allclose(shear, 0.0, rtol=0.0, atol=2e-12)
                 np.testing.assert_allclose(curvature, 0.0, rtol=0.0, atol=2e-12)
+                np.testing.assert_allclose(
+                    rod.rest_shear, (0.0, 0.0, 1.0), rtol=0.0, atol=2e-12
+                )
                 self.assertLess(rod.elastic_energy()["total"], 1e-20)
                 np.testing.assert_allclose(
                     np.swapaxes(rod.rest_rotations, 1, 2) @ rod.rest_rotations,
