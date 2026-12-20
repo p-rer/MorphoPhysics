@@ -38,5 +38,5 @@ jobs:
           python -m experiments.strand_dynamics.export_cosserat_dynamics \
             --nodes 3 5 8 --dts 0.008333333333333333 0.016666666666666666 \
             --seeds 1729 1730 --output-dir build/cosserat-pr-systems
-          build/cpp/verify_cosserat_native_assembly --input-dir build/cosserat-pr-systems --expected-trajectory-count 6 --expected-failure-count 1
+          build/cpp/verify_cosserat_native_assembly --input-dir build/cosserat-pr-systems --expected-trajectory-count 8 --expected-failure-count 1
           build/cpp/verify_cosserat_block_system --input-dir build/cosserat-pr-systems
