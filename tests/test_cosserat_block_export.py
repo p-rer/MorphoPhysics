@@ -56,34 +56,60 @@ class CosseratBlockSystemExportTests(unittest.TestCase):
             self.assertEqual(len(lines), 2 + 5 + 4 + 2)
 
 
-    def test_coupled_variable_density_export_covers_alternate_rest_geometry(self):
-        system = build_coupled_variable_density_system(
-            node_count=7,
-            dt=1.0 / 300.0,
-            seed=1743,
-            winding=1.2,
-            twist_rate=-0.55,
-            density_gradient=-0.45,
+    def test_coupled_variable_density_export_covers_rest_geometry_families(self):
+        cases = (
+            {
+                "node_count": 7,
+                "seed": 1743,
+                "winding": 1.2,
+                "twist_rate": -0.55,
+                "density_gradient": -0.45,
+            },
+            {
+                "node_count": 7,
+                "seed": 1744,
+                "winding": 0.0,
+                "twist_rate": 0.0,
+                "density_gradient": 0.0,
+            },
+            {
+                "node_count": 8,
+                "seed": 1745,
+                "winding": 0.25,
+                "twist_rate": 1.1,
+                "density_gradient": 0.45,
+            },
         )
-        rod = DiscreteCosseratRod(
-            system["rest_positions"],
-            system["rest_rotations"],
-            shear_stiffness=system["shear_stiffness"],
-            curvature_stiffness=system["curvature_stiffness"],
-        )
-        self.assertEqual(len(rod.rest_positions), 7)
-        self.assertTrue(np.all(rod.rest_lengths > 0.0))
-        self.assertTrue(np.all(system["masses"] > 0.0))
-        self.assertTrue(np.all(np.isfinite(system["body_rotational_inertia"])))
-        np.testing.assert_allclose(
-            np.swapaxes(system["rest_rotations"], 1, 2)
-            @ system["rest_rotations"],
-            np.broadcast_to(np.eye(3), (7, 3, 3)),
-            rtol=1e-12,
-            atol=1e-12,
-        )
-        self.assertLess(rod.elastic_energy()["total"], 1e-20)
-        self.assertTrue(np.all(np.isfinite(system["reference_solution"])))
+        for parameters in cases:
+            with self.subTest(parameters=parameters):
+                system = build_coupled_variable_density_system(
+                    dt=1.0 / 300.0,
+                    **parameters,
+                )
+                rod = DiscreteCosseratRod(
+                    system["rest_positions"],
+                    system["rest_rotations"],
+                    shear_stiffness=system["shear_stiffness"],
+                    curvature_stiffness=system["curvature_stiffness"],
+                )
+                node_count = parameters["node_count"]
+                self.assertEqual(len(rod.rest_positions), node_count)
+                self.assertTrue(np.all(rod.rest_lengths > 0.0))
+                self.assertTrue(np.all(system["masses"] > 0.0))
+                self.assertTrue(np.all(np.isfinite(system["body_rotational_inertia"])))
+                np.testing.assert_allclose(
+                    np.swapaxes(system["rest_rotations"], 1, 2)
+                    @ system["rest_rotations"],
+                    np.broadcast_to(np.eye(3), (node_count, 3, 3)),
+                    rtol=1e-12,
+                    atol=1e-12,
+                )
+                shear, curvature = rod.segment_strains()
+                np.testing.assert_allclose(shear, rod.rest_shear, rtol=1e-12, atol=1e-12)
+                np.testing.assert_allclose(curvature, 0.0, rtol=0.0, atol=1e-10)
+                self.assertLess(rod.elastic_energy()["total"], 1e-20)
+                self.assertTrue(np.all(np.isfinite(system["reference_solution"])))
+
 
 
 if __name__ == "__main__":
