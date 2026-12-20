@@ -50,8 +50,11 @@ The module
 experiments/strand_dynamics/cosserat_residual_trust_region.py contains the
 dense SVD reference. It reports the step, multiplier, predicted reduction,
 numerical rank, boundary activity, stationarity norm, and bisection count.
-It rejects malformed/non-finite inputs and checks the returned radius and
-model reduction.
+It rejects malformed/non-finite inputs, checks the returned radius and
+model reduction, and now raises an explicit failure if multiplier bisection
+exhausts its iteration budget without satisfying either stopping criterion.
+The regression suite includes a deliberately one-iteration solve that must
+fail rather than silently return an unconverged boundary step.
 
 The test file tests/test_cosserat_residual_trust_region.py covers indefinite
 symmetric Jacobians, SPD matrices, rank-deficient matrices, unconstrained
