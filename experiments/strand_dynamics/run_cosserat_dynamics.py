@@ -539,6 +539,8 @@ def run_parameter_study(
         ("twist", {"twist_scale": 2.0}),
         ("mass_distribution", {"mass_gradient": -0.5}),
         ("mass_distribution", {"mass_gradient": 0.5}),
+        ("initial_velocity", {"initial_velocity_scale": 0.5}),
+        ("initial_velocity", {"initial_velocity_scale": 1.5}),
     )
     results = []
     for parameter, values in cases:
