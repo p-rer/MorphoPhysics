@@ -5,6 +5,8 @@ import numpy as np
 from experiments.strand_dynamics.cosserat_analytic import analytic_energy_gradient
 from experiments.strand_dynamics.cosserat_dynamics import (
     RodDynamicState,
+    circular_section_properties,
+    lumped_mass_properties_variable_density,
     so3_left_jacobian,
 )
 from experiments.strand_dynamics.cosserat_momentum import momentum_snapshot
@@ -42,23 +44,47 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
 
         for node_count in (3, 5):
             for geometry in ("curved", "twisted"):
-                with self.subTest(node_count=node_count, geometry=geometry):
-                    rod, mass, base_state = build_free_case(node_count, geometry)
-                    material_coordinate = np.linspace(0.0, 1.0, node_count)
-                    excitation = np.sin(np.pi * material_coordinate)
-                    initial = RodDynamicState(
-                        base_state.positions,
-                        base_state.rotations,
-                        base_state.linear_velocities
-                        + 0.04
-                        * excitation[:, None]
-                        * np.array((1.0, 0.0, 0.0))[None, :],
-                        base_state.angular_velocities
-                        + 0.6
-                        * excitation[:, None]
-                        * np.array((0.0, 1.0, 0.0))[None, :],
-                        base_state.time,
-                    )
+                for mass_gradient in (-0.5, 0.0, 0.5):
+                    with self.subTest(
+                        node_count=node_count,
+                        geometry=geometry,
+                        mass_gradient=mass_gradient,
+                    ):
+                        rod, _, base_state = build_free_case(node_count, geometry)
+                        material_coordinate = np.linspace(0.0, 1.0, node_count)
+                        area, moments = circular_section_properties(0.008)
+                        mass = lumped_mass_properties_variable_density(
+                            rod,
+                            nodal_density=950.0
+                            * (1.0 + mass_gradient * (2.0 * material_coordinate - 1.0)),
+                            cross_section_area=area,
+                            second_moments=moments,
+                        )
+                        center = np.einsum(
+                            "n,ni->i", mass.masses, base_state.positions
+                        ) / float(np.sum(mass.masses))
+                        angular_velocity = np.array((0.37, -0.21, 0.29))
+                        translation_velocity = np.array((0.025, -0.012, 0.018))
+                        rigid_linear_velocity = translation_velocity[None, :] + np.cross(
+                            np.broadcast_to(angular_velocity, base_state.positions.shape),
+                            base_state.positions - center[None, :],
+                        )
+                        excitation = np.sin(np.pi * material_coordinate)
+                        initial = RodDynamicState(
+                            base_state.positions,
+                            base_state.rotations,
+                            rigid_linear_velocity
+                            + 0.04
+                            * excitation[:, None]
+                            * np.array((1.0, 0.0, 0.0))[None, :],
+                            np.broadcast_to(
+                                angular_velocity, (node_count, 3)
+                            ).copy()
+                            + 0.6
+                            * excitation[:, None]
+                            * np.array((0.0, 1.0, 0.0))[None, :],
+                            base_state.time,
+                        )
 
                     step = implicit_euler_spatial_momentum_step(
                         rod,
@@ -228,11 +254,11 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                     objectivity_bound = gamma * max(
                         float(objectivity_scale), np.finfo(np.float64).tiny
                     )
-                    self.assertLessEqual(
-                        float(np.linalg.norm(objectivity_moment)),
-                        objectivity_bound,
-                        msg="discrete elastic energy is not objective to the roundoff envelope",
-                    )
+                        self.assertLessEqual(
+                            float(np.linalg.norm(objectivity_moment)),
+                            objectivity_bound,
+                            msg="discrete elastic energy is not objective to the roundoff envelope",
+                        )
 
 
 if __name__ == "__main__":
