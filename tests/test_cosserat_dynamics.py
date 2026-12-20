@@ -713,6 +713,47 @@ class CosseratFailureReportingTests(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(state.positions)))
         self.assertTrue(np.all(np.isfinite(state.rotations)))
 
+    def test_roundoff_fallback_diagnostics_across_mass_and_initial_velocity(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import run_case
+
+        cases = (
+            {"mass_gradient": -0.5},
+            {"mass_gradient": 0.5},
+            {"initial_velocity_scale": 0.5},
+            {"initial_velocity_scale": 1.5},
+        )
+        for parameters in cases:
+            with self.subTest(parameters=parameters):
+                metrics, state = run_case(
+                    33, 1.0 / 240.0, 1.0 / 60.0, **parameters
+                )
+                self.assertIn(metrics["failure_count"], (0, 1))
+                self.assertGreaterEqual(metrics["steps_completed"], 0)
+                self.assertLessEqual(metrics["steps_completed"], metrics["steps"])
+                self.assertTrue(np.all(np.isfinite(state.positions)))
+                self.assertTrue(np.all(np.isfinite(state.rotations)))
+                self.assertEqual(
+                    metrics["roundoff_residual_fallback_count"],
+                    len(metrics["roundoff_residual_fallback_events"]),
+                )
+                for event in metrics["roundoff_residual_fallback_events"]:
+                    self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
+                    self.assertLess(event["residual_after"], event["residual_before"])
+                    self.assertLessEqual(
+                        event["residual_after"], event["residual_merit_bound"]
+                    )
+                    self.assertLessEqual(
+                        abs(event["actual_reduction"]),
+                        event["objective_difference_error_bound"],
+                    )
+                if metrics["failure_count"]:
+                    failure = metrics["failure_diagnostics"]
+                    self.assertIsNotNone(failure)
+                    self.assertEqual(
+                        metrics["steps_completed"], failure["step"] - 1
+                    )
+                    self.assertIn(failure["status"], ("line_search_failed", "linear_solve_failed"))
+
     def test_fine_rod_failure_is_reported_with_last_valid_state(self):
         from experiments.strand_dynamics.run_cosserat_dynamics import run_case
 
