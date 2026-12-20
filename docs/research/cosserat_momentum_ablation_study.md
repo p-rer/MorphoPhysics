@@ -28,6 +28,65 @@ The reported momentum metric is the relative norm change with respect to the ini
 
 For each ablation, the final configuration and velocities are also compared with the configuration-dependent exact-Hessian reference for the same geometry, resolution, and time step. Position errors are normalized by the physical rod length; orientation errors use the SO(3) logarithm; velocity errors are normalized by reference RMS velocity. The Gauss--Newton case is explicitly marked as sharing the same residual.
 
+## Residual-mediated angular-momentum balance identity
+
+For the undamped, load-free, unconstrained spatial-momentum step with configuration-dependent sectional inertia, the implemented residual gives a direct relation between the finite-step angular-momentum increment and the backward-Euler orbital update.
+
+Write the translational and rotational chart residuals at the converged increment as \\(r_{x_i}\\) and \\(r_{\\phi_i}\\), respectively. Let \\(p_i=m_i v_i\\), \\(\\ell_i=I_i(R_i)\\omega_i\\), \\(\\Delta x_i=x_i^{n+1}-x_i^n\\), and \\(\\phi_i=\\Delta t\\,\\omega_i^{n+1}\\). With no external force, external torque, mass damping, stiffness damping, or fixed nodes, the residual definitions imply
+\\[
+r_{x_i}=\\Delta t\\,(p_i^{n+1}-p_i^n)+\\Delta t^2\\nabla_{x_i}E,
+\\]
+\\[
+J_l(\\phi_i)^{-T}r_{\\phi_i}
+=\\Delta t\\,(\\ell_i^{n+1}-\\ell_i^n)
++\\Delta t^2\\nabla_{R_i}E.
+\\]
+Here \\(\\nabla_{R_i}E\\) is the spatial rotational energy gradient used by the residual, and \\(J_l\\) is the SO(3) left Jacobian associated with \\(R_i^{n+1}=\\exp(\\phi_i^\\wedge)R_i^n\\).
+
+The orbital angular-momentum increment satisfies
+\\[
+H_{O,\\mathrm{orb}}^{n+1}-H_{O,\\mathrm{orb}}^n
+=\\sum_i \\Delta x_i\\times p_i^n
++\\sum_i (x_i^{n+1}-O)\\times(p_i^{n+1}-p_i^n).
+\\]
+Adding the sectional-spin increment and substituting the two residual equations gives
+\\[
+\\begin{aligned}
+H_O^{n+1}-H_O^n
+-\\sum_i \\Delta x_i\\times p_i^n
+={}&-\\Delta t\\sum_i
+\\left((x_i^{n+1}-O)\\times\\nabla_{x_i}E
++\\nabla_{R_i}E\\right)\\\\
+&+\\frac{1}{\\Delta t}\\sum_i
+\\left((x_i^{n+1}-O)\\times r_{x_i}
++J_l(\\phi_i)^{-T}r_{\\phi_i}\\right).
+\\end{aligned}
+\\]
+Objectivity of the discrete elastic energy makes the first sum zero under a superposed infinitesimal spatial rotation. Therefore, in exact arithmetic,
+\\[
+\\boxed{
+H_O^{n+1}-H_O^n
+-\\sum_i \\Delta x_i\\times m_i v_i^n
+=\\frac{1}{\\Delta t}\\sum_i
+\\left((x_i^{n+1}-O)\\times r_{x_i}
++J_l(\\phi_i)^{-T}r_{\\phi_i}\\right).
+}
+\\]
+
+This gives the residual-dependent estimate
+\\[
+\\left\\|H_O^{n+1}-H_O^n
+-\\sum_i \\Delta x_i\\times m_i v_i^n\\right\\|
+\\leq \\frac{1}{\\Delta t}\\sum_i
+\\left(\\|x_i^{n+1}-O\\|\\,\\|r_{x_i}\\|
++\\|J_l(\\phi_i)^{-T}r_{\\phi_i}\\|\\right).
+\\]
+Unlike a fixed absolute threshold, the right-hand side scales with the actual translational and rotational residuals and with the chosen origin. It is an algebraic a-posteriori residual estimate; it is **not** a rigorous floating-point error bound.
+
+The identity does not apply unchanged to frozen inertia, nonzero Rayleigh damping, external loads, fixed nodes without reaction reconstruction, or contact forces. External loads contribute their net angular impulse; damping and constraints require their corresponding terms. Choosing the exact or Gauss--Newton Jacobian does not alter the residual identity, although it can change convergence and the residual left at the stopping point.
+
+The existing angular-balance unit test still covers only its original straight, three-node case with its established \\(2\\times10^{-12}\\) absolute threshold. An extension to curved/twisted geometries should first evaluate this residual correction rather than reuse that threshold. The wider 48-case ablation remains a separate finite-step drift study and does not claim exact angular-momentum conservation.
+
 ## Interpretation limits
 
 Backward Euler is dissipative even for an undamped conservative semidiscrete model. Consequently, a decrease in mechanical energy is not by itself evidence of physical damping, and energy conservation is not an acceptance condition for this integrator. Damped and undamped cases must be reported separately. The mass and stiffness damping coefficients are numerical/model choices and are kept distinct from the physical density and constitutive stiffness.
