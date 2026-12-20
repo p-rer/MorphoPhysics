@@ -160,8 +160,8 @@ def build_coupled_variable_density_system(
         raise ValueError("node_count must be at least three")
     if not np.isfinite(dt) or dt <= 0.0:
         raise ValueError("dt must be finite and positive")
-    if not np.isfinite(winding) or winding <= 0.0:
-        raise ValueError("winding must be finite and positive")
+    if not np.isfinite(winding) or winding < 0.0:
+        raise ValueError("winding must be finite and non-negative")
     if not np.isfinite(twist_rate):
         raise ValueError("twist_rate must be finite")
     if not np.isfinite(density_gradient) or abs(density_gradient) >= 1.0:
@@ -744,6 +744,34 @@ def export_systems(
         step_count=4,
     )
     paths.append(high_curvature_path)
+
+    straight_system = build_coupled_variable_density_system(
+        node_count=7,
+        dt=1.0 / 300.0,
+        seed=1744,
+        winding=0.0,
+        twist_rate=0.0,
+        density_gradient=0.0,
+    )
+    straight_path = output_dir / "cosserat_coupled_straight_n7_dt1_300_seed1744.txt"
+    write_system(straight_path, straight_system)
+    write_native_input(straight_path.with_suffix(".native"), straight_system)
+    write_trajectory(straight_path.with_suffix(".trajectory"), straight_system, step_count=4)
+    paths.append(straight_path)
+
+    twisted_system = build_coupled_variable_density_system(
+        node_count=8,
+        dt=1.0 / 360.0,
+        seed=1745,
+        winding=0.25,
+        twist_rate=1.1,
+        density_gradient=0.45,
+    )
+    twisted_path = output_dir / "cosserat_coupled_twisted_rest_n8_dt1_360_seed1745.txt"
+    write_system(twisted_path, twisted_system)
+    write_native_input(twisted_path.with_suffix(".native"), twisted_system)
+    write_trajectory(twisted_path.with_suffix(".trajectory"), twisted_system, step_count=4)
+    paths.append(twisted_path)
 
     failure_system = build_chart_failure_system()
     failure_path = output_dir / "cosserat_chart_failure_n5_dt0_004_seed1742.txt"
