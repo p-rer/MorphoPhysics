@@ -115,6 +115,7 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
         "rhs": rhs,
         "reference_solution": reference,
         "relative_residual": relative_residual,
+        "residual_scale": float(system["scale"]),
         "dt": dt,
         "node_count": node_count,
         "seed": seed,
@@ -640,9 +641,26 @@ def build_chart_failure_system() -> dict[str, np.ndarray | int | float]:
     return system
 
 
+def build_iteration_limit_failure_system() -> dict[str, np.ndarray | int | float]:
+    system = build_dynamic_system(5, 0.004, 1746)
+    system["max_iterations"] = 0
+    residual_norm = float(np.linalg.norm(np.asarray(system["rhs"], dtype=np.float64)))
+    tolerance = (
+        float(system["absolute_tolerance"])
+        + float(system["relative_tolerance"]) * float(system["residual_scale"])
+    )
+    if not np.isfinite(residual_norm) or residual_norm <= tolerance:
+        raise AssertionError(
+            "iteration-limit fixture must start outside the nonlinear convergence tolerance"
+        )
+    return system
+
+
 def write_failure_reference(
     path: Path,
     system: dict[str, np.ndarray | int | float],
+    *,
+    expected_status: str = "line_search_failed",
 ) -> None:
     rod = DiscreteCosseratRod(
         np.asarray(system["rest_positions"]),
@@ -681,10 +699,10 @@ def write_failure_reference(
         external_force=np.asarray(system["external_force"], dtype=np.float64),
         options=options,
     )
-    if result.success or result.diagnostics.status != "line_search_failed":
+    if result.success or result.diagnostics.status != expected_status:
         raise AssertionError(
-            "Python chart-boundary failure fixture did not report line_search_failed: "
-            f"{result.diagnostics.status}"
+            f"Python failure fixture expected {expected_status}, "
+            f"received {result.diagnostics.status}"
         )
     if (
         not np.array_equal(result.state.positions, state.positions)
@@ -779,6 +797,17 @@ def export_systems(
     write_native_input(failure_path.with_suffix(".native"), failure_system)
     write_failure_reference(failure_path.with_suffix(".failure"), failure_system)
     paths.append(failure_path)
+
+    iteration_limit_system = build_iteration_limit_failure_system()
+    iteration_limit_path = output_dir / "cosserat_iteration_limit_n5_dt0_004_seed1746.txt"
+    write_system(iteration_limit_path, iteration_limit_system)
+    write_native_input(iteration_limit_path.with_suffix(".native"), iteration_limit_system)
+    write_failure_reference(
+        iteration_limit_path.with_suffix(".failure"),
+        iteration_limit_system,
+        expected_status="nonlinear_iteration_limit",
+    )
+    paths.append(iteration_limit_path)
 
     reference_system = build_foundation_reference_system()
     reference_path = output_dir / "cosserat_foundation_n33_dt1_240.txt"
