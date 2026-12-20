@@ -4,6 +4,10 @@ from pathlib import Path
 
 import numpy as np
 
+from experiments.strand_dynamics.export_cosserat_dynamics import (
+    build_coupled_variable_density_system,
+)
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod
 from experiments.strand_dynamics.export_cosserat_gn_system import (
     build_cosserat_block_system,
     write_system,
@@ -50,6 +54,36 @@ class CosseratBlockSystemExportTests(unittest.TestCase):
             self.assertEqual(lines[0], "MORPHO_COSSERAT_BLOCK_SYSTEM 1")
             self.assertEqual(lines[1], "6 5")
             self.assertEqual(len(lines), 2 + 5 + 4 + 2)
+
+
+    def test_coupled_variable_density_export_covers_alternate_rest_geometry(self):
+        system = build_coupled_variable_density_system(
+            node_count=7,
+            dt=1.0 / 300.0,
+            seed=1743,
+            winding=1.2,
+            twist_rate=-0.55,
+            density_gradient=-0.45,
+        )
+        rod = DiscreteCosseratRod(
+            system["rest_positions"],
+            system["rest_rotations"],
+            shear_stiffness=system["shear_stiffness"],
+            curvature_stiffness=system["curvature_stiffness"],
+        )
+        self.assertEqual(len(rod.rest_positions), 7)
+        self.assertTrue(np.all(rod.rest_lengths > 0.0))
+        self.assertTrue(np.all(system["masses"] > 0.0))
+        self.assertTrue(np.all(np.isfinite(system["body_rotational_inertia"])))
+        np.testing.assert_allclose(
+            np.swapaxes(system["rest_rotations"], 1, 2)
+            @ system["rest_rotations"],
+            np.broadcast_to(np.eye(3), (7, 3, 3)),
+            rtol=1e-12,
+            atol=1e-12,
+        )
+        self.assertLess(rod.elastic_energy()["total"], 1e-20)
+        self.assertTrue(np.all(np.isfinite(system["reference_solution"])))
 
 
 if __name__ == "__main__":
