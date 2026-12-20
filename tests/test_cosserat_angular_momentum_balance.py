@@ -60,6 +60,13 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                             cross_section_area=area,
                             second_moments=moments,
                         )
+                        expected_total_mass = (
+                            950.0 * area * float(np.sum(rod.rest_lengths))
+                        )
+                        self.assertLessEqual(
+                            abs(float(np.sum(mass.masses)) - expected_total_mass),
+                            64.0 * epsilon * expected_total_mass,
+                        )
                         center = np.einsum(
                             "n,ni->i", mass.masses, base_state.positions
                         ) / float(np.sum(mass.masses))
