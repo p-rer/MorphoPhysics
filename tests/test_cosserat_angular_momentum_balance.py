@@ -86,174 +86,174 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                             base_state.time,
                         )
 
-                    step = implicit_euler_spatial_momentum_step(
-                        rod,
-                        initial,
-                        mass,
-                        dt,
-                        inertia_mode="configuration_dependent",
-                        elastic_hessian_mode="exact",
-                        mass_damping=0.0,
-                        stiffness_damping=0.0,
-                        max_iterations=30,
-                        relative_tolerance=2e-9,
-                        absolute_tolerance=1e-13,
-                        fixed_nodes=(),
-                    )
-                    self.assertTrue(step.success, msg=step.diagnostics.status)
-
-                    # Reconstruct the endpoint from the stored backward-Euler
-                    # velocities so the residual and momentum use one chart increment.
-                    increment = dt * np.column_stack((
-                        step.state.linear_velocities,
-                        step.state.angular_velocities,
-                    ))
-                    endpoint_positions = initial.positions + increment[:, :3]
-                    endpoint_rotations = np.stack([
-                        so3_exp(increment[node, 3:]) @ initial.rotations[node]
-                        for node in range(node_count)
-                    ])
-                    endpoint = RodDynamicState(
-                        endpoint_positions,
-                        endpoint_rotations,
-                        increment[:, :3] / dt,
-                        increment[:, 3:] / dt,
-                        initial.time + dt,
-                    )
-
-                    origin = np.einsum(
-                        "n,ni->i", mass.masses, initial.positions
-                    ) / float(np.sum(mass.masses))
-                    initial_momentum = momentum_snapshot(initial, mass, origin=origin)
-                    endpoint_momentum = momentum_snapshot(endpoint, mass, origin=origin)
-                    initial_linear_momentum = mass.masses[:, None] * initial.linear_velocities
-                    orbital_backward_euler_increment = np.sum(
-                        np.cross(increment[:, :3], initial_linear_momentum),
-                        axis=0,
-                    )
-                    measured_defect = (
-                        endpoint_momentum.angular
-                        - initial_momentum.angular
-                        - orbital_backward_euler_increment
-                    )
-
-                    residual = spatial_momentum_residual(
-                        rod,
-                        initial,
-                        mass,
-                        dt,
-                        increment,
-                        inertia_mode="configuration_dependent",
-                        elastic_hessian_mode="exact",
-                        mass_damping=0.0,
-                        stiffness_damping=0.0,
-                        fixed_nodes=(),
-                    )
-                    gradient = analytic_energy_gradient(
-                        rod, endpoint_positions, endpoint_rotations
-                    )
-                    pulled_back_rotation_residual = np.stack([
-                        np.linalg.solve(
-                            so3_left_jacobian(increment[node, 3:]).T,
-                            residual[node, 3:],
+                        step = implicit_euler_spatial_momentum_step(
+                            rod,
+                            initial,
+                            mass,
+                            dt,
+                            inertia_mode="configuration_dependent",
+                            elastic_hessian_mode="exact",
+                            mass_damping=0.0,
+                            stiffness_damping=0.0,
+                            max_iterations=30,
+                            relative_tolerance=2e-9,
+                            absolute_tolerance=1e-13,
+                            fixed_nodes=(),
                         )
-                        for node in range(node_count)
-                    ])
-                    relative_positions = endpoint_positions - origin
-                    residual_correction = (
-                        np.sum(
-                            np.cross(relative_positions, residual[:, :3]),
+                        self.assertTrue(step.success, msg=step.diagnostics.status)
+
+                        # Reconstruct the endpoint from the stored backward-Euler
+                        # velocities so the residual and momentum use one chart increment.
+                        increment = dt * np.column_stack((
+                            step.state.linear_velocities,
+                            step.state.angular_velocities,
+                        ))
+                        endpoint_positions = initial.positions + increment[:, :3]
+                        endpoint_rotations = np.stack([
+                            so3_exp(increment[node, 3:]) @ initial.rotations[node]
+                            for node in range(node_count)
+                        ])
+                        endpoint = RodDynamicState(
+                            endpoint_positions,
+                            endpoint_rotations,
+                            increment[:, :3] / dt,
+                            increment[:, 3:] / dt,
+                            initial.time + dt,
+                        )
+
+                        origin = np.einsum(
+                            "n,ni->i", mass.masses, initial.positions
+                        ) / float(np.sum(mass.masses))
+                        initial_momentum = momentum_snapshot(initial, mass, origin=origin)
+                        endpoint_momentum = momentum_snapshot(endpoint, mass, origin=origin)
+                        initial_linear_momentum = mass.masses[:, None] * initial.linear_velocities
+                        orbital_backward_euler_increment = np.sum(
+                            np.cross(increment[:, :3], initial_linear_momentum),
                             axis=0,
                         )
-                        + np.sum(pulled_back_rotation_residual, axis=0)
-                    ) / dt
-                    objectivity_moment = np.sum(
-                        np.cross(relative_positions, gradient[:, :3])
-                        + gradient[:, 3:],
-                        axis=0,
-                    )
-                    residual_prediction = residual_correction - dt * objectivity_moment
+                        measured_defect = (
+                            endpoint_momentum.angular
+                            - initial_momentum.angular
+                            - orbital_backward_euler_increment
+                        )
 
-                    endpoint_linear_momentum = mass.masses[:, None] * endpoint.linear_velocities
-                    initial_orbital = np.cross(
-                        initial.positions - origin, initial_linear_momentum
-                    )
-                    endpoint_orbital = np.cross(
-                        endpoint_positions - origin, endpoint_linear_momentum
-                    )
-                    initial_inertia_world = np.einsum(
-                        "nij,njk,nlk->nil",
-                        initial.rotations,
-                        mass.body_rotational_inertia,
-                        initial.rotations,
-                    )
-                    endpoint_inertia_world = np.einsum(
-                        "nij,njk,nlk->nil",
-                        endpoint_rotations,
-                        mass.body_rotational_inertia,
-                        endpoint_rotations,
-                    )
-                    initial_spin = np.einsum(
-                        "nij,nj->ni", initial_inertia_world, initial.angular_velocities
-                    )
-                    endpoint_spin = np.einsum(
-                        "nij,nj->ni", endpoint_inertia_world, endpoint.angular_velocities
-                    )
-                    residual_term_scale = (
-                        np.sum(
+                        residual = spatial_momentum_residual(
+                            rod,
+                            initial,
+                            mass,
+                            dt,
+                            increment,
+                            inertia_mode="configuration_dependent",
+                            elastic_hessian_mode="exact",
+                            mass_damping=0.0,
+                            stiffness_damping=0.0,
+                            fixed_nodes=(),
+                        )
+                        gradient = analytic_energy_gradient(
+                            rod, endpoint_positions, endpoint_rotations
+                        )
+                        pulled_back_rotation_residual = np.stack([
+                            np.linalg.solve(
+                                so3_left_jacobian(increment[node, 3:]).T,
+                                residual[node, 3:],
+                            )
+                            for node in range(node_count)
+                        ])
+                        relative_positions = endpoint_positions - origin
+                        residual_correction = (
+                            np.sum(
+                                np.cross(relative_positions, residual[:, :3]),
+                                axis=0,
+                            )
+                            + np.sum(pulled_back_rotation_residual, axis=0)
+                        ) / dt
+                        objectivity_moment = np.sum(
+                            np.cross(relative_positions, gradient[:, :3])
+                            + gradient[:, 3:],
+                            axis=0,
+                        )
+                        residual_prediction = residual_correction - dt * objectivity_moment
+
+                        endpoint_linear_momentum = mass.masses[:, None] * endpoint.linear_velocities
+                        initial_orbital = np.cross(
+                            initial.positions - origin, initial_linear_momentum
+                        )
+                        endpoint_orbital = np.cross(
+                            endpoint_positions - origin, endpoint_linear_momentum
+                        )
+                        initial_inertia_world = np.einsum(
+                            "nij,njk,nlk->nil",
+                            initial.rotations,
+                            mass.body_rotational_inertia,
+                            initial.rotations,
+                        )
+                        endpoint_inertia_world = np.einsum(
+                            "nij,njk,nlk->nil",
+                            endpoint_rotations,
+                            mass.body_rotational_inertia,
+                            endpoint_rotations,
+                        )
+                        initial_spin = np.einsum(
+                            "nij,nj->ni", initial_inertia_world, initial.angular_velocities
+                        )
+                        endpoint_spin = np.einsum(
+                            "nij,nj->ni", endpoint_inertia_world, endpoint.angular_velocities
+                        )
+                        residual_term_scale = (
+                            np.sum(
+                                np.linalg.norm(relative_positions, axis=1)
+                                * np.linalg.norm(residual[:, :3], axis=1)
+                            )
+                            + np.sum(np.linalg.norm(pulled_back_rotation_residual, axis=1))
+                        ) / dt
+                        objectivity_term_scale = dt * np.sum(
                             np.linalg.norm(relative_positions, axis=1)
-                            * np.linalg.norm(residual[:, :3], axis=1)
+                            * np.linalg.norm(gradient[:, :3], axis=1)
+                            + np.linalg.norm(gradient[:, 3:], axis=1)
                         )
-                        + np.sum(np.linalg.norm(pulled_back_rotation_residual, axis=1))
-                    ) / dt
-                    objectivity_term_scale = dt * np.sum(
-                        np.linalg.norm(relative_positions, axis=1)
-                        * np.linalg.norm(gradient[:, :3], axis=1)
-                        + np.linalg.norm(gradient[:, 3:], axis=1)
-                    )
-                    term_scale = (
-                        np.sum(np.linalg.norm(initial_orbital, axis=1))
-                        + np.sum(np.linalg.norm(endpoint_orbital, axis=1))
-                        + np.sum(np.linalg.norm(initial_spin, axis=1))
-                        + np.sum(np.linalg.norm(endpoint_spin, axis=1))
-                        + np.sum(
-                            np.linalg.norm(increment[:, :3], axis=1)
-                            * np.linalg.norm(initial_linear_momentum, axis=1)
+                        term_scale = (
+                            np.sum(np.linalg.norm(initial_orbital, axis=1))
+                            + np.sum(np.linalg.norm(endpoint_orbital, axis=1))
+                            + np.sum(np.linalg.norm(initial_spin, axis=1))
+                            + np.sum(np.linalg.norm(endpoint_spin, axis=1))
+                            + np.sum(
+                                np.linalg.norm(increment[:, :3], axis=1)
+                                * np.linalg.norm(initial_linear_momentum, axis=1)
+                            )
+                            + residual_term_scale
+                            + objectivity_term_scale
                         )
-                        + residual_term_scale
-                        + objectivity_term_scale
-                    )
 
-                    # The operation budget is deliberately conservative for these
-                    # small per-edge SO(3), strain-gradient, and momentum calculations.
-                    # It is a regression envelope, not a formal BLAS/LAPACK error proof.
-                    operation_budget = 4096 * node_count
-                    product = operation_budget * unit_roundoff
-                    self.assertLess(product, 1.0)
-                    gamma = product / (1.0 - product)
-                    roundoff_bound = gamma * max(
-                        float(term_scale), np.finfo(np.float64).tiny
-                    )
-                    balance_error = float(
-                        np.linalg.norm(measured_defect - residual_prediction)
-                    )
-                    self.assertLessEqual(
-                        balance_error,
-                        roundoff_bound,
-                        msg=(
-                            f"balance error {balance_error:.6e} exceeds "
-                            f"roundoff envelope {roundoff_bound:.6e}"
-                        ),
-                    )
+                        # The operation budget is deliberately conservative for these
+                        # small per-edge SO(3), strain-gradient, and momentum calculations.
+                        # It is a regression envelope, not a formal BLAS/LAPACK error proof.
+                        operation_budget = 4096 * node_count
+                        product = operation_budget * unit_roundoff
+                        self.assertLess(product, 1.0)
+                        gamma = product / (1.0 - product)
+                        roundoff_bound = gamma * max(
+                            float(term_scale), np.finfo(np.float64).tiny
+                        )
+                        balance_error = float(
+                            np.linalg.norm(measured_defect - residual_prediction)
+                        )
+                        self.assertLessEqual(
+                            balance_error,
+                            roundoff_bound,
+                            msg=(
+                                f"balance error {balance_error:.6e} exceeds "
+                                f"roundoff envelope {roundoff_bound:.6e}"
+                            ),
+                        )
 
-                    objectivity_scale = np.sum(
-                        np.linalg.norm(relative_positions, axis=1)
-                        * np.linalg.norm(gradient[:, :3], axis=1)
-                        + np.linalg.norm(gradient[:, 3:], axis=1)
-                    )
-                    objectivity_bound = gamma * max(
-                        float(objectivity_scale), np.finfo(np.float64).tiny
-                    )
+                        objectivity_scale = np.sum(
+                            np.linalg.norm(relative_positions, axis=1)
+                            * np.linalg.norm(gradient[:, :3], axis=1)
+                            + np.linalg.norm(gradient[:, 3:], axis=1)
+                        )
+                        objectivity_bound = gamma * max(
+                            float(objectivity_scale), np.finfo(np.float64).tiny
+                        )
                         self.assertLessEqual(
                             float(np.linalg.norm(objectivity_moment)),
                             objectivity_bound,
