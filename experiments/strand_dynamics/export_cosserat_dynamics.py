@@ -711,7 +711,7 @@ def write_failure_reference(
         or not np.array_equal(result.state.angular_velocities, state.angular_velocities)
         or result.state.time != state.time
     ):
-        raise AssertionError("Python chart-boundary failure did not preserve the complete state")
+        raise AssertionError("Python failed step did not preserve the complete state")
     with path.open("w", encoding="utf-8") as stream:
         stream.write("MORPHO_COSSERAT_FAILURE 1\n")
         stream.write(f"{result.diagnostics.status}\n")
