@@ -61,6 +61,32 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
                 size - 1,
             )
 
+    def test_rectangular_and_zero_jacobians(self):
+        generator = np.random.default_rng(1731)
+        rectangular = generator.normal(size=(5, 3))
+        residual = generator.normal(size=5)
+        result = solve_residual_trust_region(
+            rectangular, residual, radius=0.2
+        )
+        self.assertLessEqual(result.step_norm, 0.2 * (1.0 + 1e-10))
+        self.assertGreaterEqual(result.predicted_reduction, 0.0)
+        stationarity_scale = max(
+            1.0,
+            np.linalg.norm(rectangular.T @ residual),
+            np.linalg.norm(rectangular.T @ rectangular) * result.step_norm,
+        )
+        self.assertLessEqual(
+            result.stationarity_norm, 2e-10 * stationarity_scale
+        )
+
+        zero = solve_residual_trust_region(
+            np.zeros((3, 2)), np.array((1.0, -2.0, 0.5)), radius=0.1
+        )
+        self.assertEqual(zero.numerical_rank, 0)
+        self.assertEqual(zero.step_norm, 0.0)
+        self.assertEqual(zero.predicted_reduction, 0.0)
+        self.assertFalse(zero.boundary_active)
+
     def test_unconstrained_least_squares_solution_is_not_artificially_limited(self):
         jacobian = np.diag((1.0, 2.0, 4.0))
         residual = np.array((0.2, -0.4, 0.1))
