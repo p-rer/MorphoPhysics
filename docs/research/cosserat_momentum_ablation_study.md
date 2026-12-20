@@ -119,3 +119,18 @@ For the frozen-inertia cases, the largest final-state differences relative to th
 Backward Euler dissipates mechanical energy even in the conservative residual. Therefore the conservative energy decrease is numerical dissipation, not evidence of a physical damping law. The Rayleigh-damped momentum drift and energy loss are reported separately and are not directly comparable to the conservative cases.
 
 This experiment now excites non-rigid transverse and rotational motion and extends the horizon to 0.01 s, but remains a short-horizon small-system ablation. It does not establish a long-time error envelope, a convergence order, or agreement with an independent DER/Kirchhoff trajectory.
+
+
+## Finite-precision angular-balance regression (2026-12-21)
+
+The residual-mediated identity above now has a finite-precision regression test in `tests/test_cosserat_angular_momentum_balance.py`. It covers 12 one-step cases: 3- and 5-node curved/twisted rods, each with uniform density and two linear density gradients (`rho(s)=950[1+g(2s/L-1)]`, `g=-0.5,0,+0.5)). The density field stays positive and has the same integrated total mass for all three gradients. The variable-density mass and sectional inertia are assembled by the row-sum quadrature in `lumped_mass_properties_variable_density`; the test independently checks total mass against `950 A sum(ell_e)` to a 64-epsilon scaled tolerance.
+
+For every case, the test:
+- solves one undamped, unconstrained, configuration-dependent-inertia backward-Euler spatial-momentum step;
+- reconstructs the endpoint from the accepted chart increment;
+- compares the measured angular-momentum defect after subtracting the backward-Euler orbital update with the residual-mediated correction;
+- checks the discrete elastic objectivity moment separately.
+
+The comparison envelope is `gamma_k = (k u)/(1-k u)` with binary64 unit roundoff `u=eps/2` and an explicit operation budget `k=4096 N`, scaled by the sum of norms of the contributing momentum, residual, and energy-gradient terms. This is a deliberately conservative regression envelope for these small cases, not a derived rigorous bound for NumPy/BLAS/LAPACK or arbitrary system sizes. It must not be described as a floating-point theorem. The exact-arithmetic identity and residual-dependent a-posteriori estimate remain the mathematical result; the test only checks the selected finite set of implementations and cases.
+
+The 12-case finite-precision regression is committed on the PR #109 branch and is awaiting its Python CI run. It does not extend the identity to damping, loads, fixed nodes, frozen inertia, or contact.
