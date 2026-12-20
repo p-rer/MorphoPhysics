@@ -92,7 +92,7 @@ def solve_residual_trust_region(
                 lower = midpoint
             else:
                 upper = midpoint
-            if abs(candidate_norm - radius) <= relative_tolerance * max(1.0, radius):
+            if abs(candidate_norm - radius) <= relative_tolerance * radius:
                 converged = True
                 break
             if upper - lower <= relative_tolerance * max(1.0, upper):
