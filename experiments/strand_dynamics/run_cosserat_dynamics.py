@@ -65,10 +65,12 @@ def _build_case(
     else:
         positions[:, 0] += (1.0 - np.cos(rest_curvature * arc_length)) / rest_curvature
         positions[:, 2] = np.sin(rest_curvature * arc_length) / rest_curvature
+    edge_length = length / (node_count - 1)
+    frame_parameter = arc_length + 0.5 * edge_length
     rotations = np.stack([
         so3_exp(np.array((0.0, rest_curvature * distance, 0.0)))
         @ so3_exp(np.array((0.0, 0.0, rest_twist_rate * distance)))
-        for distance in arc_length
+        for distance in frame_parameter
     ])
     shear = np.diag((
         transverse_shear_scale * shear_correction * shear_modulus * area,
