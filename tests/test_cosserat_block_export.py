@@ -105,7 +105,7 @@ class CosseratBlockSystemExportTests(unittest.TestCase):
                     atol=1e-12,
                 )
                 shear, curvature = rod.segment_strains()
-                np.testing.assert_allclose(shear, rod.rest_shear, rtol=1e-12, atol=1e-12)
+                np.testing.assert_allclose(shear, 0.0, rtol=0.0, atol=1e-12)
                 np.testing.assert_allclose(curvature, 0.0, rtol=0.0, atol=1e-10)
                 self.assertLess(rod.elastic_energy()["total"], 1e-20)
                 self.assertTrue(np.all(np.isfinite(system["reference_solution"])))
