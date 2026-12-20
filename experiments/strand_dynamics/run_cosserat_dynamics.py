@@ -33,12 +33,15 @@ def _build_case(
     bending_scale: float = 1.0,
     twist_scale: float = 1.0,
     mass_gradient: float = 0.0,
+    initial_velocity_scale: float = 1.0,
 ) -> tuple[DiscreteCosseratRod, RodMassProperties, RodDynamicState]:
     scales = (axial_scale, transverse_shear_scale, bending_scale, twist_scale)
     if any(not np.isfinite(value) or value <= 0.0 for value in scales):
         raise ValueError("all constitutive scale factors must be finite and positive")
     if not np.isfinite(mass_gradient) or abs(mass_gradient) >= 1.0:
         raise ValueError("mass_gradient must be finite with absolute value below one")
+    if not np.isfinite(initial_velocity_scale) or initial_velocity_scale < 0.0:
+        raise ValueError("initial_velocity_scale must be finite and non-negative")
     length = 0.8
     radius = 0.004
     density = 1200.0
@@ -77,7 +80,7 @@ def _build_case(
         second_moments=moments,
     )
     linear_velocity = np.zeros_like(positions)
-    linear_velocity[:, 0] = 0.08 * np.sin(np.pi * parameter)
+    linear_velocity[:, 0] = 0.08 * initial_velocity_scale * np.sin(np.pi * parameter)
     state = RodDynamicState(
         positions.copy(),
         rotations.copy(),
@@ -98,6 +101,7 @@ def run_case(
     bending_scale: float = 1.0,
     twist_scale: float = 1.0,
     mass_gradient: float = 0.0,
+    initial_velocity_scale: float = 1.0,
 ) -> tuple[dict[str, object], RodDynamicState]:
     if node_count < 3:
         raise ValueError("node_count must be at least three")
@@ -114,6 +118,7 @@ def run_case(
         bending_scale=bending_scale,
         twist_scale=twist_scale,
         mass_gradient=mass_gradient,
+        initial_velocity_scale=initial_velocity_scale,
     )
     initial_state = state.copy()
     options = ImplicitEulerOptions(
