@@ -34,6 +34,8 @@ def _build_case(
     twist_scale: float = 1.0,
     mass_gradient: float = 0.0,
     initial_velocity_scale: float = 1.0,
+    rest_curvature: float = 0.0,
+    rest_twist_rate: float = 0.0,
 ) -> tuple[DiscreteCosseratRod, RodMassProperties, RodDynamicState]:
     scales = (axial_scale, transverse_shear_scale, bending_scale, twist_scale)
     if any(not np.isfinite(value) or value <= 0.0 for value in scales):
@@ -42,7 +44,11 @@ def _build_case(
         raise ValueError("mass_gradient must be finite with absolute value below one")
     if not np.isfinite(initial_velocity_scale) or initial_velocity_scale < 0.0:
         raise ValueError("initial_velocity_scale must be finite and non-negative")
+    if not np.isfinite(rest_curvature) or not np.isfinite(rest_twist_rate):
+        raise ValueError("rest curvature and twist rate must be finite")
     length = 0.8
+    if abs(rest_curvature) * length >= np.pi:
+        raise ValueError("absolute rest curvature times rod length must be below pi")
     radius = 0.004
     density = 1200.0
     young_modulus = 2.0e6
@@ -51,10 +57,19 @@ def _build_case(
     shear_correction = 6.0 / 7.0
     area, moments = circular_section_properties(radius)
     parameter = np.linspace(0.0, 1.0, node_count)
+    arc_length = length * parameter
     positions = np.zeros((node_count, 3), dtype=np.float64)
     positions[:, 0] = x_offset
-    positions[:, 2] = length * parameter
-    rotations = np.broadcast_to(np.eye(3), (node_count, 3, 3)).copy()
+    if abs(rest_curvature) < 1e-12:
+        positions[:, 2] = arc_length
+    else:
+        positions[:, 0] += (1.0 - np.cos(rest_curvature * arc_length)) / rest_curvature
+        positions[:, 2] = np.sin(rest_curvature * arc_length) / rest_curvature
+    rotations = np.stack([
+        so3_exp(np.array((0.0, rest_curvature * distance, 0.0)))
+        @ so3_exp(np.array((0.0, 0.0, rest_twist_rate * distance)))
+        for distance in arc_length
+    ])
     shear = np.diag((
         transverse_shear_scale * shear_correction * shear_modulus * area,
         transverse_shear_scale * shear_correction * shear_modulus * area,
@@ -102,6 +117,8 @@ def run_case(
     twist_scale: float = 1.0,
     mass_gradient: float = 0.0,
     initial_velocity_scale: float = 1.0,
+    rest_curvature: float = 0.0,
+    rest_twist_rate: float = 0.0,
 ) -> tuple[dict[str, object], RodDynamicState]:
     if node_count < 3:
         raise ValueError("node_count must be at least three")
@@ -119,6 +136,8 @@ def run_case(
         twist_scale=twist_scale,
         mass_gradient=mass_gradient,
         initial_velocity_scale=initial_velocity_scale,
+        rest_curvature=rest_curvature,
+        rest_twist_rate=rest_twist_rate,
     )
     initial_state = state.copy()
     options = ImplicitEulerOptions(
@@ -541,6 +560,9 @@ def run_parameter_study(
         ("mass_distribution", {"mass_gradient": 0.5}),
         ("initial_velocity", {"initial_velocity_scale": 0.5}),
         ("initial_velocity", {"initial_velocity_scale": 1.5}),
+        ("rest_curvature", {"rest_curvature": 0.5}),
+        ("rest_curvature", {"rest_curvature": -0.5}),
+        ("rest_twist", {"rest_twist_rate": 0.75}),
     )
     results = []
     for parameter, values in cases:
