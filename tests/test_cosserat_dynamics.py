@@ -688,6 +688,40 @@ class CosseratDynamicsTests(unittest.TestCase):
         self.assertTrue(np.all(np.linalg.eigvalsh(varied_mass.body_rotational_inertia) > 0.0))
 
 
+class CosseratRestGeometryTests(unittest.TestCase):
+    def test_curved_and_twisted_rest_states_are_stress_free(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import _build_case
+
+        cases = (
+            {"rest_curvature": 0.5},
+            {"rest_curvature": -0.5},
+            {"rest_curvature": 0.35, "rest_twist_rate": 0.75},
+        )
+        for parameters in cases:
+            with self.subTest(parameters=parameters):
+                rod, mass, state = _build_case(9, **parameters)
+                shear, curvature = rod.segment_strains()
+                np.testing.assert_allclose(shear, 0.0, rtol=0.0, atol=2e-12)
+                np.testing.assert_allclose(curvature, 0.0, rtol=0.0, atol=2e-12)
+                self.assertLess(rod.elastic_energy()["total"], 1e-20)
+                np.testing.assert_allclose(
+                    np.swapaxes(rod.rest_rotations, 1, 2) @ rod.rest_rotations,
+                    np.broadcast_to(np.eye(3), rod.rest_rotations.shape),
+                    rtol=0.0,
+                    atol=2e-12,
+                )
+                self.assertTrue(np.all(np.isfinite(mass.masses)))
+                self.assertTrue(np.all(np.isfinite(state.positions)))
+                if parameters.get("rest_curvature", 0.0) != 0.0:
+                    self.assertGreater(
+                        float(np.linalg.norm(rod.rest_positions[-1] - rod.rest_positions[0])),
+                        0.0,
+                    )
+                    self.assertGreater(
+                        float(np.linalg.norm(rod.rest_relative_rotations - np.eye(3))),
+                        0.0,
+                    )
+
 class CosseratFailureReportingTests(unittest.TestCase):
     def test_roundoff_limited_full_step_completes_with_controlled_residual(self):
         from experiments.strand_dynamics.run_cosserat_dynamics import run_case
@@ -721,6 +755,9 @@ class CosseratFailureReportingTests(unittest.TestCase):
             {"mass_gradient": 0.5},
             {"initial_velocity_scale": 0.5},
             {"initial_velocity_scale": 1.5},
+            {"rest_curvature": 0.5},
+            {"rest_curvature": -0.5},
+            {"rest_curvature": 0.35, "rest_twist_rate": 0.75},
         )
         for parameters in cases:
             with self.subTest(parameters=parameters):
