@@ -51,7 +51,10 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                         mass_gradient=mass_gradient,
                     ):
                         rod, _, base_state = build_free_case(node_count, geometry)
-                        material_coordinate = np.linspace(0.0, 1.0, node_count)
+                        material_coordinate = np.concatenate((
+                            np.array((0.0,)),
+                            np.cumsum(rod.rest_lengths),
+                        )) / float(np.sum(rod.rest_lengths))
                         area, moments = circular_section_properties(0.008)
                         mass = lumped_mass_properties_variable_density(
                             rod,
