@@ -98,6 +98,19 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
         self.assertEqual(result.multiplier, 0.0)
         np.testing.assert_allclose(result.step, expected, rtol=1e-13, atol=1e-13)
 
+    def test_small_radius_uses_relative_boundary_tolerance(self):
+        jacobian = np.diag((1.0, 2.0, 4.0))
+        residual = np.ones(3)
+        radius = 1e-8
+        result = solve_residual_trust_region(
+            jacobian, residual, radius, relative_tolerance=1e-10
+        )
+        self.assertTrue(result.boundary_active)
+        self.assertLessEqual(result.step_norm, radius)
+        self.assertLessEqual(
+            (radius - result.step_norm) / radius, 2e-10
+        )
+
     def test_rejects_unconverged_multiplier_bisection(self):
         jacobian = np.diag((1.0, 2.0, 4.0))
         residual = np.ones(3)
