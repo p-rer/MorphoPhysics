@@ -148,16 +148,28 @@ def build_dynamic_system(node_count: int, dt: float, seed: int) -> dict[str, np.
 
 
 def build_coupled_variable_density_system(
-    node_count: int = 9, dt: float = 1.0 / 240.0, seed: int = 1741
+    node_count: int = 9,
+    dt: float = 1.0 / 240.0,
+    seed: int = 1741,
+    *,
+    winding: float = 0.8,
+    twist_rate: float = 0.35,
+    density_gradient: float = 0.35,
 ) -> dict[str, np.ndarray | int | float]:
     if node_count < 3:
         raise ValueError("node_count must be at least three")
     if not np.isfinite(dt) or dt <= 0.0:
         raise ValueError("dt must be finite and positive")
+    if not np.isfinite(winding) or winding <= 0.0:
+        raise ValueError("winding must be finite and positive")
+    if not np.isfinite(twist_rate):
+        raise ValueError("twist_rate must be finite")
+    if not np.isfinite(density_gradient) or abs(density_gradient) >= 1.0:
+        raise ValueError("density_gradient must be finite with absolute value below one")
 
     rng = np.random.default_rng(seed)
     parameter = np.linspace(0.0, 1.0, node_count)
-    angle = 0.8 * np.pi * parameter
+    angle = winding * np.pi * parameter
     radius = 0.04
     length = 0.7
     rest_positions = np.column_stack((
@@ -167,8 +179,8 @@ def build_coupled_variable_density_system(
     ))
 
     tangent = np.column_stack((
-        -radius * 0.8 * np.pi * np.sin(angle),
-        radius * 0.8 * np.pi * np.cos(angle),
+        -radius * winding * np.pi * np.sin(angle),
+        radius * winding * np.pi * np.cos(angle),
         np.full(node_count, length),
     ))
     tangent /= np.linalg.norm(tangent, axis=1)[:, None]
@@ -176,7 +188,7 @@ def build_coupled_variable_density_system(
     director_two = np.cross(tangent, director_one)
     parallel_frames = np.stack((director_one, director_two, tangent), axis=2)
     rest_rotations = np.stack([
-        parallel_frames[index] @ so3_exp(np.array((0.0, 0.0, 0.35 * parameter[index])))
+        parallel_frames[index] @ so3_exp(np.array((0.0, 0.0, twist_rate * parameter[index])))
         for index in range(node_count)
     ])
 
@@ -220,7 +232,7 @@ def build_coupled_variable_density_system(
         curvature_stiffness=curvature_stiffness,
     )
 
-    density_nodes = density * (1.0 + 0.35 * (2.0 * parameter - 1.0))
+    density_nodes = density * (1.0 + density_gradient * (2.0 * parameter - 1.0))
     mass = lumped_mass_properties_variable_density(
         rod,
         nodal_density=density_nodes,
@@ -714,6 +726,24 @@ def export_systems(
     write_native_input(coupled_path.with_suffix(".native"), coupled_system)
     write_trajectory(coupled_path.with_suffix(".trajectory"), coupled_system, step_count=4)
     paths.append(coupled_path)
+
+    high_curvature_system = build_coupled_variable_density_system(
+        node_count=7,
+        dt=1.0 / 300.0,
+        seed=1743,
+        winding=1.2,
+        twist_rate=-0.55,
+        density_gradient=-0.45,
+    )
+    high_curvature_path = output_dir / "cosserat_coupled_high_curvature_n7_dt1_300_seed1743.txt"
+    write_system(high_curvature_path, high_curvature_system)
+    write_native_input(high_curvature_path.with_suffix(".native"), high_curvature_system)
+    write_trajectory(
+        high_curvature_path.with_suffix(".trajectory"),
+        high_curvature_system,
+        step_count=4,
+    )
+    paths.append(high_curvature_path)
 
     failure_system = build_chart_failure_system()
     failure_path = output_dir / "cosserat_chart_failure_n5_dt0_004_seed1742.txt"
