@@ -359,7 +359,7 @@ The additional iteration-limit fixture is generated from a five-node, variable-s
 
 The optional angular-balance unit-test expansion was not retained: the prior absolute threshold `2e-12` was only validated for the original straight three-node case and was exceeded by some curved/twisted cases by at most `3.41e-12`. No tolerance was loosened and no solver/model state was altered to force the assertion. A residual-mediated exact-arithmetic identity and its assumptions have instead been documented in `docs/research/cosserat_momentum_ablation_study.md`; a finite-precision regression based on that identity remains outstanding.
 
-After the tested code head, commits `3a27a11992b06cc5e516a378f984e3552a4d603b` and `a8bbaf7c678c470881e8a80b2803e4adf64b0458` changed research documentation only. The workflow path filters exclude these documentation paths. PR #109 remains Draft, and Issues #9 and #11 remain open because coupled physical validation, broader parameter coverage, and the production solver boundary are not complete.
+After the tested code head, commits `3a27a11992b06cc5e516a378f984e3552a4d603b` and `a8bbaf7c678c470881e8a80b2803e4adf64b0458` changed research documentation only. These commits did not alter the validated code; repository workflows may nevertheless run again on documentation-only heads. PR #109 remains Draft, and Issues #9 and #11 remain open because coupled physical validation, broader parameter coverage, and the production solver boundary are not complete.
 
 
 ## Expanded rod refinement and parameter study artifact (2026-12-20)
