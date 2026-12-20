@@ -83,6 +83,7 @@ def solve_residual_trust_region(
             if not np.isfinite(upper):
                 raise FloatingPointError("failed to bracket trust-region multiplier")
 
+        converged = False
         for iterations in range(1, max_iterations + 1):
             midpoint = lower + 0.5 * (upper - lower)
             candidate = step_for_multiplier(midpoint)
@@ -92,9 +93,16 @@ def solve_residual_trust_region(
             else:
                 upper = midpoint
             if abs(candidate_norm - radius) <= relative_tolerance * max(1.0, radius):
+                converged = True
                 break
             if upper - lower <= relative_tolerance * max(1.0, upper):
+                converged = True
                 break
+        if not converged:
+            raise FloatingPointError(
+                "trust-region multiplier bisection did not converge "
+                f"within {max_iterations} iterations"
+            )
 
         multiplier = upper
         step = step_for_multiplier(multiplier)
