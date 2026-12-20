@@ -6,6 +6,8 @@ import numpy as np
 
 from experiments.strand_dynamics.export_cosserat_dynamics import (
     build_coupled_variable_density_system,
+    build_iteration_limit_failure_system,
+    write_failure_reference,
 )
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod
 from experiments.strand_dynamics.export_cosserat_gn_system import (
@@ -110,6 +112,26 @@ class CosseratBlockSystemExportTests(unittest.TestCase):
                 self.assertLess(rod.elastic_energy()["total"], 1e-20)
                 self.assertTrue(np.all(np.isfinite(system["reference_solution"])))
 
+
+    def test_iteration_limit_failure_fixture_rolls_back_without_newton_updates(self):
+        system = build_iteration_limit_failure_system()
+        self.assertEqual(system["max_iterations"], 0)
+        self.assertGreater(
+            float(np.linalg.norm(np.asarray(system["rhs"]))),
+            float(system["absolute_tolerance"])
+            + float(system["relative_tolerance"]) * float(system["residual_scale"]),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "iteration-limit.failure"
+            write_failure_reference(
+                path,
+                system,
+                expected_status="nonlinear_iteration_limit",
+            )
+            self.assertEqual(
+                path.read_text(encoding="utf-8").splitlines(),
+                ["MORPHO_COSSERAT_FAILURE 1", "nonlinear_iteration_limit"],
+            )
 
 
 if __name__ == "__main__":
