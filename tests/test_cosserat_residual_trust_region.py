@@ -98,6 +98,16 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
         self.assertEqual(result.multiplier, 0.0)
         np.testing.assert_allclose(result.step, expected, rtol=1e-13, atol=1e-13)
 
+    def test_rejects_unconverged_multiplier_bisection(self):
+        jacobian = np.diag((1.0, 2.0, 4.0))
+        residual = np.ones(3)
+        with self.assertRaisesRegex(
+            FloatingPointError, "multiplier bisection did not converge"
+        ):
+            solve_residual_trust_region(
+                jacobian, residual, radius=0.01, max_iterations=1
+            )
+
     def test_rejects_invalid_inputs(self):
         with self.assertRaises(ValueError):
             solve_residual_trust_region(np.eye(2), np.ones(2), 0.0)
