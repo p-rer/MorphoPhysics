@@ -125,18 +125,23 @@ dependent measurements, not performance guarantees. The stress-only
 indefinite-curvature probe remains separately classified and is not folded
 into the ordinary-case failure count.
 
+## Nonlinear rod hard-case regression
+
+A deterministic three-node curved rod regression now reaches the quadratic trust-region hard-case branch through the nonlinear implicit-Euler reference step. The stress configuration uses a constitutive stiffness multiplier of `1e7` and `dt=0.1 s`; its initial exact objective Hessian has minimum eigenvalue approximately `-2.86619e5`. The test constructs an external generalized force so the scaled residual is orthogonal to the complete minimum-eigenvalue eigenspace, while the regular shifted solution has norm `0.8` times the trust-region radius. The remaining boundary component must therefore be supplied in a minimum-curvature direction by the hard-case solution.
+
+The test checks the residual projection against the same scale-aware null-space tolerance used by the quadratic solver, verifies that the regular component lies strictly inside the radius, and asserts that the nonlinear step records `hard_case=True` with positive predicted reduction. Python unit tests passed with this regression included at head `1e0b88701a45861f21a20b93e243e191c0739569`. This establishes reachability for one constructed nonlinear rod condition, not robustness across a general deformation/material domain.
+
 ## Remaining work
 
 1. Evaluate the matched ordinary and stiff/deformed cases, including the
    trust-region behavior on indefinite exact Hessians and near-singular
    tangents. The current ordinary-case study is a baseline, not sufficient
    evidence of robustness in those regimes.
-2. The nonlinear rod trust-region reference now has a deterministic
-   candidate-chart rejection/radius-exhaustion test with exact state rollback,
-   and the indefinite-curvature probe exercises the trust-region step at
-   stiffness scales 1e3, 1e5, and 1e7. The remaining integration gap is a
-   constructed nonlinear rod case that specifically reaches the quadratic
-   trust-region hard-case branch.
+2. The nonlinear rod trust-region reference has deterministic
+   candidate-chart rejection/radius-exhaustion rollback coverage and a
+   constructed nonlinear rod regression for the quadratic hard-case branch.
+   The remaining work is to broaden these checks across rest geometry,
+   deformation amplitude, stiffness-to-mass ratio, and timestep.
 3. Inspect true residuals, accepted/rejected candidates, radius history,
    linear algebra cost, and final-state differences. Do not infer a general
    convergence guarantee from a finite parameter sweep.
