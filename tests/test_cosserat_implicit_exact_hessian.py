@@ -380,6 +380,15 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         self.assertTrue(gauss_newton["terminal_candidate_residual_worse"])
         self.assertTrue(gauss_newton["rollback_preserved"])
 
+        trust_region = severe["exact_hessian_trust_region_step"]
+        self.assertGreaterEqual(
+            trust_region["negative_exact_hessian_iterations"], 1
+        )
+        if trust_region["success"]:
+            self.assertTrue(np.isfinite(trust_region["final_relative_residual"]))
+        else:
+            self.assertTrue(trust_region["rollback_preserved"])
+
     def test_fixed_node_elimination_matches_primary_assembly(self):
         fixed_options = ImplicitEulerOptions(
             mass_damping=0.35,
