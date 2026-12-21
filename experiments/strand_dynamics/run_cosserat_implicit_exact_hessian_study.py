@@ -904,6 +904,26 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             if entry.get("gauss_newton_condition_number") is not None
             and np.isfinite(float(entry["gauss_newton_condition_number"]))
         ]
+        history_tail = []
+        for entry in history[-6:]:
+            summary = {}
+            for key in (
+                "iteration", "status", "acceptance_mode", "step_length",
+                "residual_norm", "relative_residual", "objective_before",
+                "candidate_objective", "actual_reduction", "predicted_reduction",
+                "objective_roundoff_estimate",
+                "predicted_reduction_over_objective_roundoff_estimate",
+                "candidate_objective_error_bound", "residual_merit_bound",
+                "candidate_residual_norm", "candidate_relative_residual",
+                "roundoff_fallback_used", "full_step_residual_norm",
+                "full_step_residual_reduction_ratio",
+            ):
+                value = entry.get(key)
+                if isinstance(value, (float, np.floating)):
+                    summary[key] = _finite_or_none(float(value))
+                elif value is not None:
+                    summary[key] = value
+            history_tail.append(summary)
         rollback = (
             np.array_equal(result.state.positions, previous.positions)
             and np.array_equal(result.state.rotations, previous.rotations)
@@ -929,9 +949,18 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
                 result.diagnostics.final_relative_residual
             ),
             "roundoff_fallback_acceptances": len(fallback_entries),
+            "roundoff_fallback_step_lengths": [
+                _finite_or_none(float(entry["step_length"]))
+                for entry in fallback_entries
+                if entry.get("step_length") is not None
+            ],
             "roundoff_residual_merit_rejections": mode_counts.get(
                 "roundoff_residual_merit_rejected", 0
             ),
+            "terminal_acceptance_mode": (
+                history[-1].get("acceptance_mode") if history else None
+            ),
+            "iteration_history_tail": history_tail,
             "acceptance_mode_counts": mode_counts,
             "objective_roundoff_estimate_min": min(estimates) if estimates else None,
             "objective_roundoff_estimate_max": max(estimates) if estimates else None,
