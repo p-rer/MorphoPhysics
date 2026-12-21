@@ -695,6 +695,10 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         trust_region = implicit_euler_exact_trust_region_reference_step(
             rod, state, mass, dt, gravity=GRAVITY, options=options
         )
+        residual_trust_region = implicit_euler_exact_trust_region_reference_step(
+            rod, state, mass, dt, gravity=GRAVITY, options=options,
+            merit_mode="residual",
+        )
         rest_length = float(np.sum(rod.rest_lengths))
 
         def difference(left: RodStepResult, right: RodStepResult):
@@ -719,9 +723,19 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "gauss_newton": outcome(gauss_newton, state),
             "exact_newton": outcome(exact_newton, state),
             "exact_hessian_trust_region": outcome(trust_region, state),
+            "exact_residual_trust_region": outcome(residual_trust_region, state),
             "exact_newton_vs_gauss_newton": difference(exact_newton, gauss_newton),
             "trust_region_vs_gauss_newton": difference(trust_region, gauss_newton),
             "trust_region_vs_exact_newton": difference(trust_region, exact_newton),
+            "residual_trust_region_vs_gauss_newton": difference(
+                residual_trust_region, gauss_newton
+            ),
+            "residual_trust_region_vs_exact_newton": difference(
+                residual_trust_region, exact_newton
+            ),
+            "residual_trust_region_vs_objective_trust_region": difference(
+                residual_trust_region, trust_region
+            ),
         })
 
     return {
@@ -732,6 +746,12 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "same discrete geometry, initial state, mass scaling, stiffness scaling, "
             "gravity, timestep, and nonlinear stopping tolerances across methods"
         ),
+        "globalization_methods": {
+            "gauss_newton": "objective Armijo with roundoff-limited residual-merit fallback",
+            "exact_newton": "squared-residual merit Armijo with exact objective Hessian",
+            "objective_trust_region": "exact objective quadratic model with actual/predicted objective reduction",
+            "residual_trust_region": "exact residual-Jacobian least-squares model with actual/predicted squared-residual reduction",
+        },
         "interpretation": (
             "diagnostic comparison only; solver discrepancies are not errors against "
             "an exact physical trajectory, and the synthetic stress parameters are "
