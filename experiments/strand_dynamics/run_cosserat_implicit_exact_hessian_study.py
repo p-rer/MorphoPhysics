@@ -1063,10 +1063,40 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             "step_records": step_records,
         })
 
+    backtracked_fallback_step_lengths = [
+        step_length
+        for record in records
+        for step in record["step_records"]
+        for step_length in step["roundoff_fallback_step_lengths"]
+        if step_length < 1.0
+    ]
+    if not backtracked_fallback_step_lengths:
+        raise AssertionError(
+            "fallback matrix no longer exercises a backtracked roundoff fallback"
+        )
+    targeted_backtracked_case = next(
+        record for record in records
+        if (
+            record["geometry"] == "helical_twisted"
+            and record["stiffness_scale"] == 1e5
+            and record["mass_scale"] == 2.0
+            and record["density_gradient"] == 0.5
+            and record["requested_final_time"] == 0.05
+        )
+    )
+    if targeted_backtracked_case["steps_completed"] != targeted_backtracked_case["steps_requested"]:
+        raise AssertionError(
+            "targeted helical/twisted backtracked-fallback trajectory did not "
+            "complete its requested contact-free horizon"
+        )
+
     return {
         "case_count": len(records),
         "dt": dt,
         "iteration_budget_per_step": options.max_iterations,
+        "backtracked_fallback_event_count": len(backtracked_fallback_step_lengths),
+        "backtracked_fallback_step_lengths": backtracked_fallback_step_lengths,
+        "targeted_backtracked_case_completed": True,
         "matrix_type": "targeted multi-step screening set; not a full factorial design",
         "fallback_definition": (
             "accepted residual-merit fallback is counted only when the objective "
