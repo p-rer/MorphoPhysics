@@ -85,12 +85,17 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
         hessian = np.asarray(exact["hessian"], dtype=np.float64)
         eigenvalues, eigenvectors = np.linalg.eigh(hessian)
         self.assertLess(float(eigenvalues[0]), 0.0)
+        spectral_scale = max(1.0, float(np.linalg.norm(hessian, ord=2)))
+        spectral_tolerance = 100.0 * np.finfo(np.float64).eps * spectral_scale
+        shifted_eigenvalues = eigenvalues - eigenvalues[0]
+        minimum_eigenspace = eigenvectors[:, shifted_eigenvalues <= spectral_tolerance]
+        self.assertGreater(minimum_eigenspace.shape[1], 0)
         spectral_gap = float(eigenvalues[-1] - eigenvalues[0])
         self.assertGreater(spectral_gap, 0.0)
 
-        # Construct a nonzero residual orthogonal to the minimum-eigenvalue
-        # eigenspace. The regular shifted solution then lies strictly inside
-        # the radius, so the global quadratic minimizer is a hard case.
+        # A residual orthogonal to the complete minimum-eigenvalue eigenspace
+        # makes the regular shifted solution interior; the missing norm is
+        # supplied along a minimum-curvature direction by the hard case.
         target_residual = (
             0.1 * radius * spectral_gap * eigenvectors[:, -1]
         )
@@ -100,9 +105,8 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
             - target_residual.reshape(3, 6) / coordinate_scale[None, :]
         ) / dt**2
 
-        # Correct the minimum-eigenspace component after force assembly to
-        # account for finite-precision cancellation in the residual formula.
-        minimum_mode = eigenvectors[:, 0]
+        # Remove the complete minimum-eigenspace projection after force
+        # assembly, accounting for floating-point cancellation.
         for _ in range(4):
             assembled = assemble_exact_implicit_euler_hessian(
                 rod,
@@ -114,17 +118,32 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
                 increment=zero_increment,
             )
             residual = np.asarray(assembled["residual"], dtype=np.float64).reshape(-1)
-            projection = float(np.dot(minimum_mode, residual))
+            projection = minimum_eigenspace.T @ residual
             tolerance = (
                 100.0 * np.finfo(np.float64).eps
                 * max(1.0, float(np.linalg.norm(residual)))
             )
-            if abs(projection) <= tolerance:
+            if float(np.linalg.norm(projection)) <= tolerance:
                 break
+            correction = minimum_eigenspace @ projection
             external_force += (
-                projection * minimum_mode.reshape(3, 6)
-                / coordinate_scale[None, :]
+                correction.reshape(3, 6) / coordinate_scale[None, :]
             ) / dt**2
+
+        final_system = assemble_exact_implicit_euler_hessian(
+            rod,
+            state,
+            mass,
+            dt,
+            external_force=external_force,
+            options=options,
+            increment=zero_increment,
+        )
+        final_residual = np.asarray(final_system["residual"], dtype=np.float64).reshape(-1)
+        self.assertLessEqual(
+            float(np.linalg.norm(minimum_eigenspace.T @ final_residual)),
+            1e-10 * max(1.0, float(np.linalg.norm(final_residual))),
+        )
 
         result = implicit_euler_exact_trust_region_reference_step(
             rod,
