@@ -45,7 +45,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
             for dt in (0.00025, 0.0005):
                 for geometry in ("curved", "twisted"):
                     for mass_gradient in (-0.5, 0.0, 0.5):
-                            with self.subTest(
+                        with self.subTest(
                             dt=dt,
                             node_count=node_count,
                             geometry=geometry,
