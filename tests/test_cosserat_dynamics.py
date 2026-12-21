@@ -979,3 +979,53 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
+    def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
+        cases = (
+            (3, False, 1.0, 2e-4),
+            (5, True, 1e3, 1e-5),
+            (9, True, 1e5, 2e-6),
+        )
+        for node_count, curved, stiffness, amplitude in cases:
+            with self.subTest(
+                node_count=node_count, curved=curved,
+                stiffness=stiffness, amplitude=amplitude,
+            ):
+                rod = make_rod(
+                    node_count, curvature=curved, stiffness=stiffness
+                )
+                mass = make_mass(rod)
+                state = make_state(rod, velocity_scale=0.2, perturb=True)
+                increment = np.zeros((node_count, 6), dtype=np.float64)
+                parameter = np.linspace(0.0, 1.0, node_count)
+                increment[1:, 0] = amplitude * parameter[1:]
+                increment[1:, 4] = -0.3 * amplitude * parameter[1:]
+                system = assemble_implicit_euler_newton_system(
+                    rod,
+                    state,
+                    mass,
+                    1.0 / 120.0,
+                    gravity=np.array((0.0, 0.0, -9.81)),
+                    options=ImplicitEulerOptions(fixed_nodes=(0,)),
+                    increment=increment,
+                )
+                objective = float(system["objective"])
+                reference = float(system["objective_fsum_reference"])
+                accumulation_error = float(
+                    system["objective_accumulation_abs_error"]
+                )
+                estimate = float(system["objective_roundoff_estimate"])
+                self.assertTrue(np.isfinite(reference))
+                self.assertTrue(np.isfinite(accumulation_error))
+                self.assertTrue(np.isfinite(estimate))
+                self.assertGreaterEqual(accumulation_error, 0.0)
+                self.assertGreaterEqual(estimate, 0.0)
+                self.assertEqual(
+                    accumulation_error, abs(objective - reference)
+                )
+                self.assertLessEqual(
+                    accumulation_error,
+                    estimate + 8.0 * np.spacing(max(abs(objective), abs(reference), 1e-300)),
+                )
+
