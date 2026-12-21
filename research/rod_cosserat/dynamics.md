@@ -184,9 +184,10 @@ when alpha,beta are non-negative and K_GN is positive semidefinite. R_E is
 the finite-increment elastic work defect; it is not a material damping term.
 I_update accounts for the difference between the frozen rotational inertia
 used by the residual and the final-orientation inertia used to report physical
-kinetic energy. It can have either sign. The right-hand side is the work of
-the remaining nonlinear residual and vanishes only for an exactly solved
-nonlinear system.
+kinetic energy. It can have either sign. The right-hand side is the work of the remaining nonlinear residual. It is
+zero for an exactly solved nonlinear system, but can also vanish when a
+nonzero residual is orthogonal to the increment; it is therefore not a
+residual-norm convergence certificate.
 
 For fixed nodes, increments and velocities are zero, so their contributions
 to this identity vanish; external reactions are not reconstructed. This
