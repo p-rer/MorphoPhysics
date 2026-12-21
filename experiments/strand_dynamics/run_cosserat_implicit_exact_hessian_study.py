@@ -21,6 +21,9 @@ from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     assemble_exact_implicit_euler_hessian,
     implicit_euler_exact_newton_reference_step,
 )
+from experiments.strand_dynamics.cosserat_implicit_trust_region import (
+    implicit_euler_exact_trust_region_reference_step,
+)
 from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
     so3_exp,
@@ -139,6 +142,51 @@ def _diagnostics(
             result.diagnostics.external_work_estimate
         ),
     }
+
+def _trust_region_diagnostics(
+    result: RodStepResult,
+    timing_samples: list[float],
+) -> dict[str, Any]:
+    diagnostics = _diagnostics(result, timing_samples)
+    history = result.diagnostics.iteration_history
+    ratios = [
+        float(entry["reduction_ratio"])
+        for entry in history
+        if entry.get("reduction_ratio") is not None
+        and math.isfinite(float(entry["reduction_ratio"]))
+    ]
+    radii = [
+        float(entry[key])
+        for entry in history
+        for key in ("radius_before", "radius_after")
+        if entry.get(key) is not None
+        and math.isfinite(float(entry[key]))
+    ]
+    diagnostics.update({
+        "accepted_steps": sum(entry.get("status") == "accepted" for entry in history),
+        "rejected_steps": sum(entry.get("status") == "rejected" for entry in history),
+        "hard_case_steps": sum(bool(entry.get("hard_case")) for entry in history),
+        "minimum_reduction_ratio": min(ratios) if ratios else None,
+        "minimum_radius": min(radii) if radii else None,
+        "final_radius": (
+            float(history[-1]["radius_after"])
+            if history and history[-1].get("radius_after") is not None
+            else float(history[-1]["radius"])
+            if history and history[-1].get("radius") is not None
+            else None
+        ),
+        "iteration_history": [
+            {
+                key: _finite_or_none(value)
+                if isinstance(value, (float, np.floating))
+                else value
+                for key, value in entry.items()
+            }
+            for entry in history
+        ],
+    })
+    return diagnostics
+
 
 def _coupled_case(node_count: int, dt: float, seed: int):
     values = build_coupled_variable_density_system(
@@ -493,36 +541,52 @@ def run_study(
                 rod, state, mass, dt, gravity=GRAVITY, options=options
             )
 
+        def run_trust_region() -> RodStepResult:
+            return implicit_euler_exact_trust_region_reference_step(
+                rod, state, mass, dt, gravity=GRAVITY, options=options
+            )
+
         warmup_gauss_newton = run_gauss_newton()
         warmup_exact_newton = run_exact_newton()
-        gauss_newton_samples: list[float] = []
-        exact_newton_samples: list[float] = []
-        gauss_newton_results: list[RodStepResult] = []
-        exact_newton_results: list[RodStepResult] = []
+        warmup_trust_region = run_trust_region()
+        samples: dict[str, list[float]] = {
+            "gauss_newton": [], "exact_newton": [], "exact_hessian_trust_region": []
+        }
+        results: dict[str, list[RodStepResult]] = {
+            "gauss_newton": [], "exact_newton": [], "exact_hessian_trust_region": []
+        }
+        runners = (
+            ("gauss_newton", run_gauss_newton),
+            ("exact_newton", run_exact_newton),
+            ("exact_hessian_trust_region", run_trust_region),
+        )
         for repeat in range(repeats):
-            ordered = (
-                (("gauss_newton", run_gauss_newton), ("exact_newton", run_exact_newton))
-                if repeat % 2 == 0
-                else (("exact_newton", run_exact_newton), ("gauss_newton", run_gauss_newton))
-            )
+            ordered = runners if repeat % 2 == 0 else tuple(reversed(runners))
             for method, run in ordered:
                 start = time.perf_counter()
                 result = run()
                 elapsed = time.perf_counter() - start
-                if method == "gauss_newton":
-                    gauss_newton_samples.append(elapsed)
-                    gauss_newton_results.append(result)
-                else:
-                    exact_newton_samples.append(elapsed)
-                    exact_newton_results.append(result)
+                samples[method].append(elapsed)
+                results[method].append(result)
 
-        gauss_newton = gauss_newton_results[-1]
-        exact_newton = exact_newton_results[-1]
+        gauss_newton = results["gauss_newton"][-1]
+        exact_newton = results["exact_newton"][-1]
+        trust_region = results["exact_hessian_trust_region"][-1]
         rest_length = float(np.sum(rod.rest_lengths))
         comparison = None
         if gauss_newton.success and exact_newton.success:
             comparison = _state_difference(
                 gauss_newton.state, exact_newton.state, rest_length
+            )
+        trust_region_comparison = None
+        if trust_region.success and gauss_newton.success:
+            trust_region_comparison = _state_difference(
+                gauss_newton.state, trust_region.state, rest_length
+            )
+        exact_vs_trust_region = None
+        if trust_region.success and exact_newton.success:
+            exact_vs_trust_region = _state_difference(
+                exact_newton.state, trust_region.state, rest_length
             )
         records.append({
             "case": name,
@@ -531,14 +595,20 @@ def run_study(
             "warmup": {
                 "gauss_newton_success": warmup_gauss_newton.success,
                 "exact_newton_success": warmup_exact_newton.success,
+                "exact_hessian_trust_region_success": warmup_trust_region.success,
             },
             "gauss_newton": _diagnostics(
-                gauss_newton, gauss_newton_samples
+                gauss_newton, samples["gauss_newton"]
             ),
             "exact_newton": _diagnostics(
-                exact_newton, exact_newton_samples
+                exact_newton, samples["exact_newton"]
+            ),
+            "exact_hessian_trust_region": _trust_region_diagnostics(
+                trust_region, samples["exact_hessian_trust_region"]
             ),
             "exact_vs_gauss_newton_final_state_difference": comparison,
+            "trust_region_vs_gauss_newton_final_state_difference": trust_region_comparison,
+            "trust_region_vs_exact_newton_final_state_difference": exact_vs_trust_region,
         })
     curvature_probe = _indefinite_curvature_probe()
     return {
@@ -553,6 +623,8 @@ def run_study(
             "same_stopping_tolerances": True,
             "gauss_newton_globalization": "objective Armijo with roundoff-limited residual-merit fallback",
             "exact_newton_globalization": "squared nonlinear-residual merit Armijo backtracking",
+            "exact_hessian_trust_region_globalization": "exact objective quadratic model with actual/predicted reduction",
+            "exact_hessian_trust_region_subproblem": "dense symmetric eigendecomposition; indefinite hard case supported",
             "gauss_newton_linear_solver": "block-tridiagonal SPD LDLT",
             "exact_newton_linear_solver": "dense general direct solve; no SPD assumption or regularization",
             "warmup_runs_per_method": 1,
@@ -566,8 +638,10 @@ def run_study(
         "failure_count": sum(
             int(not item["gauss_newton"]["success"])
             + int(not item["exact_newton"]["success"])
+            + int(not item["exact_hessian_trust_region"]["success"])
             + int(not item["warmup"]["gauss_newton_success"])
             + int(not item["warmup"]["exact_newton_success"])
+            + int(not item["warmup"]["exact_hessian_trust_region_success"])
             for item in records
         ),
         "cases": records,
@@ -606,8 +680,14 @@ def main() -> None:
                 "exact_iterations": entry["exact_newton"]["iterations"],
                 "gn_seconds_median": entry["gauss_newton"]["wall_seconds_median"],
                 "exact_seconds_median": entry["exact_newton"]["wall_seconds_median"],
+                "trust_region_status": entry["exact_hessian_trust_region"]["status"],
+                "trust_region_iterations": entry["exact_hessian_trust_region"]["iterations"],
+                "trust_region_seconds_median": entry["exact_hessian_trust_region"]["wall_seconds_median"],
+                "trust_region_rejected_steps": entry["exact_hessian_trust_region"]["rejected_steps"],
+                "trust_region_min_eigenvalue": entry["exact_hessian_trust_region"]["minimum_exact_hessian_eigenvalue"],
                 "exact_min_eigenvalue": entry["exact_newton"]["minimum_exact_hessian_eigenvalue"],
                 "state_difference": entry["exact_vs_gauss_newton_final_state_difference"],
+                "trust_region_state_difference": entry["trust_region_vs_gauss_newton_final_state_difference"],
             }
             for entry in result["cases"]
         ],
