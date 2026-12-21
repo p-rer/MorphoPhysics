@@ -871,9 +871,11 @@ def run_study(
             "trust_region_vs_exact_newton_final_state_difference": exact_vs_trust_region,
         })
     curvature_probe = _indefinite_curvature_probe()
+    globalization_parameter_matrix = _globalization_parameter_matrix()
     return {
         "study": "primary_force_form_implicit_euler_gauss_newton_exact_newton_and_exact_hessian_trust_region",
         "curvature_probe": curvature_probe,
+        "globalization_parameter_matrix": globalization_parameter_matrix,
         "methodology": {
             "same_discrete_rod": True,
             "same_initial_state": True,
@@ -885,6 +887,10 @@ def run_study(
             "exact_newton_globalization": "squared nonlinear-residual merit Armijo backtracking",
             "exact_hessian_trust_region_globalization": "exact objective quadratic model with actual/predicted reduction",
             "exact_hessian_trust_region_subproblem": "dense symmetric eigendecomposition; indefinite hard case supported",
+            "globalization_parameter_matrix": (
+                "six targeted cases spanning curved/helical-twisted rest geometries, "
+                "deformation amplitudes, stiffness-to-mass scales, and time steps"
+            ),
             "gauss_newton_linear_solver": "block-tridiagonal SPD LDLT",
             "exact_newton_linear_solver": "dense general direct solve; no SPD assumption or regularization",
             "warmup_runs_per_method": 1,
