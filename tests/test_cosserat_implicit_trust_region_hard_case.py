@@ -90,14 +90,14 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
         shifted_eigenvalues = eigenvalues - eigenvalues[0]
         minimum_eigenspace = eigenvectors[:, shifted_eigenvalues <= spectral_tolerance]
         self.assertGreater(minimum_eigenspace.shape[1], 0)
+        self.assertGreater(float(shifted_eigenvalues[-1]), spectral_tolerance)
         spectral_gap = float(eigenvalues[-1] - eigenvalues[0])
         self.assertGreater(spectral_gap, 0.0)
 
-        # A residual orthogonal to the complete minimum-eigenvalue eigenspace
-        # makes the regular shifted solution interior; the missing norm is
-        # supplied along a minimum-curvature direction by the hard case.
+        # Keep the regular shifted solution strictly inside the radius while
+        # leaving a large numerical margin for the hard-case null projection.
         target_residual = (
-            0.1 * radius * spectral_gap * eigenvectors[:, -1]
+            0.8 * radius * spectral_gap * eigenvectors[:, -1]
         )
         coordinate_scale = np.asarray(base["coordinate_scale"], dtype=np.float64)
         external_force = (
@@ -107,7 +107,7 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
 
         # Remove the complete minimum-eigenspace projection after force
         # assembly, accounting for floating-point cancellation.
-        for _ in range(4):
+        for _ in range(8):
             assembled = assemble_exact_implicit_euler_hessian(
                 rod,
                 state,
@@ -140,10 +140,18 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
             increment=zero_increment,
         )
         final_residual = np.asarray(final_system["residual"], dtype=np.float64).reshape(-1)
-        self.assertLessEqual(
-            float(np.linalg.norm(minimum_eigenspace.T @ final_residual)),
-            1e-10 * max(1.0, float(np.linalg.norm(final_residual))),
+        null_projection_norm = float(np.linalg.norm(minimum_eigenspace.T @ final_residual))
+        null_projection_tolerance = (
+            100.0 * np.finfo(np.float64).eps
+            * max(1.0, float(np.linalg.norm(final_residual)))
         )
+        self.assertLessEqual(null_projection_norm, null_projection_tolerance)
+        regular_mask = shifted_eigenvalues > spectral_tolerance
+        regular_coordinates = (
+            eigenvectors[:, regular_mask].T @ final_residual
+        ) / shifted_eigenvalues[regular_mask]
+        regular_step_norm = float(np.linalg.norm(regular_coordinates))
+        self.assertLess(regular_step_norm, radius)
 
         result = implicit_euler_exact_trust_region_reference_step(
             rod,
