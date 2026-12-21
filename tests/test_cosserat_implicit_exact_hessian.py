@@ -286,6 +286,45 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         )
         self.assertEqual(result.state.time, state.time)
 
+    def test_trust_region_chart_failure_exhausts_radius_and_rolls_back(self):
+        state = self.state.copy()
+        state.linear_velocities[:] = 0.0
+        state.angular_velocities[:] = 0.0
+        state.angular_velocities[1, 0] = 1000.0
+        options = ImplicitEulerOptions(
+            max_iterations=5,
+            rotation_chart_limit=1e-4,
+        )
+        result = implicit_euler_exact_trust_region_reference_step(
+            self.rod,
+            state,
+            self.mass,
+            self.dt,
+            options=options,
+            initial_radius=100.0,
+            maximum_radius=100.0,
+            minimum_radius=99.0,
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(
+            result.diagnostics.status, "trust_region_radius_exhausted"
+        )
+        self.assertEqual(
+            result.diagnostics.iteration_history[-1]["status"], "rejected"
+        )
+        self.assertEqual(
+            result.diagnostics.iteration_history[-1]["radius_after"], 99.0
+        )
+        np.testing.assert_array_equal(result.state.positions, state.positions)
+        np.testing.assert_array_equal(result.state.rotations, state.rotations)
+        np.testing.assert_array_equal(
+            result.state.linear_velocities, state.linear_velocities
+        )
+        np.testing.assert_array_equal(
+            result.state.angular_velocities, state.angular_velocities
+        )
+        self.assertEqual(result.state.time, state.time)
+
     def test_primary_exact_objective_hessian_can_be_indefinite_under_stiff_deformation(self):
         parameter = np.linspace(0.0, 0.8, 3)
         rest_positions = np.column_stack((
