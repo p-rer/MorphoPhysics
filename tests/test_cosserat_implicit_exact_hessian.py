@@ -17,6 +17,9 @@ from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     assemble_exact_implicit_euler_hessian,
     implicit_euler_exact_newton_reference_step,
 )
+from experiments.strand_dynamics.cosserat_implicit_trust_region import (
+    implicit_euler_exact_trust_region_reference_step,
+)
 from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
     so3_exp,
@@ -210,6 +213,48 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             if entry["status"] == "accepted":
                 self.assertLess(entry["merit_directional_derivative"], 0.0)
                 self.assertGreater(entry["line_search_trials"], 0)
+
+    def test_exact_hessian_trust_region_matches_gauss_newton_solution(self):
+        options = ImplicitEulerOptions(
+            max_iterations=40,
+            relative_tolerance=2e-11,
+            absolute_tolerance=1e-13,
+            mass_damping=0.35,
+            stiffness_damping=0.0002,
+        )
+        gravity = np.array((0.0, -9.81, 0.0))
+        gauss_newton = implicit_euler_step(
+            self.rod, self.state, self.mass, self.dt,
+            gravity=gravity, options=options,
+        )
+        trust_region = implicit_euler_exact_trust_region_reference_step(
+            self.rod, self.state, self.mass, self.dt,
+            gravity=gravity, options=options,
+        )
+        self.assertTrue(gauss_newton.success, gauss_newton.diagnostics.status)
+        self.assertTrue(trust_region.success, trust_region.diagnostics.status)
+        self.assertLessEqual(
+            trust_region.diagnostics.final_relative_residual, 2e-11
+        )
+        accepted = [
+            entry for entry in trust_region.diagnostics.iteration_history
+            if entry["status"] == "accepted"
+        ]
+        self.assertTrue(accepted)
+        for entry in accepted:
+            self.assertGreater(entry["actual_reduction"], 0.0)
+            self.assertGreater(entry["predicted_reduction"], 0.0)
+            self.assertGreater(entry["reduction_ratio"], 0.1)
+        np.testing.assert_allclose(
+            trust_region.state.positions, gauss_newton.state.positions,
+            rtol=3e-7, atol=3e-9,
+        )
+        for node in range(len(self.rest_positions)):
+            relative_rotation = (
+                gauss_newton.state.rotations[node].T
+                @ trust_region.state.rotations[node]
+            )
+            self.assertLess(float(np.linalg.norm(so3_log(relative_rotation))), 3e-6)
 
     def test_exact_newton_chart_failure_rolls_back_complete_state(self):
         state = self.state.copy()
