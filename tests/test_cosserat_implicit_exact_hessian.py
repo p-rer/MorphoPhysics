@@ -117,6 +117,15 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             increment=self.increment,
         )["hessian"]
         reference = self._system(self.increment)
+        np.testing.assert_allclose(
+            assemble_exact_implicit_euler_hessian(
+                self.rod, self.state, self.mass, self.dt,
+                gravity=np.array((0.0, -9.81, 0.0)),
+                options=self.options, increment=self.increment,
+            )["objective"],
+            reference["objective"],
+            rtol=1e-13, atol=1e-13,
+        )
         coordinate_scale = np.tile(reference["coordinate_scale"], len(self.rest_positions))
         numerical = np.empty_like(exact)
         base = self.increment.reshape(-1)
