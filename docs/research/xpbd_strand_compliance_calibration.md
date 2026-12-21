@@ -2,11 +2,11 @@
 
 ## Reference method and scope
 
-The solver in \`experiments/strand_dynamics/strand.py\` is an XPBD point-mass
+The solver in `experiments/strand_dynamics/strand.py` is an XPBD point-mass
 strand with distance constraints for stretch and vector second-difference
 constraints for bending. Its compliant-constraint update follows the XPBD
 formulation of Macklin, Müller, and Chentanez (2016), recorded as
-\`macklin2016xpbd\` in \`research/rod_cosserat/references.bib\`.
+`macklin2016xpbd` in `research/rod_cosserat/references.bib`.
 
 This is a separate real-time reference model. It is not the dynamic Cosserat
 rod model: particles have translational point masses only, and the bend
@@ -72,7 +72,7 @@ half an adjacent segment to each endpoint and a full segment to interior
 nodes; their sum is \(L\). The XPBD experiment therefore does not change total
 mass merely by changing node count.
 
-\`run_xpbd_resolution_study.py\` measures:
+`run_xpbd_resolution_study.py` measures:
 - mesh-dependent versus fixed-reference compliance;
 - time-step, substep, and iteration-count sensitivity;
 - trajectory error against a finer discrete reference;
