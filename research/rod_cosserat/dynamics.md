@@ -197,3 +197,40 @@ does not establish physical energy conservation. The regression
 `test_discrete_energy_balance_separates_algorithmic_and_inertia_terms`
 evaluates every term independently and compares the decomposition with the
 assembled, coordinate-scaled nonlinear residual work.
+
+
+## Expanded Python/C++ trajectory correspondence
+
+The PR native-verification workflow exports 20 matched Newton-system fixtures.
+It compares native C++ diagonal/lower blocks, right-hand side, and block-LDLT
+solution against the Python assembly and dense reference. The latest expanded
+matrix contains nine multi-step trajectory fixtures:
+
+- Three seeded baseline cases spanning 3, 5, and 8 nodes and two time steps.
+- A 9-node helical case with off-diagonal sectional stiffness and linearly
+  varying density.
+- A 7-node high-curvature, negatively twisted-rest case with decreasing density.
+- A 7-node straight-rest limiting case with uniform density.
+- An 8-node twisted-rest case with positive density gradient.
+- A 9-node case with both the root and a deformed interior node fixed. The
+  interior constraint splits the reduced free-node path; the inter-segment
+  lower block is exactly zero.
+- The 33-node foundation trajectory advanced for eight steps.
+
+At every trajectory step, C++ state and selected diagnostics are compared with
+the Python reference. The interior-anchor reference additionally asserts that
+fixed positions and orientations remain unchanged and fixed-node velocities
+remain zero. Two failure fixtures separately compare chart-boundary line-search
+failure and nonlinear iteration-limit failure, requiring exact preservation
+of positions, rotations, linear/angular velocities, and time.
+
+At PR head
+`6be69d95c3b6ece8c2e45f0ff9ba5a97ec50f956`, C++ PR checks passed the Release
+build, all CTest targets, 20 native assembly/block-solve comparisons, all nine
+multi-step trajectories, and both rollback fixtures. The native/Python relative
+assembly errors in the added interior-anchor case were approximately
+`1.2e-16` (diagonal blocks), `1.6e-16` (lower blocks),
+`2.0e-14` (right-hand side), and `2.7e-15` (dense-reference solution).
+These are observed discrepancies for this test matrix, not general error
+bounds. The matrix broadens tested fixed-node and geometry families but does
+not establish parity for arbitrary rods, materials, or time steps.
