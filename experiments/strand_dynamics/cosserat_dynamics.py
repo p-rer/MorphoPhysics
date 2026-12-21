@@ -966,9 +966,10 @@ def implicit_euler_step(
                     residual_merit_bound = (
                         1.0 - solver_options.armijo * step_length
                     ) * residual_norm
-                    full_step_objective = candidate_objective
-                    full_step_residual_norm = candidate_residual_norm
-                    full_step_relative_residual = candidate_relative_residual
+                    if line_search_trials_this_iteration == 1:
+                        full_step_objective = candidate_objective
+                        full_step_residual_norm = candidate_residual_norm
+                        full_step_relative_residual = candidate_relative_residual
                     candidate_residual_norm_for_history = candidate_residual_norm
                     candidate_relative_residual_for_history = candidate_relative_residual
                     armijo_required_reduction = (
