@@ -15,7 +15,9 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodMassProperties,
     RodStepResult,
     assemble_implicit_euler_newton_system,
+    circular_section_properties,
     implicit_euler_step,
+    lumped_mass_properties_variable_density,
 )
 from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     assemble_exact_implicit_euler_hessian,
@@ -790,6 +792,261 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "diagnostic comparison only; solver discrepancies are not errors against "
             "an exact physical trajectory, and the synthetic stress parameters are "
             "not calibrated material data"
+        ),
+        "cases": records,
+    }
+
+
+def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
+    """Probe roundoff-limited line-search behavior across dynamic rod families."""
+    parameter = np.linspace(0.0, 0.8, 3)
+    curved_rest_positions = np.column_stack((
+        0.25 * np.cos(parameter),
+        0.25 * np.sin(parameter),
+        0.1 * parameter,
+    ))
+    curved_rest_rotations = np.stack([
+        so3_exp(np.array((0.04 * i, -0.025 * i, 0.03 * i)))
+        for i in range(len(parameter))
+    ])
+    shear_unit = np.array((
+        (3.0, 0.2, 0.0),
+        (0.2, 2.0, 0.1),
+        (0.0, 0.1, 1.5),
+    ))
+    curvature_unit = np.array((
+        (2.5, 0.1, 0.0),
+        (0.1, 1.8, 0.15),
+        (0.0, 0.15, 2.2),
+    ))
+    curved_rod = DiscreteCosseratRod(
+        curved_rest_positions,
+        curved_rest_rotations,
+        shear_stiffness=shear_unit,
+        curvature_stiffness=curvature_unit,
+    )
+    curved_positions = curved_rest_positions.copy()
+    curved_positions[1] += np.array((0.045, -0.028, 0.021))
+    curved_positions[2] += np.array((-0.018, 0.012, 0.009))
+    curved_rotations = curved_rest_rotations.copy()
+    curved_rotations[1] = (
+        so3_exp(np.array((0.11, -0.075, 0.06))) @ curved_rotations[1]
+    )
+    curved_rotations[2] = (
+        so3_exp(np.array((-0.065, 0.09, 0.08))) @ curved_rotations[2]
+    )
+    curved_state = RodDynamicState(
+        curved_positions,
+        curved_rotations,
+        np.column_stack((
+            0.04 * np.sin(parameter),
+            0.03 * np.cos(parameter),
+            0.02 * parameter,
+        )),
+        np.column_stack((
+            0.1 * parameter,
+            -0.05 * parameter,
+            0.08 * parameter,
+        )),
+        0.0,
+    )
+    helical_rod, _, helical_state = _coupled_case(5, 0.01, 1741)
+    base_cases = {
+        "curved": (curved_rod, curved_state),
+        "helical_twisted": (helical_rod, helical_state),
+    }
+    specifications = (
+        ("curved", 0.5, 0.0, 1e5, 1.0, -0.5, 0.05),
+        ("curved", 1.0, 1.0, 1e7, 0.5, 0.5, 0.1),
+        ("curved", 0.5, 1.0, 1e7, 2.0, -0.5, 0.05),
+        ("helical_twisted", 0.5, 0.0, 1e5, 2.0, 0.5, 0.05),
+        ("helical_twisted", 1.0, 1.0, 1e7, 1.0, -0.5, 0.1),
+        ("helical_twisted", 0.5, 1.0, 1e7, 0.5, 0.5, 0.05),
+    )
+    dt = 0.01
+    options = ImplicitEulerOptions(
+        max_iterations=35,
+        relative_tolerance=2e-9,
+        absolute_tolerance=1e-14,
+        mass_damping=0.03,
+        stiffness_damping=0.001,
+        fixed_nodes=(),
+    )
+    cross_section_area, second_moments = circular_section_properties(0.1)
+
+    def summarize_step(result: RodStepResult, previous: RodDynamicState):
+        history = result.diagnostics.iteration_history
+        mode_counts: dict[str, int] = {}
+        for entry in history:
+            mode = entry.get("acceptance_mode")
+            if mode is not None:
+                mode_counts[str(mode)] = mode_counts.get(str(mode), 0) + 1
+        fallback_entries = [
+            entry for entry in history if entry.get("roundoff_fallback_used")
+        ]
+        estimates = [
+            float(entry["objective_roundoff_estimate"])
+            for entry in history
+            if entry.get("objective_roundoff_estimate") is not None
+            and np.isfinite(float(entry["objective_roundoff_estimate"]))
+        ]
+        predicted_ratios = [
+            float(entry["predicted_reduction_over_objective_roundoff_estimate"])
+            for entry in history
+            if entry.get("predicted_reduction_over_objective_roundoff_estimate") is not None
+            and np.isfinite(float(
+                entry["predicted_reduction_over_objective_roundoff_estimate"]
+            ))
+        ]
+        condition_numbers = [
+            float(entry["gauss_newton_condition_number"])
+            for entry in history
+            if entry.get("gauss_newton_condition_number") is not None
+            and np.isfinite(float(entry["gauss_newton_condition_number"]))
+        ]
+        rollback = (
+            np.array_equal(result.state.positions, previous.positions)
+            and np.array_equal(result.state.rotations, previous.rotations)
+            and np.array_equal(
+                result.state.linear_velocities, previous.linear_velocities
+            )
+            and np.array_equal(
+                result.state.angular_velocities, previous.angular_velocities
+            )
+            and result.state.time == previous.time
+        )
+        return {
+            "success": result.success,
+            "status": result.diagnostics.status,
+            "iterations": result.diagnostics.iterations,
+            "initial_residual": _finite_or_none(
+                result.diagnostics.initial_residual
+            ),
+            "final_residual": _finite_or_none(
+                result.diagnostics.final_residual
+            ),
+            "final_relative_residual": _finite_or_none(
+                result.diagnostics.final_relative_residual
+            ),
+            "roundoff_fallback_acceptances": len(fallback_entries),
+            "roundoff_residual_merit_rejections": mode_counts.get(
+                "roundoff_residual_merit_rejected", 0
+            ),
+            "acceptance_mode_counts": mode_counts,
+            "objective_roundoff_estimate_min": min(estimates) if estimates else None,
+            "objective_roundoff_estimate_max": max(estimates) if estimates else None,
+            "minimum_predicted_reduction_over_roundoff_estimate": (
+                min(predicted_ratios) if predicted_ratios else None
+            ),
+            "maximum_gauss_newton_condition_number": (
+                max(condition_numbers) if condition_numbers else None
+            ),
+            "rollback_preserved": rollback if not result.success else None,
+        }
+
+    records: list[dict[str, Any]] = []
+    for (
+        geometry, deformation_scale, velocity_scale, stiffness_scale,
+        mass_scale, density_gradient, final_time,
+    ) in specifications:
+        base_rod, base_state = base_cases[geometry]
+        rod = DiscreteCosseratRod(
+            base_rod.rest_positions,
+            base_rod.rest_rotations,
+            shear_stiffness=stiffness_scale * shear_unit,
+            curvature_stiffness=stiffness_scale * curvature_unit,
+        )
+        positions = rod.rest_positions + deformation_scale * (
+            base_state.positions - rod.rest_positions
+        )
+        rotations = np.stack([
+            so3_exp(
+                deformation_scale
+                * so3_log(
+                    base_state.rotations[node] @ rod.rest_rotations[node].T
+                )
+            ) @ rod.rest_rotations[node]
+            for node in range(len(rod.rest_positions))
+        ])
+        state = RodDynamicState(
+            positions,
+            rotations,
+            velocity_scale * base_state.linear_velocities,
+            velocity_scale * base_state.angular_velocities,
+            base_state.time,
+        )
+        arc_coordinates = np.concatenate((
+            np.array((0.0,)),
+            np.cumsum(rod.rest_lengths),
+        ))
+        total_length = float(arc_coordinates[-1])
+        density_profile = 1.0 + density_gradient * (
+            2.0 * arc_coordinates / total_length - 1.0
+        )
+        nodal_density = 20.0 * mass_scale * density_profile
+        mass = lumped_mass_properties_variable_density(
+            rod,
+            nodal_density=nodal_density,
+            cross_section_area=cross_section_area,
+            second_moments=second_moments,
+        )
+        step_count = int(round(final_time / dt))
+        step_records = []
+        fallback_total = 0
+        failure_count = 0
+        current = state
+        for step_index in range(step_count):
+            result = implicit_euler_step(
+                rod, current, mass, dt, gravity=GRAVITY, options=options
+            )
+            summary = summarize_step(result, current)
+            step_records.append({
+                "step": step_index + 1,
+                "time_before": current.time,
+                "time_after": result.state.time,
+                **summary,
+            })
+            fallback_total += summary["roundoff_fallback_acceptances"]
+            if not result.success:
+                failure_count += 1
+                break
+            current = result.state
+
+        records.append({
+            "geometry": geometry,
+            "nodes": len(rod.rest_positions),
+            "deformation_scale": deformation_scale,
+            "initial_velocity_scale": velocity_scale,
+            "stiffness_scale": stiffness_scale,
+            "mass_scale": mass_scale,
+            "stiffness_to_mass_scale": stiffness_scale / mass_scale,
+            "density_gradient": density_gradient,
+            "dt": dt,
+            "requested_final_time": final_time,
+            "steps_requested": step_count,
+            "steps_completed": len(step_records) - failure_count,
+            "fallback_acceptances": fallback_total,
+            "failed_steps": failure_count,
+            "final_time": current.time,
+            "final_elastic_energy": float(
+                rod.elastic_energy(current.positions, current.rotations)["total"]
+            ),
+            "step_records": step_records,
+        })
+
+    return {
+        "case_count": len(records),
+        "dt": dt,
+        "iteration_budget_per_step": options.max_iterations,
+        "matrix_type": "targeted multi-step screening set; not a full factorial design",
+        "fallback_definition": (
+            "accepted residual-merit fallback is counted only when the objective "
+            "difference is within the combined objective roundoff estimate and "
+            "the candidate residual satisfies the residual-merit bound"
+        ),
+        "error_estimator_interpretation": (
+            "operation-count estimate is empirical and is not a formal bound for "
+            "all floating-point operations or library implementations"
         ),
         "cases": records,
     }
