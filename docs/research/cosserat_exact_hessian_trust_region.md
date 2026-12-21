@@ -131,9 +131,12 @@ into the ordinary-case failure count.
    trust-region behavior on indefinite exact Hessians and near-singular
    tangents. The current ordinary-case study is a baseline, not sufficient
    evidence of robustness in those regimes.
-2. Add deterministic nonlinear trust-region failure/rollback tests for radius
-   exhaustion and candidate chart violations, and an integrated hard-case
-   test that reaches the indefinite quadratic subproblem through the rod step.
+2. The nonlinear rod trust-region reference now has a deterministic
+   candidate-chart rejection/radius-exhaustion test with exact state rollback,
+   and the indefinite-curvature probe exercises the trust-region step at
+   stiffness scales 1e3, 1e5, and 1e7. The remaining integration gap is a
+   constructed nonlinear rod case that specifically reaches the quadratic
+   trust-region hard-case branch.
 3. Inspect true residuals, accepted/rejected candidates, radius history,
    linear algebra cost, and final-state differences. Do not infer a general
    convergence guarantee from a finite parameter sweep.
