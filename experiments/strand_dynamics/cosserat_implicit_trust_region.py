@@ -142,6 +142,13 @@ def implicit_euler_exact_trust_region_reference_step(
             iterations = iteration
             break
 
+        linear_relative_residual = (
+            subproblem.stationarity_norm
+            / max(residual_norm, np.finfo(np.float64).tiny)
+        )
+        maximum_linear_residual = max(
+            maximum_linear_residual, linear_relative_residual
+        )
         model_scale = max(
             1.0,
             residual_norm * subproblem.step_norm,
