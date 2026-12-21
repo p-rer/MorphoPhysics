@@ -107,7 +107,7 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         )
 
     def test_exact_objective_hessian_matches_centered_residual_jacobian(self):
-        exact = assemble_exact_implicit_euler_hessian(
+        exact_assembly = assemble_exact_implicit_euler_hessian(
             self.rod,
             self.state,
             self.mass,
@@ -115,15 +115,11 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             gravity=np.array((0.0, -9.81, 0.0)),
             options=self.options,
             increment=self.increment,
-        )["hessian"]
+        )
+        exact = exact_assembly["hessian"]
         reference = self._system(self.increment)
         np.testing.assert_allclose(
-            assemble_exact_implicit_euler_hessian(
-                self.rod, self.state, self.mass, self.dt,
-                gravity=np.array((0.0, -9.81, 0.0)),
-                options=self.options, increment=self.increment,
-            )["objective"],
-            reference["objective"],
+            exact_assembly["objective"], reference["objective"],
             rtol=1e-13, atol=1e-13,
         )
         coordinate_scale = np.tile(reference["coordinate_scale"], len(self.rest_positions))
