@@ -629,16 +629,38 @@ def _assemble_newton_system(
     scaled_inertial_product = inertial_product * coordinate_scale[None, :]
     diagonal = diagonal * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
     lower = lower * coordinate_scale[None, :, None] * coordinate_scale[None, None, :]
-    energy = rod.elastic_energy(positions, rotations)["total"]
-    inertial_objective_term = 0.5 * float(
-        np.sum(reduced_increment * inertial_product)
-    )
-    rhs_objective_term = -float(
-        np.sum(reduced_increment * reduced_rhs_base)
-    )
+    segment_energy_terms = rod.segment_energies(positions, rotations)
+    shear_energy_terms = np.asarray(segment_energy_terms["shear_stretch"])
+    curvature_energy_terms = np.asarray(segment_energy_terms["bend_twist"])
+    energy = float(np.sum(shear_energy_terms)) + float(np.sum(curvature_energy_terms))
+    inertial_products = 0.5 * reduced_increment * inertial_product
+    rhs_products = -reduced_increment * reduced_rhs_base
+    inertial_objective_term = float(np.sum(inertial_products))
+    rhs_objective_term = float(np.sum(rhs_products))
     elastic_objective_term = dt**2 * energy
     objective = (
         inertial_objective_term + rhs_objective_term + elastic_objective_term
+    )
+    # Independent accurate-summation reference for the already evaluated
+    # scalar terms. This isolates accumulation error; it does not estimate
+    # errors inside the element-energy, matrix-vector, or product evaluations.
+    inertial_objective_fsum = math.fsum(
+        float(value) for value in inertial_products.ravel()
+    )
+    rhs_objective_fsum = math.fsum(
+        float(value) for value in rhs_products.ravel()
+    )
+    elastic_energy_fsum = math.fsum(
+        [*(float(value) for value in shear_energy_terms),
+         *(float(value) for value in curvature_energy_terms)]
+    )
+    objective_fsum_reference = math.fsum((
+        inertial_objective_fsum,
+        rhs_objective_fsum,
+        dt**2 * elastic_energy_fsum,
+    ))
+    objective_accumulation_abs_error = abs(
+        objective - objective_fsum_reference
     )
     objective_component_abs_sum = (
         0.5 * float(np.sum(np.abs(reduced_increment * inertial_product)))
@@ -679,6 +701,8 @@ def _assemble_newton_system(
         "coordinate_scale": coordinate_scale,
         "objective": objective,
         "energy": energy,
+        "objective_fsum_reference": objective_fsum_reference,
+        "objective_accumulation_abs_error": objective_accumulation_abs_error,
         "objective_component_abs_sum": objective_component_abs_sum,
         "objective_roundoff_estimate": objective_roundoff_estimate,
         "scale": scale,
