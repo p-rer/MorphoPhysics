@@ -67,6 +67,35 @@ execution of the same cases gave a maximum KKT stationarity norm of
 1.49e-14. This is a synthetic small-matrix check, not a Cosserat nonlinear-
 solver result or a floating-point theorem.
 
+
+## Indefinite quadratic trust-region subproblem
+
+A separate dense reference now solves the exact quadratic trust-region model
+
+\\[
+\\min_{\\|p\\|_2\\leq\\Delta}
+g^\\mathsf{T}p+\\frac12p^\\mathsf{T}Hp,
+\\qquad H=H^\\mathsf{T},
+\\]
+
+without assuming that H is positive definite. It diagonalizes H and finds a
+multiplier \\lambda satisfying H+\\lambda I positive semidefinite,
+(H+\\lambda I)p=-g, and complementary slackness. The singular boundary
+case is handled explicitly: when the gradient has no component in the
+minimum-eigenvalue eigenspace and the regular part lies inside the radius,
+the remaining norm is assigned to that eigenspace (the trust-region hard
+case). This gives a global minimizer of the quadratic model in exact
+arithmetic.
+
+The implementation is
+experiments/strand_dynamics/cosserat_quadratic_trust_region.py. Tests cover
+positive-definite interior and boundary solutions, an indefinite regular
+boundary solution, indefinite and positive-semidefinite hard cases, and
+invalid/asymmetric inputs. The multiplier search rejects an unresolved
+floating-point endpoint rather than silently accepting a radius mismatch.
+This is a dense eigendecomposition reference only; it is not yet coupled to
+the nonlinear Cosserat residual iteration, and it is not a real-time solver.
+
 ## Remaining work
 
 1. Integrate the subproblem into a separate exact-Hessian nonlinear
