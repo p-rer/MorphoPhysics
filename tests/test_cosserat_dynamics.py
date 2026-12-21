@@ -837,7 +837,15 @@ class CosseratFailureReportingTests(unittest.TestCase):
         self.assertEqual(len(events), metrics["roundoff_residual_fallback_count"])
         for event in events:
             self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
+            self.assertGreater(event["step_length"], 0.0)
+            self.assertLessEqual(event["step_length"], 1.0)
             self.assertLess(event["residual_after"], event["residual_before"])
+            self.assertAlmostEqual(
+                event["residual_reduction_ratio"],
+                (event["residual_before"] - event["residual_after"])
+                / event["residual_before"],
+                delta=2e-15,
+            )
             self.assertLessEqual(event["residual_after"], event["residual_merit_bound"])
             self.assertLessEqual(
                 abs(event["actual_reduction"]),
@@ -873,9 +881,17 @@ class CosseratFailureReportingTests(unittest.TestCase):
                     len(metrics["roundoff_residual_fallback_events"]),
                 )
                 for event in metrics["roundoff_residual_fallback_events"]:
-                    self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
-                    self.assertLess(event["residual_after"], event["residual_before"])
-                    self.assertLessEqual(
+                self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
+                self.assertGreater(event["step_length"], 0.0)
+                self.assertLessEqual(event["step_length"], 1.0)
+                self.assertLess(event["residual_after"], event["residual_before"])
+                self.assertAlmostEqual(
+                    event["residual_reduction_ratio"],
+                    (event["residual_before"] - event["residual_after"])
+                    / event["residual_before"],
+                    delta=2e-15,
+                )
+                        self.assertLessEqual(
                         event["residual_after"], event["residual_merit_bound"]
                     )
                     self.assertLessEqual(
