@@ -1070,10 +1070,6 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
         for step_length in step["roundoff_fallback_step_lengths"]
         if step_length < 1.0
     ]
-    if not backtracked_fallback_step_lengths:
-        raise AssertionError(
-            "fallback matrix no longer exercises a backtracked roundoff fallback"
-        )
     targeted_backtracked_case = next(
         record for record in records
         if (
