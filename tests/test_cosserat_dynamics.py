@@ -6,6 +6,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     _assemble_gauss_newton_bands,
+    _mass_blocks,
     _block_tridiagonal_spectral_condition,
     assemble_implicit_euler_newton_system,
     block_tridiagonal_matvec,
@@ -16,7 +17,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     solve_block_tridiagonal_spd,
     implicit_euler_batch,
 )
-from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp, so3_log
 
 
 def make_rod(node_count=5, *, curvature=False, stiffness=1.0):
@@ -391,6 +392,98 @@ class CosseratDynamicsTests(unittest.TestCase):
         self.assertTrue(result.success, result.diagnostics.status)
         self.assertGreaterEqual(result.diagnostics.damping_dissipation_estimate, 0.0)
         self.assertTrue(np.isfinite(result.diagnostics.mechanical_energy_change))
+
+    def test_discrete_energy_balance_separates_algorithmic_and_inertia_terms(self):
+        rod = make_rod(5, curvature=True, stiffness=30.0)
+        state = make_state(rod, velocity_scale=0.02, perturb=True)
+        mass = make_mass(rod)
+        dt = 1.0 / 240.0
+        gravity = np.array((0.0, -9.81, 0.0))
+        external_force = np.zeros((5, 6))
+        external_force[:, 0] = 0.015
+        options = ImplicitEulerOptions(
+            mass_damping=0.1, stiffness_damping=0.001
+        )
+        result = implicit_euler_step(
+            rod, state, mass, dt,
+            external_force=external_force, gravity=gravity, options=options,
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+
+        increment = np.zeros((5, 6))
+        increment[:, :3] = result.state.positions - state.positions
+        increment[:, 3:] = np.stack([
+            so3_log(result.state.rotations[i] @ state.rotations[i].T)
+            for i in range(5)
+        ])
+        old_velocity = np.column_stack((
+            state.linear_velocities, state.angular_velocities
+        ))
+        new_velocity = np.column_stack((
+            result.state.linear_velocities, result.state.angular_velocities
+        ))
+        velocity_change = new_velocity - old_velocity
+        mass_old = _mass_blocks(state, mass)
+        mass_new = _mass_blocks(result.state, mass)
+        algorithmic_dissipation = 0.5 * float(np.sum(
+            velocity_change * np.einsum(
+                "nij,nj->ni", mass_old, velocity_change
+            )
+        ))
+        inertia_update = 0.5 * float(np.sum(
+            new_velocity * np.einsum(
+                "nij,nj->ni", mass_new - mass_old, new_velocity
+            )
+        ))
+
+        _, _, elastic_gradient = _assemble_gauss_newton_bands(
+            rod, result.state.positions, result.state.rotations, increment
+        )
+        elastic_change = (
+            float(rod.elastic_energy(
+                result.state.positions, result.state.rotations
+            )["total"])
+            - float(rod.elastic_energy(state.positions, state.rotations)["total"])
+        )
+        elastic_work_defect = (
+            float(np.sum(increment * elastic_gradient)) - elastic_change
+        )
+
+        total_force = external_force.copy()
+        total_force[:, :3] += mass.masses[:, None] * gravity
+        external_work = float(np.sum(total_force * increment))
+        self.assertAlmostEqual(
+            external_work, result.diagnostics.external_work_estimate, places=13
+        )
+
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt,
+            external_force=external_force, gravity=gravity,
+            options=options, increment=increment,
+        )
+        free_nodes = np.asarray(system["free_nodes"], dtype=np.int64)
+        coordinate_scale = np.asarray(system["coordinate_scale"])
+        residual_work = float(np.sum(
+            (increment[free_nodes] / coordinate_scale[None, :])
+            * np.asarray(system["residual"])[free_nodes]
+        )) / dt**2
+
+        decomposed_balance = (
+            result.diagnostics.mechanical_energy_change
+            + algorithmic_dissipation
+            + result.diagnostics.damping_dissipation_estimate
+            - external_work
+            + elastic_work_defect
+            - inertia_update
+        )
+        self.assertGreaterEqual(algorithmic_dissipation, 0.0)
+        self.assertGreaterEqual(
+            result.diagnostics.damping_dissipation_estimate, 0.0
+        )
+        self.assertLess(
+            abs(decomposed_balance - residual_work),
+            2e-10 * max(1.0, abs(decomposed_balance), abs(residual_work)),
+        )
 
     def test_iteration_limit_rolls_back_without_mutating_input(self):
         rod = make_rod(4)
