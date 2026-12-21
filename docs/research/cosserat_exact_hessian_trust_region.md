@@ -93,8 +93,14 @@ positive-definite interior and boundary solutions, an indefinite regular
 boundary solution, indefinite and positive-semidefinite hard cases, and
 invalid/asymmetric inputs. The multiplier search rejects an unresolved
 floating-point endpoint rather than silently accepting a radius mismatch.
-This is a dense eigendecomposition reference only; it is not yet coupled to
-the nonlinear Cosserat residual iteration, and it is not a real-time solver.
+A separate nonlinear reference step now couples this subproblem to the primary
+implicit-Euler exact Hessian in
+experiments/strand_dynamics/cosserat_implicit_trust_region.py. It evaluates
+the same nonlinear implicit-Euler objective at each candidate and updates the
+radius using the actual/predicted reduction ratio. Candidate acceptance
+requires both a positive actual reduction and a ratio above the configured
+threshold; rejected candidates leave the iterate unchanged. The implementation
+is still a dense small-system reference, not a real-time solver.
 
 ## Remaining work
 
