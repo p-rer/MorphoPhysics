@@ -977,9 +977,6 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
         self.assertGreater(mass.masses[-1], mass.masses[0])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
@@ -999,15 +996,15 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                 state = make_state(rod, velocity_scale=0.2, perturb=True)
                 increment = np.zeros((node_count, 6), dtype=np.float64)
                 parameter = np.linspace(0.0, 1.0, node_count)
-                increment[1:, 0] = amplitude * parameter[1:]
-                increment[1:, 4] = -0.3 * amplitude * parameter[1:]
+                increment[:, 0] = amplitude * parameter
+                increment[:, 4] = -0.3 * amplitude * parameter
                 system = assemble_implicit_euler_newton_system(
                     rod,
                     state,
                     mass,
                     1.0 / 120.0,
                     gravity=np.array((0.0, 0.0, -9.81)),
-                    options=ImplicitEulerOptions(fixed_nodes=(0,)),
+                    options=ImplicitEulerOptions(),
                     increment=increment,
                 )
                 objective = float(system["objective"])
@@ -1029,3 +1026,6 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                     estimate + 8.0 * np.spacing(max(abs(objective), abs(reference), 1e-300)),
                 )
 
+
+if __name__ == "__main__":
+    unittest.main()
