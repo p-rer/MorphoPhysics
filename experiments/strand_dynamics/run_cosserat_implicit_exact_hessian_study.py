@@ -100,14 +100,16 @@ def _diagnostics(
 ) -> dict[str, Any]:
     history = result.diagnostics.iteration_history
     eigenvalues = [
-        float(entry["exact_hessian_min_eigenvalue"])
+        float(entry[key])
         for entry in history
-        if entry.get("exact_hessian_min_eigenvalue") is not None
+        for key in ("exact_hessian_min_eigenvalue", "minimum_hessian_eigenvalue")
+        if entry.get(key) is not None
     ]
     maximum_eigenvalues = [
-        float(entry["exact_hessian_max_eigenvalue"])
+        float(entry[key])
         for entry in history
-        if entry.get("exact_hessian_max_eigenvalue") is not None
+        for key in ("exact_hessian_max_eigenvalue", "maximum_hessian_eigenvalue")
+        if entry.get(key) is not None
     ]
     samples = [float(value) for value in timing_samples]
     return {
