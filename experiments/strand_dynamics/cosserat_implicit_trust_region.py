@@ -270,6 +270,7 @@ def implicit_euler_exact_trust_region_reference_step(
             "hard_case": hard_case,
             "subproblem_numerical_rank": subproblem_numerical_rank,
             "subproblem_stationarity_norm": stationarity_norm,
+            "subproblem_stationarity_relative": stationarity_relative,
         })
         iterations = iteration + 1
         if not accepted and radius <= minimum_radius:
