@@ -943,9 +943,8 @@ def implicit_euler_step(
                 < float(system["objective_roundoff_estimate"])
             )
             if roundoff_limited:
-                if line_search_trials_this_iteration > 1:
-                    acceptance_mode = "roundoff_limited_backtrack_rejected"
-                    break
+                # The residual-merit bound is scaled by this step length, so the
+                # same roundoff fallback criterion applies to backtracked steps.
                 try:
                     candidate_system = _assemble_newton_system(
                         rod, current, candidate, dt, system_diagonal, system_lower,
