@@ -199,6 +199,7 @@ def assemble_exact_implicit_euler_hessian(
         "residual": np.asarray(reference_system["residual"], dtype=np.float64),
         "residual_scale": float(reference_system["scale"]),
         "relative_residual": float(reference_system["relative_residual"]),
+        "objective": float(reference_system["objective"]),
         "damping_diagonal": np.asarray(terms[4], dtype=np.float64),
         "damping_lower": np.asarray(terms[5], dtype=np.float64),
     }
