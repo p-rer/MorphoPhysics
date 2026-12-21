@@ -131,6 +131,25 @@ A deterministic three-node curved rod regression now reaches the quadratic trust
 
 The test checks the residual projection against the same scale-aware null-space tolerance used by the quadratic solver, verifies that the regular component lies strictly inside the radius, and asserts that the nonlinear step records `hard_case=True` with positive predicted reduction. Python unit tests passed with this regression included at head `1e0b88701a45861f21a20b93e243e191c0739569`. This establishes reachability for one constructed nonlinear rod condition, not robustness across a general deformation/material domain.
 
+
+## Residual-merit trust-region variant and stress screening
+
+The same nonlinear step now has a second trust-region mode. It uses the exact residual Jacobian (H = Dr), which is the exact objective Hessian for this force-form system, and solves the dense least-squares subproblem
+
+\[
+\min_{\|p\|\leq\Delta}\frac12\|r+Hp\|^2.
+\]
+
+The subproblem is solved by the existing SVD reference implementation, without explicitly forming the normal equations. Its numerical rank and KKT stationarity are recorded. Candidate acceptance uses the actual/predicted reduction in the squared norm of the solver-scaled residual. This merit is algorithmic and depends on the generalized coordinate scaling; it is not a physical energy. The objective-merit trust-region mode remains the default and is unchanged.
+
+A six-case targeted screen compares Gauss–Newton, exact Newton, objective-merit trust region, and residual-merit trust region. It spans curved and helical/twisted rest geometries, two deformation amplitudes, stiffness scales (10^5) and (10^7), mass scales 0.5–2, and time steps 0.05–0.1 s. It is not a full factorial design, and the synthetic stress stiffnesses are not calibrated material data. In all six cases, the initial exact Hessian is indefinite while the Gauss–Newton matrix is positive definite.
+
+With 30 nonlinear iterations and initial trust-region radius 1.0, neither exact Newton nor either trust-region mode converged in the six cases. Residual-merit trust region nevertheless reached lower final residuals than objective-merit trust region in every case, by approximately one to nearly three orders of magnitude. Gauss–Newton converged in three cases and terminated by line-search failure in the other three.
+
+A second run changed only the trust-region initial radius to 0.1. Objective-merit trust region converged in one case and reduced the final residual in all six relative to the radius-1.0 run. Residual-merit trust region still did not converge within 30 iterations, but its final residual was approximately 3.7–16 times lower than in the radius-1.0 run. The radius histories and final six iteration records are retained in the artifact. These measurements demonstrate substantial radius sensitivity; they do not establish 0.1 as a generally optimal radius or prove convergence of either trust-region strategy.
+
+The ordinary-condition unit test verifies that residual-merit trust region converges to the same small-system rod step as Gauss–Newton within the configured tolerances. The stress matrix is a separate diagnostic: the absence of convergence within its 30-iteration cap is retained as a failure outcome, not hidden by accepting a merely reduced residual. The dedicated nonlinear hard-case test remains separate; none of the six screening cases entered that branch.
+
 ## Remaining work
 
 1. Evaluate the matched ordinary and stiff/deformed cases, including the
