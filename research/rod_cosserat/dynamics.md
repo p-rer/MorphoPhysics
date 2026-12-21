@@ -146,3 +146,53 @@ The phase figures are per-strand elapsed times, not exclusive CPU times; paralle
 These measurements are specific to the listed runner, compiler, thread count, strand counts, and discretizations. They demonstrate scaling in these independent-strand cases only; they do not establish a general performance guarantee or include inter-strand contact and shared constraints.
 
 The full Python unit-test workflow is skipped for C++-only changes, deterministic reference-exporter changes, and this research report. The C++ workflow still runs the Python exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.
+
+
+## Discrete mechanical-energy balance
+
+The implemented backward-Euler residual, written in physical increment
+coordinates with h denoting the time step, is
+
+    r_delta = (M_0 + h C_0) delta - h M_0 u_0
+              - h^2 f + h^2 grad_delta E(q(delta)).
+
+Here M_0 is the spatial mass/inertia matrix assembled at the beginning-of-step
+orientation, C_0 = alpha M_0 + beta K_GN(q_0) is frozen for the step, and
+u_1 = delta/h. The gradient is with respect to the finite increment chart,
+including the SO(3) left-Jacobian map. Multiplying the residual equation by
+delta^T/h^2 gives the discrete work identity below.
+
+Let M_1 be the spatial inertia matrix evaluated at the final orientation,
+and define
+
+    Delta K = 1/2 u_1^T M_1 u_1 - 1/2 u_0^T M_0 u_0
+    D_alg = 1/2 (u_1-u_0)^T M_0 (u_1-u_0)
+    D_Rayleigh = h u_1^T C_0 u_1
+    W_ext = delta^T f
+    R_E = delta^T grad_delta E(q(delta)) - (E(q_1)-E(q_0))
+    I_update = 1/2 u_1^T (M_1-M_0) u_1.
+
+The exact algebraic identity for the nonlinear residual is
+
+    Delta K + D_alg + D_Rayleigh - W_ext
+      + R_E - I_update = delta^T r_delta / h^2.
+
+The terms have distinct meanings. D_alg is the backward-Euler kinetic
+algorithmic dissipation and is non-negative when M_0 is positive definite.
+D_Rayleigh is the work of the frozen Rayleigh operator and is non-negative
+when alpha,beta are non-negative and K_GN is positive semidefinite. R_E is
+the finite-increment elastic work defect; it is not a material damping term.
+I_update accounts for the difference between the frozen rotational inertia
+used by the residual and the final-orientation inertia used to report physical
+kinetic energy. It can have either sign. The right-hand side is the work of
+the remaining nonlinear residual and vanishes only for an exactly solved
+nonlinear system.
+
+For fixed nodes, increments and velocities are zero, so their contributions
+to this identity vanish; external reactions are not reconstructed. This
+identity is specific to the stated frozen-inertia, frozen-Rayleigh,
+backward-Euler formulation. It is not a continuous-time conservation law and
+does not establish physical energy conservation. The regression
+`test_discrete_energy_balance_separates_algorithmic_and_inertia_terms`
+evaluates every term independently and compares the decomposition with the
+assembled, coordinate-scaled nonlinear residual work.
