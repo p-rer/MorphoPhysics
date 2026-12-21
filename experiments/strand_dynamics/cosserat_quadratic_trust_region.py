@@ -115,7 +115,7 @@ def solve_quadratic_trust_region(
         float(np.dot(vector, step))
         + 0.5 * float(step @ symmetric @ step)
     )
-    feasibility_tolerance = 100.0 * np.finfo(np.float64).eps * max(1.0, radius)
+    feasibility_tolerance = 100.0 * np.finfo(np.float64).eps * radius
     if step_norm > radius + feasibility_tolerance:
         raise FloatingPointError("trust-region step exceeds the requested radius")
     if boundary_active and abs(step_norm - radius) > max(
@@ -165,7 +165,7 @@ def _boundary_solution(
         lower = lower_multiplier
     else:
         lower = lower_multiplier
-    upper = max(lower + 1.0, 1.0)
+    upper = lower + max(1.0, abs(lower) * 0.5)
     def coordinates(value: float) -> np.ndarray:
         denominator = eigenvalues + value
         return -projected_gradient / denominator
@@ -188,8 +188,14 @@ def _boundary_solution(
             converged = True
             break
         if np.nextafter(lower, upper) >= upper:
-            converged = True
-            break
+            endpoint_gap = radius - norm_at(upper)
+            if endpoint_gap <= 100.0 * np.finfo(np.float64).eps * radius:
+                converged = True
+                break
+            raise FloatingPointError(
+                "trust-region multiplier reached floating-point resolution "
+                "before satisfying the radius tolerance"
+            )
     if not converged:
         raise FloatingPointError(
             f"trust-region multiplier bisection did not converge within {max_iterations} iterations"
