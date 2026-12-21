@@ -374,24 +374,6 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             "candidate_residual_norm"
         )
         terminal_residual = terminal_entry.get("residual_norm")
-        history_tail = []
-        for entry in history[-6:]:
-            summary = {}
-            for key in (
-                "iteration", "status", "merit_mode", "residual_norm",
-                "relative_residual", "merit_before", "candidate_merit",
-                "actual_reduction", "predicted_reduction", "reduction_ratio",
-                "radius_before", "radius_after", "step_norm", "multiplier",
-                "minimum_hessian_eigenvalue", "hard_case",
-                "subproblem_numerical_rank", "subproblem_stationarity_norm",
-                "subproblem_stationarity_relative",
-            ):
-                value = entry.get(key)
-                if isinstance(value, (float, np.floating)):
-                    summary[key] = _finite_or_none(float(value))
-                elif value is not None:
-                    summary[key] = value
-            history_tail.append(summary)
         return {
             "success": result.success,
             "status": result.diagnostics.status,
@@ -620,6 +602,24 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             )
             and result.state.time == initial.time
         )
+        history_tail = []
+        for entry in history[-6:]:
+            summary = {}
+            for key in (
+                "iteration", "status", "merit_mode", "residual_norm",
+                "relative_residual", "merit_before", "candidate_merit",
+                "actual_reduction", "predicted_reduction", "reduction_ratio",
+                "radius_before", "radius_after", "step_norm", "multiplier",
+                "minimum_hessian_eigenvalue", "hard_case",
+                "subproblem_numerical_rank", "subproblem_stationarity_norm",
+                "subproblem_stationarity_relative",
+            ):
+                value = entry.get(key)
+                if isinstance(value, (float, np.floating)):
+                    summary[key] = _finite_or_none(float(value))
+                elif value is not None:
+                    summary[key] = value
+            history_tail.append(summary)
         return {
             "success": result.success,
             "status": result.diagnostics.status,
