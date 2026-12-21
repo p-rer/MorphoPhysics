@@ -275,8 +275,13 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
         negative_curvature_count = sum(
             1
             for entry in history
-            if entry.get("exact_hessian_min_eigenvalue") is not None
-            and float(entry["exact_hessian_min_eigenvalue"]) < 0.0
+            if (
+                entry.get("exact_hessian_min_eigenvalue") is not None
+                and float(entry["exact_hessian_min_eigenvalue"]) < 0.0
+            ) or (
+                entry.get("minimum_hessian_eigenvalue") is not None
+                and float(entry["minimum_hessian_eigenvalue"]) < 0.0
+            )
         )
         rollback_preserved = (
             np.array_equal(result.state.positions, state.positions)
@@ -333,6 +338,13 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             "gauss_newton_condition_number",
             "exact_hessian_min_eigenvalue",
             "exact_hessian_max_eigenvalue",
+            "reduction_ratio",
+            "radius_before",
+            "radius_after",
+            "multiplier",
+            "minimum_hessian_eigenvalue",
+            "hard_case",
+            "subproblem_stationarity_norm",
         )
         accepted_entries = [
             entry for entry in history if entry.get("status") == "accepted"
@@ -444,6 +456,9 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
         exact_newton_step = implicit_euler_exact_newton_reference_step(
             rod, state, mass, dt, options=options
         )
+        trust_region_step = implicit_euler_exact_trust_region_reference_step(
+            rod, state, mass, dt, options=options
+        )
         if stiffness_scale == 1e7 and not gauss_newton_step.success:
             terminal = (
                 gauss_newton_step.diagnostics.iteration_history[-1]
@@ -471,6 +486,7 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             "gauss_newton_hessian_positive_definite": True,
             "gauss_newton_step": step_summary(gauss_newton_step),
             "exact_newton_step": step_summary(exact_newton_step),
+            "exact_hessian_trust_region_step": step_summary(trust_region_step),
         })
 
     return {
