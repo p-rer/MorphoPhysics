@@ -102,17 +102,41 @@ requires both a positive actual reduction and a ratio above the configured
 threshold; rejected candidates leave the iterate unchanged. The implementation
 is still a dense small-system reference, not a real-time solver.
 
+## Matched nonlinear rod comparison
+
+The study runner
+experiments/strand_dynamics/run_cosserat_implicit_exact_hessian_study.py now
+executes three methods from identical rod, mass, initial-state, force, damping,
+and stopping-tolerance data:
+
+- production Gauss–Newton with block-tridiagonal SPD LDLT and objective Armijo
+  globalization;
+- exact-objective Newton with dense general solves and residual-merit Armijo
+  globalization;
+- exact-objective Hessian trust region with a dense global quadratic
+  subproblem and actual/predicted reduction acceptance.
+
+Each method receives a warm-up and the same number of timed single-step
+repeats. The order alternates between forward and reverse. The trust-region
+record includes accepted/rejected subproblem counts, hard-case count,
+reduction ratios, radius history, exact-Hessian eigenvalue extrema, and
+final-state differences against both other methods. Timings are environment-
+dependent measurements, not performance guarantees. The stress-only
+indefinite-curvature probe remains separately classified and is not folded
+into the ordinary-case failure count.
+
 ## Remaining work
 
-1. Compare residual-Armijo exact Newton and objective exact-Hessian trust
-   region on matched ordinary and stiff/deformed rod cases, including singular
-   and nearly singular tangents.
-2. Add deterministic failure/rollback cases for trust-region radius
-   exhaustion, candidate chart violations, and indefinite-Hessian hard cases
-   in the nonlinear rod solve.
-3. Record convergence, true residuals, rejected candidates, radius history,
+1. Evaluate the matched ordinary and stiff/deformed cases, including the
+   trust-region behavior on indefinite exact Hessians and near-singular
+   tangents. The current ordinary-case study is a baseline, not sufficient
+   evidence of robustness in those regimes.
+2. Add deterministic nonlinear trust-region failure/rollback tests for radius
+   exhaustion and candidate chart violations, and an integrated hard-case
+   test that reaches the indefinite quadratic subproblem through the rod step.
+3. Inspect true residuals, accepted/rejected candidates, radius history,
    linear algebra cost, and final-state differences. Do not infer a general
    convergence guarantee from a finite parameter sweep.
 
-The SVD implementation is intentionally a small-system research oracle. Its
-dense cost is not a proposed real-time method.
+The dense implementations are small-system research references. Their cost
+is not a proposed real-time method.
