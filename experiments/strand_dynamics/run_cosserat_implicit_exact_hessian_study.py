@@ -898,6 +898,12 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
                 entry["predicted_reduction_over_objective_roundoff_estimate"]
             ))
         ]
+        accumulation_error_ratios = [
+            float(entry["objective_accumulation_error_over_estimate"])
+            for entry in history
+            if entry.get("objective_accumulation_error_over_estimate") is not None
+            and np.isfinite(float(entry["objective_accumulation_error_over_estimate"]))
+        ]
         condition_numbers = [
             float(entry["gauss_newton_condition_number"])
             for entry in history
@@ -912,6 +918,9 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
                 "residual_norm", "relative_residual", "objective_before",
                 "candidate_objective", "actual_reduction", "predicted_reduction",
                 "objective_roundoff_estimate",
+                "objective_fsum_reference",
+                "objective_accumulation_abs_error",
+                "objective_accumulation_error_over_estimate",
                 "predicted_reduction_over_objective_roundoff_estimate",
                 "candidate_objective_error_bound", "residual_merit_bound",
                 "candidate_residual_norm", "candidate_relative_residual",
@@ -966,6 +975,10 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             "objective_roundoff_estimate_max": max(estimates) if estimates else None,
             "minimum_predicted_reduction_over_roundoff_estimate": (
                 min(predicted_ratios) if predicted_ratios else None
+            ),
+            "maximum_objective_accumulation_error_over_estimate": (
+                max(accumulation_error_ratios)
+                if accumulation_error_ratios else None
             ),
             "maximum_gauss_newton_condition_number": (
                 max(condition_numbers) if condition_numbers else None
