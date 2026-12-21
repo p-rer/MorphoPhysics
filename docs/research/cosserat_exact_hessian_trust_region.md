@@ -2,10 +2,10 @@
 
 ## Scope
 
-This note records a small-system numerical reference for the trust-region
-subproblem associated with the primary force-form implicit-Euler residual.
-It does not change the production Gauss–Newton integrator and does not yet
-implement a complete nonlinear trust-region iteration for a Cosserat rod.
+This note records small-system numerical references for residual-model and
+exact-objective trust-region methods associated with the primary force-form
+implicit-Euler formulation. Neither changes the production Gauss–Newton
+integrator.
 
 ## Subproblem
 
@@ -104,15 +104,13 @@ is still a dense small-system reference, not a real-time solver.
 
 ## Remaining work
 
-1. Integrate the subproblem into a separate exact-Hessian nonlinear
-   reference step, retaining the current residual scaling and SO(3) chart.
-2. Evaluate the true nonlinear residual at each candidate and compute the
-   actual/predicted reduction ratio. Define radius updates, acceptance,
-   minimum-radius termination, and exact rollback explicitly.
-3. Compare residual-Armijo and residual-trust-region globalization on the
-   same ordinary and stiff/deformed rod cases, including singular and
-   nearly singular tangents.
-4. Record convergence, true residuals, rejected candidates, radius history,
+1. Compare residual-Armijo exact Newton and objective exact-Hessian trust
+   region on matched ordinary and stiff/deformed rod cases, including singular
+   and nearly singular tangents.
+2. Add deterministic failure/rollback cases for trust-region radius
+   exhaustion, candidate chart violations, and indefinite-Hessian hard cases
+   in the nonlinear rod solve.
+3. Record convergence, true residuals, rejected candidates, radius history,
    linear algebra cost, and final-state differences. Do not infer a general
    convergence guarantee from a finite parameter sweep.
 
