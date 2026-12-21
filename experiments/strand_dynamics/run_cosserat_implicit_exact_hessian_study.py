@@ -1183,10 +1183,16 @@ def run_study(
         })
     curvature_probe = _indefinite_curvature_probe()
     globalization_parameter_matrix = _globalization_parameter_matrix()
+    residual_merit_fallback_parameter_matrix = (
+        _residual_merit_fallback_parameter_matrix()
+    )
     return {
         "study": "primary_force_form_implicit_euler_gauss_newton_exact_newton_and_exact_hessian_trust_region",
         "curvature_probe": curvature_probe,
         "globalization_parameter_matrix": globalization_parameter_matrix,
+        "residual_merit_fallback_parameter_matrix": (
+            residual_merit_fallback_parameter_matrix
+        ),
         "methodology": {
             "same_discrete_rod": True,
             "same_initial_state": True,
@@ -1201,6 +1207,10 @@ def run_study(
             "globalization_parameter_matrix": (
                 "six targeted cases spanning curved/helical-twisted rest geometries, "
                 "deformation amplitudes, stiffness-to-mass scales, and time steps"
+            ),
+            "residual_merit_fallback_parameter_matrix": (
+                "six multi-step cases spanning rest geometry, initial velocity, "
+                "density gradient, stiffness/mass scale, and final time"
             ),
             "gauss_newton_linear_solver": "block-tridiagonal SPD LDLT",
             "exact_newton_linear_solver": "dense general direct solve; no SPD assumption or regularization",
