@@ -374,6 +374,24 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
             "candidate_residual_norm"
         )
         terminal_residual = terminal_entry.get("residual_norm")
+        history_tail = []
+        for entry in history[-6:]:
+            summary = {}
+            for key in (
+                "iteration", "status", "merit_mode", "residual_norm",
+                "relative_residual", "merit_before", "candidate_merit",
+                "actual_reduction", "predicted_reduction", "reduction_ratio",
+                "radius_before", "radius_after", "step_norm", "multiplier",
+                "minimum_hessian_eigenvalue", "hard_case",
+                "subproblem_numerical_rank", "subproblem_stationarity_norm",
+                "subproblem_stationarity_relative",
+            ):
+                value = entry.get(key)
+                if isinstance(value, (float, np.floating)):
+                    summary[key] = _finite_or_none(float(value))
+                elif value is not None:
+                    summary[key] = value
+            history_tail.append(summary)
         return {
             "success": result.success,
             "status": result.diagnostics.status,
@@ -575,6 +593,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         absolute_tolerance=1e-12,
         fixed_nodes=(),
     )
+    trust_region_initial_radius = 0.1
 
     def outcome(result: RodStepResult, initial: RodDynamicState) -> dict[str, Any]:
         history = result.diagnostics.iteration_history
@@ -627,9 +646,16 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 entry.get("status") == "accepted" for entry in history
             ),
             "rejected_steps": sum(
-                entry.get("status") == "rejected" for entry in history
+                entry.get("status") in ("rejected", "line_search_failed")
+                for entry in history
             ),
             "minimum_reduction_ratio": min(ratios) if ratios else None,
+            "last_radius": (
+                _finite_or_none(float(history[-1]["radius_after"]))
+                if history and history[-1].get("radius_after") is not None
+                else None
+            ),
+            "iteration_history_tail": history_tail,
             "rollback_preserved": rollback if not result.success else None,
         }
 
@@ -693,10 +719,12 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             rod, state, mass, dt, gravity=GRAVITY, options=options
         )
         trust_region = implicit_euler_exact_trust_region_reference_step(
-            rod, state, mass, dt, gravity=GRAVITY, options=options
+            rod, state, mass, dt, gravity=GRAVITY, options=options,
+            initial_radius=trust_region_initial_radius,
         )
         residual_trust_region = implicit_euler_exact_trust_region_reference_step(
             rod, state, mass, dt, gravity=GRAVITY, options=options,
+            initial_radius=trust_region_initial_radius,
             merit_mode="residual",
         )
         rest_length = float(np.sum(rod.rest_lengths))
@@ -714,6 +742,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "mass_scale": mass_scale,
             "stiffness_to_mass_scale": stiffness_scale / mass_scale,
             "dt": dt,
+            "trust_region_initial_radius": trust_region_initial_radius,
             "initial_exact_hessian_minimum_eigenvalue": float(
                 np.min(np.linalg.eigvalsh(exact_hessian))
             ),
@@ -741,6 +770,11 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
     return {
         "case_count": len(records),
         "iteration_budget": options.max_iterations,
+        "trust_region_initial_radius": trust_region_initial_radius,
+        "residual_merit_norm": (
+            "Euclidean norm of the solver-scaled residual; comparisons are conditional "
+            "on the generalized coordinate scaling used by the rod step"
+        ),
         "matrix_type": "targeted screening set; not a full factorial design",
         "comparison_contract": (
             "same discrete geometry, initial state, mass scaling, stiffness scaling, "
