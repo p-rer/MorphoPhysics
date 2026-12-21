@@ -1,0 +1,93 @@
+# Roundoff-limited residual-merit fallback for implicit Cosserat rod steps
+
+## Objective and trigger
+
+The implicit-Euler Newton system is assembled from the objective
+
+\[
+\Phi(\delta)=\tfrac12\delta^T A\delta-\delta^T b+\Delta t^2 E_{\mathrm{elastic}}(\delta),
+\]
+
+with scaled residual \(r\) and predicted decrease \(d_{\mathrm{pred}}\). When the predicted decrease is below the objective-evaluation roundoff estimate, an Armijo comparison of two nearby objective values is not numerically decisive.
+
+The current estimator uses
+
+\[
+u=\epsilon_{64}/2,\qquad
+k=2n_{\mathrm{dof}}+128n_{\mathrm{elem}}+3,\qquad
+\gamma_k=\frac{ku}{1-ku},
+\]
+
+and
+
+\[
+E_{\mathrm{obj}}=\gamma_k
+\left(
+\tfrac12\sum |\delta\odot(A\delta)|
++\sum |\delta\odot b|
++|\Delta t^2E_{\mathrm{elastic}}|
+\right).
+\]
+
+Here \(n_{\mathrm{dof}}\) is the number of free generalized coordinates and \(n_{\mathrm{elem}}\) is the number of rod elements. This is an operation-count-based empirical estimate, not a formal error bound for every floating-point operation or BLAS/LAPACK implementation.
+
+## Acceptance rule
+
+For a line-search candidate with step length \(\alpha\), the residual-merit fallback accepts only when both conditions hold:
+
+\[
+|\Phi(\delta)-\Phi(\delta+\alpha p)|
+\leq E_{\mathrm{obj}}(\delta)+E_{\mathrm{obj}}(\delta+\alpha p),
+\]
+
+and
+
+\[
+\|r(\delta+\alpha p)\|
+\leq (1-c\alpha)\|r(\delta)\|,
+\]
+
+where \(c\) is the configured Armijo coefficient. The first condition requires the objective difference to be unresolved at the estimated roundoff scale. The second requires an independently measured contraction of the solver-scaled residual.
+
+The fallback previously rejected every roundoff-limited candidate after the first, full-length line-search trial without evaluating its residual. That restriction has been removed. Backtracked candidates now use the same two acceptance conditions with their actual \(\alpha\). This does not weaken the residual contraction requirement: the required decrease remains proportional to the accepted step length.
+
+## Backtracked-fallback regression
+
+The targeted five-node helical/twisted case uses deformation scale 0.5, zero initial velocity, constitutive stiffness scale \(10^5\), mass scale 2, linear density gradient \(g=+0.5\), \(\Delta t=0.01\) s, and final time 0.05 s.
+
+At its fourth time step, a backtracked candidate with \(\alpha=0.5\) was accepted:
+
+| Quantity | Value |
+|---|---:|
+| Residual before | \(4.981534969\times10^{-9}\) |
+| Candidate residual | \(2.410299981\times10^{-9}\) |
+| Residual-merit upper bound | \(4.981285892\times10^{-9}\) |
+| Objective change | \(-1.152981248\times10^{-17}\) |
+| Combined objective roundoff estimate | \(2.188300306\times10^{-17}\) |
+| Predicted objective decrease | \(1.089017022\times10^{-17}\) |
+
+The objective increased by less than the combined roundoff estimate, while the residual decreased by more than the step-scaled requirement. The next two nonlinear steps also converged, and the trajectory reached 0.05 s. Before the backtracking change, the fourth step was rejected before its residual was evaluated and the entire implicit step rolled back.
+
+The study script now asserts that this case exercises a backtracked fallback and completes its requested horizon. The CI artifact records the accepted fallback step lengths; the regression currently observes two backtracked events, both with \(\alpha=0.5\).
+
+## Multi-step sensitivity screen
+
+The targeted six-case screen varies:
+- curved versus helical/twisted rest geometry;
+- deformation scale 0.5 or 1.0;
+- zero versus nonzero initial velocity;
+- stiffness scale \(10^5\) or \(10^7\);
+- mass scale 0.5, 1, or 2;
+- linear density gradient \(g=\pm0.5\);
+- final time 0.05 or 0.1 s, with fixed \(\Delta t=0.01\) s.
+
+Across the six cases, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps. The other five cases stopped at the 35-iteration nonlinear limit, either on their first step or after one successful step. The backtracking correction therefore fixes a specific false-rejection mode; it does not resolve the broader convergence limitations.
+
+## Remaining validation
+
+1. Compare the operation-count estimate against an independent higher-accuracy accumulation reference. The current study records the estimate and candidate error bounds, but does not yet measure the full objective-evaluation error independently.
+2. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
+3. Investigate the five remaining iteration-limit failures using iteration histories, true residuals, and energy changes. Do not treat residual reduction alone as convergence.
+4. Keep contact and self-contact excluded until contact-free rod validation is complete.
+
+The matrix is a targeted screening set, not a full factorial experiment. Its synthetic stiffness scales are numerical stress parameters, not calibrated material constants. The results do not imply a general convergence theorem or a formal floating-point error guarantee.
