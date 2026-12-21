@@ -83,6 +83,27 @@ The targeted six-case screen varies:
 
 Across the six cases, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps. The other five cases stopped at the 35-iteration nonlinear limit, either on their first step or after one successful step. The backtracking correction therefore fixes a specific false-rejection mode; it does not resolve the broader convergence limitations.
 
+## Independent objective-accumulation reference
+
+The objective assembly now reports a second scalar value accumulated with
+Python's `math.fsum`. It independently sums the already evaluated
+translational/rotational inertial products, force-work products, and per-edge
+shear/stretch and bend/twist energy contributions, then combines those three
+terms with `math.fsum`. The production objective remains the existing
+NumPy-reduction path; the reference is diagnostic only.
+
+The difference between these two values isolates scalar accumulation
+sensitivity for the same floating-point products and per-edge energy values.
+It does **not** measure errors in the matrix-vector product, products
+themselves, SO(3) functions, constitutive contractions, or per-element energy
+evaluation. Consequently, it is a partial independent reference, not a
+complete high-precision oracle for the objective.
+
+A regression test compares this observed accumulation difference against the
+operation-count estimate on straight and curved rods, multiple mesh sizes,
+and multiple stiffness/deformation scales. Its result is limited to these
+constructed cases and the current Python/NumPy execution path.
+
 ## Remaining validation
 
 1. Compare the operation-count estimate against an independent higher-accuracy accumulation reference. The current study records the estimate and candidate error bounds, but does not yet measure the full objective-evaluation error independently.
