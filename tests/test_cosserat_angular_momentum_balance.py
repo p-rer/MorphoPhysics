@@ -42,10 +42,11 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
         unit_roundoff = 0.5 * epsilon
 
         for dt in (0.00025, 0.0005):
-            for node_count in (3, 5):    
+            for node_count in (3, 5):
                 for geometry in ("curved", "twisted"):
                     for mass_gradient in (-0.5, 0.0, 0.5):
                         with self.subTest(
+                            dt=dt,
                             node_count=node_count,
                             geometry=geometry,
                             mass_gradient=mass_gradient,
@@ -95,7 +96,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                 * np.array((0.0, 1.0, 0.0))[None, :],
                                 base_state.time,
                             )
-    
+
                             step = implicit_euler_spatial_momentum_step(
                                 rod,
                                 initial,
@@ -111,7 +112,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                 fixed_nodes=(),
                             )
                             self.assertTrue(step.success, msg=step.diagnostics.status)
-    
+
                             # Reconstruct the endpoint from the stored backward-Euler
                             # velocities so the residual and momentum use one chart increment.
                             increment = dt * np.column_stack((
@@ -130,7 +131,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                 increment[:, 3:] / dt,
                                 initial.time + dt,
                             )
-    
+
                             origin = np.einsum(
                                 "n,ni->i", mass.masses, initial.positions
                             ) / float(np.sum(mass.masses))
@@ -146,7 +147,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                 - initial_momentum.angular
                                 - orbital_backward_euler_increment
                             )
-    
+
                             residual = spatial_momentum_residual(
                                 rod,
                                 initial,
@@ -183,7 +184,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                 axis=0,
                             )
                             residual_prediction = residual_correction - dt * objectivity_moment
-    
+
                             endpoint_linear_momentum = mass.masses[:, None] * endpoint.linear_velocities
                             initial_orbital = np.cross(
                                 initial.positions - origin, initial_linear_momentum
@@ -233,7 +234,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                 + residual_term_scale
                                 + objectivity_term_scale
                             )
-    
+
                             # The operation budget is deliberately conservative for these
                             # small per-edge SO(3), strain-gradient, and momentum calculations.
                             # It is a regression envelope, not a formal BLAS/LAPACK error proof.
@@ -255,7 +256,7 @@ class CosseratAngularMomentumBalanceTests(unittest.TestCase):
                                     f"roundoff envelope {roundoff_bound:.6e}"
                                 ),
                             )
-    
+
                             objectivity_scale = np.sum(
                                 np.linalg.norm(relative_positions, axis=1)
                                 * np.linalg.norm(gradient[:, :3], axis=1)
