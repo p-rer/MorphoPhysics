@@ -332,6 +332,103 @@ def build_coupled_variable_density_system(
     }
 
 
+def build_interior_fixed_node_system() -> dict[str, np.ndarray | int | float]:
+    system = build_coupled_variable_density_system(
+        node_count=9,
+        dt=1.0 / 300.0,
+        seed=1747,
+        winding=0.65,
+        twist_rate=-0.8,
+        density_gradient=0.3,
+    )
+    fixed_node = int(system["node_count"]) // 2
+    system["linear_velocities"][fixed_node] = 0.0
+    system["angular_velocities"][fixed_node] = 0.0
+    fixed_nodes = (0, fixed_node)
+    system["fixed_nodes"] = np.asarray(fixed_nodes, dtype=np.int64)
+
+    rod = DiscreteCosseratRod(
+        np.asarray(system["rest_positions"]),
+        np.asarray(system["rest_rotations"]),
+        shear_stiffness=np.asarray(system["shear_stiffness"]),
+        curvature_stiffness=np.asarray(system["curvature_stiffness"]),
+    )
+    mass = RodMassProperties(
+        np.asarray(system["masses"]),
+        np.asarray(system["body_rotational_inertia"]),
+    )
+    state = RodDynamicState(
+        np.asarray(system["positions"]),
+        np.asarray(system["rotations"]),
+        np.asarray(system["linear_velocities"]),
+        np.asarray(system["angular_velocities"]),
+        0.0,
+    )
+    options = ImplicitEulerOptions(
+        max_iterations=int(system["max_iterations"]),
+        max_line_search_iterations=int(system["max_line_search_iterations"]),
+        relative_tolerance=float(system["relative_tolerance"]),
+        absolute_tolerance=float(system["absolute_tolerance"]),
+        armijo=float(system["armijo"]),
+        backtracking=float(system["backtracking"]),
+        mass_damping=float(system["mass_damping"]),
+        stiffness_damping=float(system["stiffness_damping"]),
+        rotation_chart_limit=float(system["rotation_chart_limit"]),
+        fixed_nodes=fixed_nodes,
+    )
+    assembled = assemble_implicit_euler_newton_system(
+        rod,
+        state,
+        mass,
+        float(system["dt"]),
+        external_force=np.asarray(system["external_force"]),
+        options=options,
+        increment=np.zeros((len(state.positions), 6), dtype=np.float64),
+    )
+    diagonal = np.asarray(assembled["diagonal"], dtype=np.float64)
+    lower = np.asarray(assembled["lower"], dtype=np.float64)
+    rhs = np.asarray(assembled["rhs"], dtype=np.float64).reshape(-1)
+    block_count = len(diagonal)
+    dense = np.zeros((6 * block_count, 6 * block_count), dtype=np.float64)
+    for index in range(block_count):
+        current = slice(6 * index, 6 * (index + 1))
+        dense[current, current] = diagonal[index]
+        if index + 1 < block_count:
+            following = slice(6 * (index + 1), 6 * (index + 2))
+            dense[following, current] = lower[index]
+            dense[current, following] = lower[index].T
+    try:
+        np.linalg.cholesky(dense)
+        reference = np.linalg.solve(dense, rhs)
+    except np.linalg.LinAlgError as error:
+        raise AssertionError("interior-fixed-node Newton matrix is not SPD") from error
+    residual = dense @ reference - rhs
+    relative_residual = float(
+        np.linalg.norm(residual) / max(np.linalg.norm(rhs), 1e-30)
+    )
+    if not np.isfinite(relative_residual) or relative_residual > 2e-11:
+        raise AssertionError("interior-fixed-node dense reference residual exceeded tolerance")
+
+    free_nodes = np.asarray(assembled["free_nodes"], dtype=np.int64)
+    split = int(np.flatnonzero(free_nodes > fixed_node)[0])
+    if np.any(lower[split - 1] != 0.0):
+        raise AssertionError("interior fixed node did not disconnect the reduced path")
+    if np.array_equal(state.positions[fixed_node], rod.rest_positions[fixed_node]):
+        raise AssertionError("interior fixed-node fixture must anchor a deformed configuration")
+    system.update({
+        "block_size": 6,
+        "block_count": block_count,
+        "diagonal_blocks": diagonal,
+        "lower_blocks": lower,
+        "rhs": rhs,
+        "reference_solution": reference,
+        "relative_residual": relative_residual,
+        "residual_scale": float(assembled["scale"]),
+        "fixed_nodes": np.asarray(fixed_nodes, dtype=np.int64),
+    })
+    return system
+
+
 def build_foundation_reference_system() -> dict[str, np.ndarray | int | float]:
     node_count = 33
     dt = 1.0 / 240.0
@@ -510,6 +607,9 @@ def write_trajectory(
     )
     force = np.asarray(system["external_force"], dtype=np.float64)
     results = []
+    fixed_nodes = np.asarray(system["fixed_nodes"], dtype=np.int64)
+    fixed_positions = state.positions[fixed_nodes].copy()
+    fixed_rotations = state.rotations[fixed_nodes].copy()
     for _ in range(step_count):
         result = implicit_euler_step(
             rod, state, mass, float(system["dt"]),
@@ -519,6 +619,13 @@ def write_trajectory(
             raise AssertionError(
                 f"Python trajectory reference failed: {result.diagnostics.status}"
             )
+        if (
+            not np.array_equal(result.state.positions[fixed_nodes], fixed_positions)
+            or not np.array_equal(result.state.rotations[fixed_nodes], fixed_rotations)
+            or np.any(result.state.linear_velocities[fixed_nodes] != 0.0)
+            or np.any(result.state.angular_velocities[fixed_nodes] != 0.0)
+        ):
+            raise AssertionError("Python trajectory changed a fixed node")
         state = result.state
         results.append(result)
     with path.open("w", encoding="utf-8") as stream:
@@ -790,6 +897,17 @@ def export_systems(
     write_native_input(twisted_path.with_suffix(".native"), twisted_system)
     write_trajectory(twisted_path.with_suffix(".trajectory"), twisted_system, step_count=4)
     paths.append(twisted_path)
+
+    interior_fixed_system = build_interior_fixed_node_system()
+    interior_fixed_path = output_dir / "cosserat_interior_fixed_node_n9_dt1_300_seed1747.txt"
+    write_system(interior_fixed_path, interior_fixed_system)
+    write_native_input(interior_fixed_path.with_suffix(".native"), interior_fixed_system)
+    write_trajectory(
+        interior_fixed_path.with_suffix(".trajectory"),
+        interior_fixed_system,
+        step_count=4,
+    )
+    paths.append(interior_fixed_path)
 
     failure_system = build_chart_failure_system()
     failure_path = output_dir / "cosserat_chart_failure_n5_dt0_004_seed1742.txt"
