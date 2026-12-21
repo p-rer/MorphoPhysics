@@ -102,8 +102,8 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
         coordinate_scale = np.asarray(base["coordinate_scale"], dtype=np.float64)
         external_force = (
             np.asarray(base["residual"], dtype=np.float64)
-            - target_residual.reshape(3, 6) / coordinate_scale[None, :]
-        ) / dt**2
+            - target_residual.reshape(3, 6)
+        ) / coordinate_scale[None, :] / dt**2
 
         # Remove the complete minimum-eigenspace projection after force
         # assembly, accounting for floating-point cancellation.
