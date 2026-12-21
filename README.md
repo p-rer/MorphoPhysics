@@ -56,7 +56,7 @@ The solver uses Verlet-style position integration and XPBD constraints. Stretch 
 
 The first discrete-rod prototype defines material frames on the edges of a 3D polyline and measures axial stretch, two material-frame bending components, and material twist. Its configuration includes vertex positions, a base material director, and unwrapped twist increments at interior joints; rotating the geometry and director together preserves the rest energy. Curved and helical reference configurations are stored as rest states rather than being forced toward a straight centerline. The elastic energy separates axial rigidity, two bending rigidities, and torsional rigidity.
 
-This is a kinematic and constitutive reference, not yet a dynamic rod solver: it does not compute force gradients, integrate positions or twist in time, or handle contact. The discrete curvature uses the curvature-binormal representation and rejects antiparallel adjacent tangents, where that representation is singular. Twist increments are unwrapped generalized coordinates at interior joints. The tests isolate stretch, bend, and twist responses, verify zero rest energy for straight, curved, and helical configurations, and check objectivity under rigid-body rotation.
+This section describes the initial edge-frame kinematic and constitutive prototype. Its discrete curvature uses the curvature-binormal representation and rejects antiparallel adjacent tangents, where that representation is singular. Twist increments are unwrapped generalized coordinates at interior joints. The tests isolate stretch, bend, and twist responses, verify zero rest energy for straight, curved, and helical configurations, and check objectivity under rigid-body rotation. The later local nodal Cosserat dynamics model is documented separately below; the two formulations have different state variables and should not be conflated.
 
 
 ## C++ native solver: tridiagonal LDLᵀ for rod material phases
@@ -177,7 +177,7 @@ python -m experiments.strand_dynamics.export_cosserat_dynamics --nodes 3 5 8 --d
 build/cpp/verify_cosserat_block_system --input-dir build/cosserat-dynamic-systems
 ```
 
-These checks validate the linearized Newton matrix and its block solver, not a native C++ nonlinear time integrator or a production-ready rod model. The nodal model is shearable and still requires time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against the DER baseline, and contact coupling.
+These checks validate the linearized Newton matrix and its block solver. A native C++ nonlinear implicit-Euler time integrator is also present in `cpp/include/morphophysics/dynamics/cosserat_dynamics.hpp`; its native tests cover Newton-system assembly and block solving, mass/gravity behavior, successful step commit, failure rollback, and independent-strand batch behavior. The Python study and C++ implementation are not yet established as fully trajectory-equivalent across a broad parameter matrix. The nodal model is shearable and still requires broader time-step/spatial convergence, angular-momentum and gyroscopic validation, comparison against an independent DER baseline, and contact coupling.
 
 ## Python reference: configuration-dependent sectional inertia and gyroscopic oracle
 
