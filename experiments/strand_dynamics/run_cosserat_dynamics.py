@@ -187,10 +187,18 @@ def run_case(
                     "step": step_index + 1,
                     "iteration": entry["iteration"],
                     "acceptance_mode": entry["acceptance_mode"],
+                    "step_length": entry["step_length"],
                     "residual_before": entry["residual_norm"],
                     "residual_after": entry["candidate_residual_norm"],
                     "residual_merit_bound": entry["residual_merit_bound"],
-                    "residual_reduction_ratio": entry["full_step_residual_reduction_ratio"],
+                    "residual_reduction_ratio": (
+                        (entry["residual_norm"] - entry["candidate_residual_norm"])
+                        / entry["residual_norm"]
+                        if entry["residual_norm"] > 0.0 else None
+                    ),
+                    "full_step_residual_reduction_ratio": entry[
+                        "full_step_residual_reduction_ratio"
+                    ],
                     "objective_before": entry["objective_before"],
                     "objective_after": entry["candidate_objective"],
                     "actual_reduction": entry["actual_reduction"],
