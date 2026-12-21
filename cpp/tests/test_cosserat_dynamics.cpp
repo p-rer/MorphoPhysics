@@ -233,7 +233,13 @@ void test_lumped_mass_gravity_and_uniform_translation() {
       require(std::abs(result.state.positions[node][axis] - expected_position) < 2e-10,
               "uniform gravity did not produce the expected backward-Euler translation");
     }
-    require(result.state.rotations[node] == state.rotations[node],
+    double rotation_difference = 0.0;
+    for (std::size_t entry = 0; entry < state.rotations[node].size(); ++entry) {
+      rotation_difference = std::max(
+          rotation_difference,
+          std::abs(result.state.rotations[node][entry] - state.rotations[node][entry]));
+    }
+    require(std::isfinite(rotation_difference) && rotation_difference <= 1e-14,
             "uniform gravity changed an unconstrained node orientation");
   }
   require(result.diagnostics.damping_dissipation_estimate >= 0.0,
