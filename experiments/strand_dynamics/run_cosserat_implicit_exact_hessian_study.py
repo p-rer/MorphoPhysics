@@ -164,6 +164,8 @@ def _trust_region_diagnostics(
         if entry.get(key) is not None
         and math.isfinite(float(entry[key]))
     ]
+    diagnostics["trust_region_subproblem_solves"] = result.diagnostics.line_search_trials
+    diagnostics["line_search_trials"] = 0
     diagnostics.update({
         "accepted_steps": sum(entry.get("status") == "accepted" for entry in history),
         "rejected_steps": sum(entry.get("status") == "rejected" for entry in history),
@@ -614,7 +616,7 @@ def run_study(
         })
     curvature_probe = _indefinite_curvature_probe()
     return {
-        "study": "primary_force_form_implicit_euler_exact_vs_gauss_newton",
+        "study": "primary_force_form_implicit_euler_gauss_newton_exact_newton_and_exact_hessian_trust_region",
         "curvature_probe": curvature_probe,
         "methodology": {
             "same_discrete_rod": True,
@@ -631,7 +633,7 @@ def run_study(
             "exact_newton_linear_solver": "dense general direct solve; no SPD assumption or regularization",
             "warmup_runs_per_method": 1,
             "timed_repeats_per_method": repeats,
-            "timing_summary": "median of repeated single-step wall times; GN/Exact order alternates by repeat",
+            "timing_summary": "median of repeated single-step wall times; method order alternates between forward and reverse across repeats",
             "physical_error_interpretation":
                 "final-state difference is solver discrepancy, not error against an exact physical solution",
         },
@@ -652,7 +654,7 @@ def run_study(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Compare primary implicit-Euler Gauss-Newton and exact-Newton references."
+        description="Compare primary implicit-Euler Gauss-Newton, exact-Newton, and exact-Hessian trust-region references."
     )
     parser.add_argument("--dt", type=float, default=1.0 / 240.0)
     parser.add_argument("--repeats", type=int, default=5)
