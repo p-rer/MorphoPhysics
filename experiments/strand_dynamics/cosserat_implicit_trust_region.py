@@ -23,6 +23,9 @@ from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
 from experiments.strand_dynamics.cosserat_quadratic_trust_region import (
     solve_quadratic_trust_region,
 )
+from experiments.strand_dynamics.cosserat_residual_trust_region import (
+    solve_residual_trust_region,
+)
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod
 
 
@@ -39,17 +42,22 @@ def implicit_euler_exact_trust_region_reference_step(
     maximum_radius: float = 100.0,
     minimum_radius: float = 1e-10,
     acceptance_threshold: float = 0.1,
+    merit_mode: str = "objective",
 ) -> RodStepResult:
-    """Dense exact-Hessian implicit-Euler reference with objective trust regions.
+    """Dense exact-Jacobian implicit-Euler reference with trust-region globalization.
 
-    The quadratic subproblem is solved globally, including indefinite-Hessian
-    hard cases. Actual/predicted reduction is measured using the same nonlinear
-    implicit-Euler objective. This is a small-system research reference.
+    Objective mode solves the exact-Hessian quadratic model, including indefinite
+    hard cases, and accepts by actual/predicted objective reduction. Residual mode
+    solves the least-squares model min ||r + H p|| using the exact residual
+    Jacobian H and accepts by squared-residual reduction. Both are small-system
+    dense research references.
     """
     solver_options = ImplicitEulerOptions() if options is None else options
     solver_options.validate()
     if not np.isfinite(dt) or dt <= 0.0:
         raise ValueError("dt must be finite and positive")
+    if merit_mode not in ("objective", "residual"):
+        raise ValueError("merit_mode must be 'objective' or 'residual'")
     if (
         not np.isfinite(initial_radius) or initial_radius <= 0.0
         or not np.isfinite(maximum_radius) or maximum_radius < initial_radius
@@ -131,32 +139,52 @@ def implicit_euler_exact_trust_region_reference_step(
             iterations = iteration
             break
 
+        hessian = np.asarray(system["hessian"], dtype=np.float64)
         try:
-            subproblem = solve_quadratic_trust_region(
-                np.asarray(system["hessian"], dtype=np.float64),
-                gradient,
-                radius,
-            )
+            if merit_mode == "objective":
+                subproblem = solve_quadratic_trust_region(
+                    hessian, gradient, radius
+                )
+                minimum_hessian_eigenvalue = subproblem.minimum_eigenvalue
+                hard_case = subproblem.hard_case
+                subproblem_numerical_rank = None
+                model_scale = max(
+                    1.0,
+                    residual_norm * subproblem.step_norm,
+                    float(np.linalg.norm(hessian, ord=2))
+                    * subproblem.step_norm**2,
+                )
+            else:
+                subproblem = solve_residual_trust_region(
+                    hessian, gradient, radius
+                )
+                minimum_hessian_eigenvalue = float(
+                    np.min(np.linalg.eigvalsh(hessian))
+                )
+                hard_case = False
+                subproblem_numerical_rank = subproblem.numerical_rank
+                model_scale = max(
+                    1.0,
+                    float(np.linalg.norm(hessian.T @ gradient)),
+                    float(np.linalg.norm(hessian, ord=2))**2
+                    * subproblem.step_norm,
+                    abs(subproblem.multiplier) * subproblem.step_norm,
+                )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
             status = f"trust_region_subproblem_failed: {error}"
             iterations = iteration
             break
 
-        linear_relative_residual = (
-            subproblem.stationarity_norm
+        stationarity_norm = subproblem.stationarity_norm
+        stationarity_relative = (
+            stationarity_norm
             / max(residual_norm, np.finfo(np.float64).tiny)
         )
         maximum_linear_residual = max(
-            maximum_linear_residual, linear_relative_residual
-        )
-        model_scale = max(
-            1.0,
-            residual_norm * subproblem.step_norm,
-            float(np.linalg.norm(system["hessian"], ord=2))
-            * subproblem.step_norm**2,
+            maximum_linear_residual, stationarity_relative
         )
         if (
-            subproblem.stationarity_norm > 2e-8 * model_scale
+            stationarity_norm > 2e-8 * model_scale
             or not np.isfinite(subproblem.predicted_reduction)
             or subproblem.predicted_reduction <= 0.0
         ):
@@ -172,8 +200,14 @@ def implicit_euler_exact_trust_region_reference_step(
             * coordinate_scale[None, :]
         )
         objective_before = float(system["objective"])
+        merit_before = (
+            objective_before
+            if merit_mode == "objective"
+            else 0.5 * residual_norm**2
+        )
         candidate = increment + direction
         candidate_objective: float | None = None
+        candidate_merit: float | None = None
         actual_reduction = -math.inf
         ratio = -math.inf
         try:
@@ -184,7 +218,16 @@ def implicit_euler_exact_trust_region_reference_step(
                 increment=candidate,
             )
             candidate_objective = float(candidate_system["objective"])
-            actual_reduction = objective_before - candidate_objective
+            if merit_mode == "objective":
+                candidate_merit = candidate_objective
+            else:
+                candidate_residual = np.asarray(
+                    candidate_system["residual"], dtype=np.float64
+                ).reshape(-1)
+                candidate_merit = 0.5 * float(
+                    np.dot(candidate_residual, candidate_residual)
+                )
+            actual_reduction = merit_before - candidate_merit
             ratio = actual_reduction / subproblem.predicted_reduction
         except (ValueError, FloatingPointError, np.linalg.LinAlgError):
             pass
@@ -209,10 +252,13 @@ def implicit_euler_exact_trust_region_reference_step(
         history.append({
             "iteration": iteration,
             "status": "accepted" if accepted else "rejected",
+            "merit_mode": merit_mode,
             "residual_norm": residual_norm,
             "relative_residual": final_relative,
             "objective_before": objective_before,
             "candidate_objective": candidate_objective,
+            "merit_before": merit_before,
+            "candidate_merit": candidate_merit,
             "actual_reduction": actual_reduction,
             "predicted_reduction": subproblem.predicted_reduction,
             "reduction_ratio": ratio,
@@ -220,9 +266,10 @@ def implicit_euler_exact_trust_region_reference_step(
             "radius_after": radius,
             "step_norm": subproblem.step_norm,
             "multiplier": subproblem.multiplier,
-            "minimum_hessian_eigenvalue": subproblem.minimum_eigenvalue,
-            "hard_case": subproblem.hard_case,
-            "subproblem_stationarity_norm": subproblem.stationarity_norm,
+            "minimum_hessian_eigenvalue": minimum_hessian_eigenvalue,
+            "hard_case": hard_case,
+            "subproblem_numerical_rank": subproblem_numerical_rank,
+            "subproblem_stationarity_norm": stationarity_norm,
         })
         iterations = iteration + 1
         if not accepted and radius <= minimum_radius:
