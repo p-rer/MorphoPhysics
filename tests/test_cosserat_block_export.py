@@ -6,6 +6,7 @@ import numpy as np
 
 from experiments.strand_dynamics.export_cosserat_dynamics import (
     build_coupled_variable_density_system,
+    build_interior_fixed_node_system,
     build_iteration_limit_failure_system,
     write_failure_reference,
 )
@@ -112,6 +113,35 @@ class CosseratBlockSystemExportTests(unittest.TestCase):
                 self.assertLess(rod.elastic_energy()["total"], 1e-20)
                 self.assertTrue(np.all(np.isfinite(system["reference_solution"])))
 
+
+    def test_interior_fixed_node_splits_reduced_path_and_preserves_anchor(self):
+        system = build_interior_fixed_node_system()
+        fixed_node = int(system["node_count"]) // 2
+        self.assertEqual(system["fixed_nodes"].tolist(), [0, fixed_node])
+        self.assertFalse(np.array_equal(
+            system["positions"][fixed_node], system["rest_positions"][fixed_node]
+        ))
+        np.testing.assert_array_equal(
+            system["linear_velocities"][fixed_node], np.zeros(3)
+        )
+        np.testing.assert_array_equal(
+            system["angular_velocities"][fixed_node], np.zeros(3)
+        )
+        lower = np.asarray(system["lower_blocks"])
+        self.assertEqual(lower.shape, (len(system["diagonal_blocks"]) - 1, 6, 6))
+        np.testing.assert_array_equal(lower[2], np.zeros((6, 6)))
+        dense = np.zeros((6 * len(system["diagonal_blocks"]),) * 2)
+        for index, block in enumerate(system["diagonal_blocks"]):
+            current = slice(6 * index, 6 * (index + 1))
+            dense[current, current] = block
+            if index < len(lower):
+                following = slice(6 * (index + 1), 6 * (index + 2))
+                dense[following, current] = lower[index]
+                dense[current, following] = lower[index].T
+        np.linalg.cholesky(dense)
+        residual = dense @ system["reference_solution"] - system["rhs"]
+        relative = np.linalg.norm(residual) / max(np.linalg.norm(system["rhs"]), 1e-30)
+        self.assertLess(relative, 2e-11)
 
     def test_iteration_limit_failure_fixture_rolls_back_without_newton_updates(self):
         system = build_iteration_limit_failure_system()
