@@ -500,6 +500,246 @@ def _indefinite_curvature_probe() -> dict[str, Any]:
         ),
     }
 
+
+def _globalization_parameter_matrix() -> dict[str, Any]:
+    """Screen exact/GN/trust-region behavior across distinct rod stress families."""
+    parameter = np.linspace(0.0, 0.8, 3)
+    curved_rest_positions = np.column_stack((
+        0.25 * np.cos(parameter),
+        0.25 * np.sin(parameter),
+        0.1 * parameter,
+    ))
+    curved_rest_rotations = np.stack([
+        so3_exp(np.array((0.04 * i, -0.025 * i, 0.03 * i)))
+        for i in range(len(parameter))
+    ])
+    shear_unit = np.array((
+        (3.0, 0.2, 0.0),
+        (0.2, 2.0, 0.1),
+        (0.0, 0.1, 1.5),
+    ))
+    curvature_unit = np.array((
+        (2.5, 0.1, 0.0),
+        (0.1, 1.8, 0.15),
+        (0.0, 0.15, 2.2),
+    ))
+    curved_rod = DiscreteCosseratRod(
+        curved_rest_positions,
+        curved_rest_rotations,
+        shear_stiffness=shear_unit,
+        curvature_stiffness=curvature_unit,
+    )
+    curved_positions = curved_rest_positions.copy()
+    curved_positions[1] += np.array((0.045, -0.028, 0.021))
+    curved_positions[2] += np.array((-0.018, 0.012, 0.009))
+    curved_rotations = curved_rest_rotations.copy()
+    curved_rotations[1] = (
+        so3_exp(np.array((0.11, -0.075, 0.06))) @ curved_rotations[1]
+    )
+    curved_rotations[2] = (
+        so3_exp(np.array((-0.065, 0.09, 0.08))) @ curved_rotations[2]
+    )
+    curved_state = RodDynamicState(
+        curved_positions,
+        curved_rotations,
+        np.zeros((3, 3)),
+        np.zeros((3, 3)),
+        0.0,
+    )
+    curved_mass = RodMassProperties(
+        np.array((0.08, 0.13, 0.09)),
+        np.stack((
+            np.diag((2.1e-3, 1.7e-3, 2.8e-3)),
+            np.diag((2.5e-3, 2.0e-3, 3.0e-3)),
+            np.diag((1.9e-3, 2.6e-3, 3.2e-3)),
+        )),
+    )
+    helical_rod, helical_mass, helical_state = _coupled_case(
+        5, 0.1, 1741
+    )
+    base_cases = {
+        "curved": (curved_rod, curved_mass, curved_state),
+        "helical_twisted": (helical_rod, helical_mass, helical_state),
+    }
+    specifications = (
+        ("curved", 0.5, 1e5, 1.0, 0.05),
+        ("curved", 1.0, 1e5, 0.5, 0.1),
+        ("curved", 1.0, 1e7, 2.0, 0.05),
+        ("helical_twisted", 0.5, 1e5, 2.0, 0.1),
+        ("helical_twisted", 1.0, 1e7, 1.0, 0.05),
+        ("helical_twisted", 0.5, 1e7, 0.5, 0.1),
+    )
+    options = ImplicitEulerOptions(
+        max_iterations=30,
+        relative_tolerance=1e-9,
+        absolute_tolerance=1e-12,
+        fixed_nodes=(),
+    )
+
+    def outcome(result: RodStepResult, initial: RodDynamicState) -> dict[str, Any]:
+        history = result.diagnostics.iteration_history
+        negative_curvature = [
+            float(entry[key])
+            for entry in history
+            for key in ("exact_hessian_min_eigenvalue", "minimum_hessian_eigenvalue")
+            if entry.get(key) is not None
+        ]
+        ratios = [
+            float(entry["reduction_ratio"])
+            for entry in history
+            if entry.get("reduction_ratio") is not None
+            and math.isfinite(float(entry["reduction_ratio"]))
+        ]
+        rollback = (
+            np.array_equal(result.state.positions, initial.positions)
+            and np.array_equal(result.state.rotations, initial.rotations)
+            and np.array_equal(
+                result.state.linear_velocities, initial.linear_velocities
+            )
+            and np.array_equal(
+                result.state.angular_velocities, initial.angular_velocities
+            )
+            and result.state.time == initial.time
+        )
+        return {
+            "success": result.success,
+            "status": result.diagnostics.status,
+            "iterations": result.diagnostics.iterations,
+            "initial_residual": _finite_or_none(
+                result.diagnostics.initial_residual
+            ),
+            "final_residual": _finite_or_none(
+                result.diagnostics.final_residual
+            ),
+            "final_relative_residual": _finite_or_none(
+                result.diagnostics.final_relative_residual
+            ),
+            "mechanical_energy_change": _finite_or_none(
+                result.diagnostics.mechanical_energy_change
+            ),
+            "negative_exact_curvature_iterations": sum(
+                value < 0.0 for value in negative_curvature
+            ),
+            "hard_case_steps": sum(
+                bool(entry.get("hard_case")) for entry in history
+            ),
+            "accepted_steps": sum(
+                entry.get("status") == "accepted" for entry in history
+            ),
+            "rejected_steps": sum(
+                entry.get("status") == "rejected" for entry in history
+            ),
+            "minimum_reduction_ratio": min(ratios) if ratios else None,
+            "rollback_preserved": rollback if not result.success else None,
+        }
+
+    records: list[dict[str, Any]] = []
+    for geometry, deformation_scale, stiffness_scale, mass_scale, dt in specifications:
+        base_rod, base_mass, base_state = base_cases[geometry]
+        rod = DiscreteCosseratRod(
+            base_rod.rest_positions,
+            base_rod.rest_rotations,
+            shear_stiffness=stiffness_scale * shear_unit,
+            curvature_stiffness=stiffness_scale * curvature_unit,
+        )
+        positions = rod.rest_positions + deformation_scale * (
+            base_state.positions - rod.rest_positions
+        )
+        rotations = np.stack([
+            so3_exp(
+                deformation_scale
+                * so3_log(
+                    base_state.rotations[node] @ rod.rest_rotations[node].T
+                )
+            ) @ rod.rest_rotations[node]
+            for node in range(len(rod.rest_positions))
+        ])
+        state = RodDynamicState(
+            positions,
+            rotations,
+            deformation_scale * base_state.linear_velocities,
+            deformation_scale * base_state.angular_velocities,
+            base_state.time,
+        )
+        mass = RodMassProperties(
+            mass_scale * base_mass.masses,
+            mass_scale * base_mass.body_rotational_inertia,
+        )
+        zero_increment = np.zeros((len(positions), 6))
+        exact_system = assemble_exact_implicit_euler_hessian(
+            rod, state, mass, dt, gravity=GRAVITY,
+            options=options, increment=zero_increment,
+        )
+        gn_system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt, gravity=GRAVITY,
+            options=options, increment=zero_increment,
+        )
+        exact_hessian = np.asarray(exact_system["hessian"], dtype=np.float64)
+        diagonal = np.asarray(gn_system["diagonal"], dtype=np.float64)
+        lower = np.asarray(gn_system["lower"], dtype=np.float64)
+        gn_hessian = np.zeros_like(exact_hessian)
+        for node in range(len(diagonal)):
+            current = slice(6 * node, 6 * (node + 1))
+            gn_hessian[current, current] = diagonal[node]
+            if node + 1 < len(diagonal):
+                following = slice(6 * (node + 1), 6 * (node + 2))
+                gn_hessian[following, current] = lower[node]
+                gn_hessian[current, following] = lower[node].T
+
+        gauss_newton = implicit_euler_step(
+            rod, state, mass, dt, gravity=GRAVITY, options=options
+        )
+        exact_newton = implicit_euler_exact_newton_reference_step(
+            rod, state, mass, dt, gravity=GRAVITY, options=options
+        )
+        trust_region = implicit_euler_exact_trust_region_reference_step(
+            rod, state, mass, dt, gravity=GRAVITY, options=options
+        )
+        rest_length = float(np.sum(rod.rest_lengths))
+
+        def difference(left: RodStepResult, right: RodStepResult):
+            if left.success and right.success:
+                return _state_difference(left.state, right.state, rest_length)
+            return None
+
+        records.append({
+            "geometry": geometry,
+            "nodes": len(positions),
+            "deformation_scale": deformation_scale,
+            "stiffness_scale": stiffness_scale,
+            "mass_scale": mass_scale,
+            "stiffness_to_mass_scale": stiffness_scale / mass_scale,
+            "dt": dt,
+            "initial_exact_hessian_minimum_eigenvalue": float(
+                np.min(np.linalg.eigvalsh(exact_hessian))
+            ),
+            "initial_gauss_newton_minimum_eigenvalue": float(
+                np.min(np.linalg.eigvalsh(gn_hessian))
+            ),
+            "gauss_newton": outcome(gauss_newton, state),
+            "exact_newton": outcome(exact_newton, state),
+            "exact_hessian_trust_region": outcome(trust_region, state),
+            "exact_newton_vs_gauss_newton": difference(exact_newton, gauss_newton),
+            "trust_region_vs_gauss_newton": difference(trust_region, gauss_newton),
+            "trust_region_vs_exact_newton": difference(trust_region, exact_newton),
+        })
+
+    return {
+        "case_count": len(records),
+        "iteration_budget": options.max_iterations,
+        "matrix_type": "targeted screening set; not a full factorial design",
+        "comparison_contract": (
+            "same discrete geometry, initial state, mass scaling, stiffness scaling, "
+            "gravity, timestep, and nonlinear stopping tolerances across methods"
+        ),
+        "interpretation": (
+            "diagnostic comparison only; solver discrepancies are not errors against "
+            "an exact physical trajectory, and the synthetic stress parameters are "
+            "not calibrated material data"
+        ),
+        "cases": records,
+    }
+
 def _cases(dt: float, smoke: bool):
     cases = []
     rod, mass, state = _build_case(
