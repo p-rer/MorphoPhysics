@@ -1096,6 +1096,15 @@ def implicit_euler_step(
             "predicted_reduction": predicted_reduction,
             "objective_ulp": objective_ulp,
             "objective_roundoff_estimate": float(system["objective_roundoff_estimate"]),
+            "objective_fsum_reference": float(system["objective_fsum_reference"]),
+            "objective_accumulation_abs_error": float(
+                system["objective_accumulation_abs_error"]
+            ),
+            "objective_accumulation_error_over_estimate": (
+                float(system["objective_accumulation_abs_error"])
+                / float(system["objective_roundoff_estimate"])
+                if float(system["objective_roundoff_estimate"]) > 0.0 else None
+            ),
             "predicted_reduction_over_objective_roundoff_estimate": (
                 predicted_reduction / float(system["objective_roundoff_estimate"])
                 if float(system["objective_roundoff_estimate"]) > 0.0 else None
