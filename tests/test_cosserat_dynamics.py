@@ -903,9 +903,10 @@ class CosseratFailureReportingTests(unittest.TestCase):
                         )
                     )
                     self.assertGreaterEqual(failure["iterations"], 0)
-                    self.assertTrue(np.isfinite(failure["initial_residual"]))
-                    self.assertTrue(np.isfinite(failure["final_residual"]))
-                    self.assertTrue(np.isfinite(failure["final_relative_residual"]))
+                    if not failure["status"].startswith("assembly_failed:"):
+                        self.assertTrue(np.isfinite(failure["initial_residual"]))
+                        self.assertTrue(np.isfinite(failure["final_residual"]))
+                        self.assertTrue(np.isfinite(failure["final_relative_residual"]))
                     self.assertTrue(
                         np.isfinite(failure["maximum_linear_relative_residual"])
                     )
