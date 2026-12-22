@@ -193,7 +193,7 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
                 model_scale,
                 expected_scale,
                 delta=8.0 * np.finfo(np.float64).eps
-                * max(1.0, expected_scale),
+                * max(expected_scale, model_scale, np.finfo(np.float64).tiny),
             )
             self.assertGreater(model_scale, 0.0)
             self.assertAlmostEqual(
