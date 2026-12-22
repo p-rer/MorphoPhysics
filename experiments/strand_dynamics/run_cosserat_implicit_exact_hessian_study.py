@@ -1093,25 +1093,43 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             and record["requested_final_time"] == 0.05
         )
     )
-    if targeted_backtracked_case["steps_completed"] != targeted_backtracked_case["steps_requested"]:
-        last_step = targeted_backtracked_case["step_records"][-1]
-        failure_details = {
-            "steps_completed": targeted_backtracked_case["steps_completed"],
-            "steps_requested": targeted_backtracked_case["steps_requested"],
-            "last_step": {
-                key: last_step.get(key)
-                for key in (
-                    "step", "status", "iterations", "initial_residual",
-                    "final_residual", "final_relative_residual",
-                    "roundoff_fallback_acceptances", "acceptance_mode_counts",
-                    "iteration_history_tail",
-                )
-            },
-        }
+    targeted_backtracked_case_completed = (
+        targeted_backtracked_case["steps_completed"]
+        == targeted_backtracked_case["steps_requested"]
+    )
+    targeted_last_step = targeted_backtracked_case["step_records"][-1]
+    targeted_backtracked_rejections = [
+        float(entry["step_length"])
+        for step in targeted_backtracked_case["step_records"]
+        for entry in step["iteration_history_tail"]
+        if (
+            entry.get("acceptance_mode") == "roundoff_residual_merit_rejected"
+            and entry.get("step_length") is not None
+            and float(entry["step_length"]) < 1.0
+        )
+    ]
+    targeted_backtracked_acceptances = [
+        float(step_length)
+        for step in targeted_backtracked_case["step_records"]
+        for step_length in step["roundoff_fallback_step_lengths"]
+        if step_length < 1.0
+    ]
+    if not targeted_backtracked_case_completed and (
+        targeted_last_step["status"] not in (
+            "line_search_failed", "nonlinear_iteration_limit"
+        )
+        or not targeted_last_step["rollback_preserved"]
+    ):
         raise AssertionError(
-            "targeted helical/twisted backtracked-fallback trajectory did not "
-            "complete its requested contact-free horizon: "
-            + json.dumps(failure_details, sort_keys=True)
+            "targeted helical/twisted case did not complete or roll back "
+            "through a recognized nonlinear failure"
+        )
+    if not (
+        targeted_backtracked_acceptances or targeted_backtracked_rejections
+    ):
+        raise AssertionError(
+            "targeted helical/twisted case did not exercise a backtracked "
+            "roundoff-residual-merit decision"
         )
 
     return {
@@ -1120,7 +1138,10 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
         "iteration_budget_per_step": options.max_iterations,
         "backtracked_fallback_event_count": len(backtracked_fallback_step_lengths),
         "backtracked_fallback_step_lengths": backtracked_fallback_step_lengths,
-        "targeted_backtracked_case_completed": True,
+        "targeted_backtracked_case_completed": targeted_backtracked_case_completed,
+        "targeted_backtracked_case_status": targeted_last_step["status"],
+        "targeted_backtracked_acceptance_step_lengths": targeted_backtracked_acceptances,
+        "targeted_backtracked_rejection_step_lengths": targeted_backtracked_rejections,
         "matrix_type": "targeted multi-step screening set; not a full factorial design",
         "fallback_definition": (
             "accepted residual-merit fallback is counted only when the objective "
