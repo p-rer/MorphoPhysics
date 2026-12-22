@@ -171,6 +171,37 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
             msg=f"nonlinear trust-region step did not enter hard case: {history[0]}",
         )
         self.assertGreater(float(history[0]["predicted_reduction"]), 0.0)
+        kkt_records = [
+            entry for entry in history
+            if "subproblem_stationarity_norm" in entry
+        ]
+        self.assertTrue(kkt_records)
+        for entry in kkt_records:
+            stationarity_norm = float(entry["subproblem_stationarity_norm"])
+            model_scale = float(entry["subproblem_model_scale"])
+            relative_stationarity = float(
+                entry["subproblem_stationarity_relative"]
+            )
+            self.assertGreater(model_scale, 0.0)
+            self.assertAlmostEqual(
+                relative_stationarity,
+                stationarity_norm / model_scale,
+                delta=8.0 * np.finfo(np.float64).eps
+                * max(1.0, abs(relative_stationarity)),
+            )
+            self.assertLessEqual(relative_stationarity, 2e-8)
+        self.assertAlmostEqual(
+            result.diagnostics.maximum_linear_relative_residual,
+            max(
+                float(entry["subproblem_stationarity_relative"])
+                for entry in kkt_records
+            ),
+            delta=8.0 * np.finfo(np.float64).eps
+            * max(
+                1.0,
+                result.diagnostics.maximum_linear_relative_residual,
+            ),
+        )
 
 
 if __name__ == "__main__":
