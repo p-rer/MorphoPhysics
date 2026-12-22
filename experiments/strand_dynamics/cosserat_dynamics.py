@@ -646,7 +646,7 @@ def _assemble_newton_system(
     # Independent accurate-summation reference for the already evaluated
     # scalar terms. This isolates accumulation error; it does not estimate
     # errors inside the element-energy, matrix-vector, or product evaluations.
-    inertial_objective_fsum = math.fsum(
+    inertial_objective_fsum = 0.5 * math.fsum(
         float(value) for value in inertial_products.ravel()
     )
     rhs_objective_fsum = math.fsum(
