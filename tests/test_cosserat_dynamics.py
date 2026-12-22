@@ -6,15 +6,18 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
     _assemble_gauss_newton_bands,
+    _mass_blocks,
+    _block_tridiagonal_spectral_condition,
     assemble_implicit_euler_newton_system,
     block_tridiagonal_matvec,
     circular_section_properties,
     implicit_euler_step,
     lumped_mass_properties,
+    lumped_mass_properties_variable_density,
     solve_block_tridiagonal_spd,
     implicit_euler_batch,
 )
-from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
+from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp, so3_log
 
 
 def make_rod(node_count=5, *, curvature=False, stiffness=1.0):
@@ -123,6 +126,74 @@ class CosseratDynamicsTests(unittest.TestCase):
             atol=2e-12,
         )
 
+    def test_block_ldlt_uses_symmetric_gram_update_for_ill_conditioned_spd_system(self):
+        rng = np.random.default_rng(123)
+        block_size = 6
+        factor = rng.normal(size=(block_size, block_size))
+        first_diagonal = factor @ factor.T + np.eye(block_size)
+        lower_rng = np.random.default_rng(456)
+        lower = 1e3 * lower_rng.normal(size=(1, block_size, block_size))
+
+        # Construct a symmetric Schur complement with a small positive
+        # margin. The direct product L S^{-1} L^T has enough scale for its
+        # roundoff asymmetry to exceed the legacy absolute symmetry threshold.
+        old_multiplier = np.linalg.solve(
+            first_diagonal, lower[0].T
+        ).T
+        old_product = old_multiplier @ lower[0].T
+        old_schur = 0.1 * np.eye(block_size)
+        second_diagonal = (
+            0.5 * (old_product + old_product.T) + old_schur
+        )
+        diagonal = np.stack((first_diagonal, second_diagonal))
+
+        dense = np.zeros((2 * block_size, 2 * block_size))
+        dense[:block_size, :block_size] = first_diagonal
+        dense[block_size:, :block_size] = lower[0]
+        dense[:block_size, block_size:] = lower[0].T
+        dense[block_size:, block_size:] = second_diagonal
+        np.linalg.cholesky(dense)
+
+        legacy_schur = second_diagonal - old_product
+        legacy_asymmetry = float(
+            np.max(np.abs(legacy_schur - legacy_schur.T))
+        )
+        self.assertGreater(legacy_asymmetry, 5e-10)
+
+        rhs = rng.normal(size=2 * block_size)
+        result = solve_block_tridiagonal_spd(diagonal, lower, rhs)
+        reference = np.linalg.solve(dense, rhs)
+        np.testing.assert_allclose(
+            result.solution, reference, rtol=2e-6, atol=2e-8
+        )
+        self.assertLess(result.relative_residual, 1e-5)
+
+    def test_block_tridiagonal_spectral_condition_matches_dense_reference(self):
+        diagonal = np.stack((
+            np.diag((4.0, 5.0)),
+            np.diag((6.0, 7.0)),
+            np.diag((8.0, 9.0)),
+        ))
+        lower = np.array((
+            ((0.12, -0.03), (0.04, 0.08)),
+            ((-0.06, 0.02), (0.01, 0.09)),
+        ))
+        dense = np.zeros((6, 6))
+        for index in range(3):
+            current = slice(2 * index, 2 * (index + 1))
+            dense[current, current] = diagonal[index]
+            if index < 2:
+                following = slice(2 * (index + 1), 2 * (index + 2))
+                dense[following, current] = lower[index]
+                dense[current, following] = lower[index].T
+        eigenvalues = np.linalg.eigvalsh(dense)
+        minimum, maximum, condition = _block_tridiagonal_spectral_condition(
+            diagonal, lower
+        )
+        self.assertAlmostEqual(minimum, float(eigenvalues[0]), places=12)
+        self.assertAlmostEqual(maximum, float(eigenvalues[-1]), places=12)
+        self.assertAlmostEqual(condition, float(eigenvalues[-1] / eigenvalues[0]), places=12)
+
     def test_block_solver_rejects_non_spd_pivot_and_invalid_shapes(self):
         diagonal = np.stack((np.eye(6), -np.eye(6)))
         lower = np.zeros((1, 6, 6))
@@ -168,6 +239,65 @@ class CosseratDynamicsTests(unittest.TestCase):
                 ) / (2.0 * step)
         np.testing.assert_allclose(analytic, numerical, rtol=3e-5, atol=2e-7)
 
+    def test_dynamic_objective_directional_derivative_matches_residual(self):
+        rod = make_rod(5, curvature=True, stiffness=5.0)
+        state = make_state(rod, velocity_scale=0.03, perturb=True)
+        linear_velocities = state.linear_velocities.copy()
+        angular_velocities = state.angular_velocities.copy()
+        linear_velocities[0] = 0.0
+        angular_velocities[0] = 0.0
+        state = RodDynamicState(
+            state.positions, state.rotations, linear_velocities,
+            angular_velocities, state.time,
+        )
+        mass = make_mass(rod)
+        dt = 1.0 / 120.0
+        options = ImplicitEulerOptions(
+            mass_damping=0.08, stiffness_damping=0.002, fixed_nodes=(0,)
+        )
+        increment = np.zeros((5, 6))
+        for node in range(1, 5):
+            increment[node, :3] = np.array((0.0002, -0.0001, 0.00005)) * node
+            increment[node, 3:] = np.array((0.004, -0.003, 0.002)) * node
+
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt, gravity=np.array((0.0, -9.81, 0.0)),
+            options=options, increment=increment,
+        )
+        scaled_direction = solve_block_tridiagonal_spd(
+            np.asarray(system["diagonal"]),
+            np.asarray(system["lower"]),
+            np.asarray(system["rhs"]),
+        ).solution.reshape(-1, 6)
+        directional_derivative = float(
+            np.sum(np.asarray(system["residual"]) * scaled_direction)
+        )
+        self.assertLess(directional_derivative, 0.0)
+        self.assertGreater(float(system["objective_roundoff_estimate"]), 0.0)
+        self.assertTrue(np.isfinite(float(system["objective_roundoff_estimate"])))
+
+        physical_direction = np.zeros_like(increment)
+        physical_direction[np.asarray(system["free_nodes"])] = (
+            scaled_direction * np.asarray(system["coordinate_scale"])[None, :]
+        )
+
+        def objective_at(parameter):
+            trial = increment + parameter * physical_direction
+            return float(assemble_implicit_euler_newton_system(
+                rod, state, mass, dt,
+                gravity=np.array((0.0, -9.81, 0.0)),
+                options=options, increment=trial,
+            )["objective"])
+
+        errors = []
+        for step in (1e-3, 3e-4, 1e-4):
+            numerical = (objective_at(step) - objective_at(-step)) / (2.0 * step)
+            errors.append(abs(numerical - directional_derivative))
+        self.assertLess(
+            min(errors),
+            2e-5 * abs(directional_derivative) + 1e-13,
+        )
+
     def test_implicit_newton_system_is_spd_and_matches_dense_solve(self):
         rod = make_rod(5, curvature=True, stiffness=5.0)
         state = make_state(rod, velocity_scale=0.03, perturb=True)
@@ -194,6 +324,20 @@ class CosseratDynamicsTests(unittest.TestCase):
         reference = np.linalg.solve(dense, rhs)
         np.testing.assert_allclose(result.solution.reshape(-1), reference, rtol=2e-10, atol=2e-10)
         self.assertLess(result.relative_residual, 2e-10)
+        component_sum = (
+            system["inertial_component_norm"]
+            + system["rhs_component_norm"]
+            + system["elastic_component_norm"]
+        )
+        self.assertAlmostEqual(system["residual_component_sum_norm"], component_sum, places=14)
+        self.assertGreaterEqual(system["residual_cancellation_ratio"], 0.0)
+        self.assertLessEqual(system["residual_cancellation_ratio"], 1.0 + 1e-14)
+        np.testing.assert_allclose(
+            system["relative_residual"],
+            np.linalg.norm(system["residual"]) / system["scale"],
+            rtol=1e-14,
+            atol=1e-14,
+        )
         expected_scale = 1.0 / float(np.sum(rod.rest_lengths))
         np.testing.assert_allclose(
             system["coordinate_scale"],
@@ -220,6 +364,54 @@ class CosseratDynamicsTests(unittest.TestCase):
         np.testing.assert_allclose(result.state.linear_velocities, state.linear_velocities, atol=1e-11)
         np.testing.assert_allclose(result.state.angular_velocities, state.angular_velocities, atol=1e-10)
         self.assertLess(result.diagnostics.final_relative_residual, 1e-9)
+
+    def test_single_step_nonlinear_iteration_limit_rolls_back_full_state(self):
+        rod = make_rod(5, curvature=True, stiffness=24.0)
+        state = make_state(rod, velocity_scale=0.4, perturb=True)
+        linear_velocities = state.linear_velocities.copy()
+        angular_velocities = state.angular_velocities.copy()
+        linear_velocities[0] = 0.0
+        angular_velocities[0] = 0.0
+        state = RodDynamicState(
+            state.positions, state.rotations, linear_velocities,
+            angular_velocities, state.time,
+        )
+        original = state.copy()
+        result = implicit_euler_step(
+            rod,
+            state,
+            make_mass(rod),
+            1.0 / 240.0,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(
+                fixed_nodes=(0,),
+                max_iterations=0,
+                absolute_tolerance=1e-16,
+                relative_tolerance=1e-14,
+            ),
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.diagnostics.status, "nonlinear_iteration_limit")
+        self.assertEqual(result.diagnostics.iterations, 0)
+        self.assertGreater(result.diagnostics.initial_residual, 1e-16)
+        np.testing.assert_array_equal(result.state.positions, original.positions)
+        np.testing.assert_array_equal(result.state.rotations, original.rotations)
+        np.testing.assert_array_equal(
+            result.state.linear_velocities, original.linear_velocities
+        )
+        np.testing.assert_array_equal(
+            result.state.angular_velocities, original.angular_velocities
+        )
+        self.assertEqual(result.state.time, original.time)
+        np.testing.assert_array_equal(state.positions, original.positions)
+        np.testing.assert_array_equal(state.rotations, original.rotations)
+        np.testing.assert_array_equal(
+            state.linear_velocities, original.linear_velocities
+        )
+        np.testing.assert_array_equal(
+            state.angular_velocities, original.angular_velocities
+        )
+        self.assertEqual(state.time, original.time)
 
     def test_gravity_step_converges_and_preserves_finite_state(self):
         rod = make_rod(6, stiffness=20.0)
@@ -248,6 +440,98 @@ class CosseratDynamicsTests(unittest.TestCase):
         self.assertTrue(result.success, result.diagnostics.status)
         self.assertGreaterEqual(result.diagnostics.damping_dissipation_estimate, 0.0)
         self.assertTrue(np.isfinite(result.diagnostics.mechanical_energy_change))
+
+    def test_discrete_energy_balance_separates_algorithmic_and_inertia_terms(self):
+        rod = make_rod(5, curvature=True, stiffness=30.0)
+        state = make_state(rod, velocity_scale=0.02, perturb=True)
+        mass = make_mass(rod)
+        dt = 1.0 / 240.0
+        gravity = np.array((0.0, -9.81, 0.0))
+        external_force = np.zeros((5, 6))
+        external_force[:, 0] = 0.015
+        options = ImplicitEulerOptions(
+            mass_damping=0.1, stiffness_damping=0.001
+        )
+        result = implicit_euler_step(
+            rod, state, mass, dt,
+            external_force=external_force, gravity=gravity, options=options,
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+
+        increment = np.zeros((5, 6))
+        increment[:, :3] = result.state.positions - state.positions
+        increment[:, 3:] = np.stack([
+            so3_log(result.state.rotations[i] @ state.rotations[i].T)
+            for i in range(5)
+        ])
+        old_velocity = np.column_stack((
+            state.linear_velocities, state.angular_velocities
+        ))
+        new_velocity = np.column_stack((
+            result.state.linear_velocities, result.state.angular_velocities
+        ))
+        velocity_change = new_velocity - old_velocity
+        mass_old = _mass_blocks(state, mass)
+        mass_new = _mass_blocks(result.state, mass)
+        algorithmic_dissipation = 0.5 * float(np.sum(
+            velocity_change * np.einsum(
+                "nij,nj->ni", mass_old, velocity_change
+            )
+        ))
+        inertia_update = 0.5 * float(np.sum(
+            new_velocity * np.einsum(
+                "nij,nj->ni", mass_new - mass_old, new_velocity
+            )
+        ))
+
+        _, _, elastic_gradient = _assemble_gauss_newton_bands(
+            rod, result.state.positions, result.state.rotations, increment
+        )
+        elastic_change = (
+            float(rod.elastic_energy(
+                result.state.positions, result.state.rotations
+            )["total"])
+            - float(rod.elastic_energy(state.positions, state.rotations)["total"])
+        )
+        elastic_work_defect = (
+            float(np.sum(increment * elastic_gradient)) - elastic_change
+        )
+
+        total_force = external_force.copy()
+        total_force[:, :3] += mass.masses[:, None] * gravity
+        external_work = float(np.sum(total_force * increment))
+        self.assertAlmostEqual(
+            external_work, result.diagnostics.external_work_estimate, places=13
+        )
+
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt,
+            external_force=external_force, gravity=gravity,
+            options=options, increment=increment,
+        )
+        free_nodes = np.asarray(system["free_nodes"], dtype=np.int64)
+        coordinate_scale = np.asarray(system["coordinate_scale"])
+        residual_work = float(np.sum(
+            (increment[free_nodes] / coordinate_scale[None, :])
+            * np.asarray(system["residual"])[free_nodes]
+        )) / dt**2
+
+        decomposed_balance = (
+            result.diagnostics.mechanical_energy_change
+            + algorithmic_dissipation
+            + result.diagnostics.damping_dissipation_estimate
+            - external_work
+            + elastic_work_defect
+            - inertia_update
+        )
+        self.assertGreaterEqual(algorithmic_dissipation, 0.0)
+        self.assertGreaterEqual(
+            result.diagnostics.damping_dissipation_estimate, 0.0
+        )
+        self.assertLess(
+            abs(decomposed_balance - residual_work),
+            2e-10 * max(1.0, abs(decomposed_balance), abs(residual_work)),
+        )
 
     def test_iteration_limit_rolls_back_without_mutating_input(self):
         rod = make_rod(4)
@@ -407,7 +691,10 @@ class CosseratDynamicsTests(unittest.TestCase):
             gravity=gravity,
             options=ImplicitEulerOptions(**common, rotation_length_scale=1.6),
         )
-        self.assertTrue(short_scale.success, short_scale.diagnostics.status)
+        self.assertTrue(
+            short_scale.success,
+            f"{short_scale.diagnostics.status}: {short_scale.diagnostics.iteration_history!r}",
+        )
         self.assertTrue(long_scale.success, long_scale.diagnostics.status)
         np.testing.assert_allclose(short_scale.state.positions, long_scale.state.positions, rtol=2e-8, atol=2e-10)
         np.testing.assert_allclose(short_scale.state.rotations, long_scale.state.rotations, rtol=2e-8, atol=2e-10)
@@ -503,6 +790,344 @@ class CosseratDynamicsTests(unittest.TestCase):
                 rod, density=1000.0, cross_section_area=1.0,
                 second_moments=(1.0, 0.0),
             )
+
+
+    def test_parameterized_material_and_mass_cases_preserve_physical_invariants(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import _build_case
+
+        baseline_rod, baseline_mass, _ = _build_case(5)
+        varied_rod, varied_mass, _ = _build_case(
+            5, axial_scale=2.0, transverse_shear_scale=0.5,
+            bending_scale=1.5, twist_scale=0.75, mass_gradient=0.5,
+        )
+        self.assertAlmostEqual(
+            float(np.sum(varied_mass.masses)),
+            float(np.sum(baseline_mass.masses)),
+            places=14,
+        )
+        np.testing.assert_allclose(
+            varied_rod.shear_stiffness[2, 2],
+            2.0 * baseline_rod.shear_stiffness[2, 2],
+            rtol=1e-14, atol=0.0,
+        )
+        np.testing.assert_allclose(
+            varied_rod.shear_stiffness[0, 0],
+            0.5 * baseline_rod.shear_stiffness[0, 0],
+            rtol=1e-14, atol=0.0,
+        )
+        np.testing.assert_allclose(
+            varied_rod.curvature_stiffness[0, 0],
+            1.5 * baseline_rod.curvature_stiffness[0, 0],
+            rtol=1e-14, atol=0.0,
+        )
+        np.testing.assert_allclose(
+            varied_rod.curvature_stiffness[2, 2],
+            0.75 * baseline_rod.curvature_stiffness[2, 2],
+            rtol=1e-14, atol=0.0,
+        )
+        self.assertGreater(varied_mass.masses[-1], varied_mass.masses[0])
+        self.assertTrue(np.all(np.linalg.eigvalsh(varied_mass.body_rotational_inertia) > 0.0))
+
+
+class CosseratRestGeometryTests(unittest.TestCase):
+    def test_curved_and_twisted_rest_states_are_stress_free(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import _build_case
+
+        cases = (
+            {"rest_curvature": 0.5},
+            {"rest_curvature": -0.5},
+            {"rest_curvature": 0.35, "rest_twist_rate": 0.75},
+            {"rest_curvature": -0.35, "rest_twist_rate": -0.75},
+        )
+        for parameters in cases:
+            with self.subTest(parameters=parameters):
+                rod, mass, state = _build_case(9, **parameters)
+                shear, curvature = rod.segment_strains()
+                np.testing.assert_allclose(shear, 0.0, rtol=0.0, atol=2e-12)
+                np.testing.assert_allclose(curvature, 0.0, rtol=0.0, atol=2e-12)
+                expected_rest_shear = np.broadcast_to(
+                    np.array((0.0, 0.0, 1.0)), rod.rest_shear.shape
+                )
+                np.testing.assert_allclose(
+                    rod.rest_shear, expected_rest_shear, rtol=0.0, atol=2e-12
+                )
+                self.assertLess(rod.elastic_energy()["total"], 1e-20)
+                np.testing.assert_allclose(
+                    np.swapaxes(rod.rest_rotations, 1, 2) @ rod.rest_rotations,
+                    np.broadcast_to(np.eye(3), rod.rest_rotations.shape),
+                    rtol=0.0,
+                    atol=2e-12,
+                )
+                self.assertTrue(np.all(np.isfinite(mass.masses)))
+                self.assertTrue(np.all(np.isfinite(state.positions)))
+                if parameters.get("rest_curvature", 0.0) != 0.0:
+                    self.assertGreater(
+                        float(np.linalg.norm(rod.rest_positions[-1] - rod.rest_positions[0])),
+                        0.0,
+                    )
+                    self.assertGreater(
+                        float(np.linalg.norm(rod.rest_relative_rotations - np.eye(3))),
+                        0.0,
+                    )
+
+class CosseratFailureReportingTests(unittest.TestCase):
+    def test_roundoff_limited_full_step_completes_with_controlled_residual(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import run_case
+
+        metrics, state = run_case(33, 1.0 / 240.0, 1.0 / 30.0)
+        self.assertEqual(metrics["failure_count"], 0)
+        self.assertEqual(metrics["steps_completed"], metrics["steps"])
+        self.assertLess(metrics["maximum_relative_nonlinear_residual"], 2e-9)
+        self.assertEqual(
+            metrics["roundoff_residual_fallback_count"],
+            len(metrics["roundoff_residual_fallback_events"]),
+        )
+        events = metrics["roundoff_residual_fallback_events"]
+        self.assertEqual(len(events), metrics["roundoff_residual_fallback_count"])
+        for event in events:
+            self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
+            self.assertGreater(event["step_length"], 0.0)
+            self.assertLessEqual(event["step_length"], 1.0)
+            self.assertLess(event["residual_after"], event["residual_before"])
+            self.assertAlmostEqual(
+                event["residual_reduction_ratio"],
+                (event["residual_before"] - event["residual_after"])
+                / event["residual_before"],
+                delta=2e-15,
+            )
+            self.assertLessEqual(event["residual_after"], event["residual_merit_bound"])
+            self.assertLessEqual(
+                abs(event["actual_reduction"]),
+                event["objective_difference_error_bound"],
+            )
+        self.assertTrue(np.all(np.isfinite(state.positions)))
+        self.assertTrue(np.all(np.isfinite(state.rotations)))
+
+    def test_roundoff_fallback_diagnostics_across_mass_and_initial_velocity(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import run_case
+
+        cases = (
+            {"mass_gradient": -0.5},
+            {"mass_gradient": 0.5},
+            {"initial_velocity_scale": 0.5},
+            {"initial_velocity_scale": 1.5},
+            {"rest_curvature": 0.5},
+            {"rest_curvature": -0.5},
+            {"rest_curvature": 0.35, "rest_twist_rate": 0.75},
+            {"rest_twist_rate": -0.75},
+            {"rest_curvature": -0.35, "rest_twist_rate": -0.75},
+        )
+        for parameters in cases:
+            with self.subTest(parameters=parameters):
+                metrics, state = run_case(
+                    33, 1.0 / 240.0, 1.0 / 60.0, **parameters
+                )
+                self.assertIn(metrics["failure_count"], (0, 1))
+                self.assertGreaterEqual(metrics["steps_completed"], 0)
+                self.assertLessEqual(metrics["steps_completed"], metrics["steps"])
+                self.assertAlmostEqual(
+                    metrics["simulated_time"],
+                    metrics["steps_completed"] * metrics["dt"],
+                    delta=8.0 * np.spacing(max(metrics["simulated_time"], 1e-300)),
+                )
+                failure = metrics["failure_diagnostics"]
+                if failure is None:
+                    self.assertEqual(metrics["failure_count"], 0)
+                    self.assertEqual(metrics["steps_completed"], metrics["steps"])
+                else:
+                    self.assertEqual(metrics["failure_count"], 1)
+                    self.assertEqual(
+                        failure["step"], metrics["steps_completed"] + 1
+                    )
+                    self.assertTrue(
+                        failure["status"] in (
+                            "line_search_failed",
+                            "nonlinear_iteration_limit",
+                            "linear_true_residual_failed",
+                            "non_descent_newton_direction",
+                        )
+                        or failure["status"].startswith(
+                            ("assembly_failed:", "linear_solve_failed:")
+                        )
+                    )
+                    self.assertGreaterEqual(failure["iterations"], 0)
+                    if not failure["status"].startswith("assembly_failed:"):
+                        self.assertTrue(np.isfinite(failure["initial_residual"]))
+                        self.assertTrue(np.isfinite(failure["final_residual"]))
+                        self.assertTrue(np.isfinite(failure["final_relative_residual"]))
+                    self.assertTrue(
+                        np.isfinite(failure["maximum_linear_relative_residual"])
+                    )
+                    self.assertIsInstance(failure["iteration_history"], list)
+                self.assertTrue(np.all(np.isfinite(state.positions)))
+                self.assertTrue(np.all(np.isfinite(state.rotations)))
+                self.assertEqual(
+                    metrics["roundoff_residual_fallback_count"],
+                    len(metrics["roundoff_residual_fallback_events"]),
+                )
+                for event in metrics["roundoff_residual_fallback_events"]:
+                    self.assertEqual(event["acceptance_mode"], "residual_merit_roundoff")
+                    self.assertGreater(event["step_length"], 0.0)
+                    self.assertLessEqual(event["step_length"], 1.0)
+                    self.assertLess(event["residual_after"], event["residual_before"])
+                    self.assertAlmostEqual(
+                        event["residual_reduction_ratio"],
+                        (event["residual_before"] - event["residual_after"])
+                        / event["residual_before"],
+                        delta=2e-15,
+                    )
+                    self.assertLessEqual(
+                        event["residual_after"], event["residual_merit_bound"]
+                    )
+                    self.assertLessEqual(
+                        abs(event["actual_reduction"]),
+                        event["objective_difference_error_bound"],
+                    )
+                if metrics["failure_count"]:
+                    failure = metrics["failure_diagnostics"]
+                    self.assertIsNotNone(failure)
+                    self.assertEqual(
+                        metrics["steps_completed"], failure["step"] - 1
+                    )
+                    self.assertTrue(failure["status"])
+
+    def test_fine_rod_failure_is_reported_with_last_valid_state(self):
+        from experiments.strand_dynamics.run_cosserat_dynamics import run_case
+
+        metrics, state = run_case(33, 1.0 / 120.0, 1.0 / 30.0)
+        self.assertIn(metrics["failure_count"], (0, 1))
+        self.assertGreaterEqual(metrics["steps_completed"], 0)
+        self.assertLessEqual(metrics["steps_completed"], metrics["steps"])
+        self.assertTrue(np.all(np.isfinite(state.positions)))
+        self.assertTrue(np.all(np.isfinite(state.rotations)))
+        if metrics["failure_count"]:
+            self.assertIsNotNone(metrics["failure_diagnostics"])
+            self.assertIn("status", metrics["failure_diagnostics"])
+            self.assertTrue(metrics["failure_diagnostics"]["iteration_history"])
+            history = metrics["failure_diagnostics"]["iteration_history"]
+            self.assertIn("predicted_reduction_over_ulp", history[-1])
+            self.assertIn("residual_cancellation_ratio", history[-1])
+            self.assertIn("gauss_newton_condition_number", history[-1])
+            self.assertIn("full_step_residual_norm", history[-1])
+            self.assertIn("full_step_residual_reduction_ratio", history[-1])
+            if history[-1]["full_step_residual_norm"] is not None:
+                self.assertTrue(np.isfinite(history[-1]["full_step_residual_norm"]))
+            self.assertGreaterEqual(history[-1]["residual_cancellation_ratio"], 0.0)
+            self.assertLessEqual(history[-1]["residual_cancellation_ratio"], 1.0 + 1e-14)
+            if history[-1]["gauss_newton_condition_number"] is not None:
+                self.assertGreater(history[-1]["gauss_newton_condition_number"], 0.0)
+            self.assertEqual(metrics["steps_completed"], metrics["failure_diagnostics"]["step"] - 1)
+
+
+class VariableDensityMassQuadratureTests(unittest.TestCase):
+    def test_constant_density_matches_uniform_dual_length_lumping(self):
+        rod = make_rod(7)
+        area, moments = circular_section_properties(0.004)
+        density = 1200.0
+        uniform = lumped_mass_properties(
+            rod, density=density, cross_section_area=area, second_moments=moments
+        )
+        variable = lumped_mass_properties_variable_density(
+            rod, nodal_density=np.full(7, density),
+            cross_section_area=area, second_moments=moments,
+        )
+        np.testing.assert_allclose(variable.masses, uniform.masses, rtol=1e-14, atol=0.0)
+        np.testing.assert_allclose(
+            variable.body_rotational_inertia,
+            uniform.body_rotational_inertia,
+            rtol=1e-14, atol=0.0,
+        )
+
+    def test_linear_density_quadrature_preserves_integrated_mass_and_inertia(self):
+        rod = make_rod(7)
+        area, moments = circular_section_properties(0.004)
+        density = 1200.0
+        coordinate = np.linspace(-1.0, 1.0, 7)
+        nodal_density = density * (1.0 + 0.5 * coordinate)
+        mass = lumped_mass_properties_variable_density(
+            rod, nodal_density=nodal_density,
+            cross_section_area=area, second_moments=moments,
+        )
+        length = float(np.sum(rod.rest_lengths))
+        self.assertAlmostEqual(float(np.sum(mass.masses)), density * area * length, places=13)
+        expected_inertia = density * length * np.diag(
+            (moments[0], moments[1], sum(moments))
+        )
+        np.testing.assert_allclose(
+            np.sum(mass.body_rotational_inertia, axis=0),
+            expected_inertia,
+            rtol=1e-13, atol=1e-20,
+        )
+        self.assertTrue(np.all(mass.masses > 0.0))
+        self.assertGreater(mass.masses[-1], mass.masses[0])
+
+
+class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
+    def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
+        cases = (
+            (3, False, 1.0, 2e-4, 1.0 / 120.0, 0.2, 0.0),
+            (5, True, 1e3, 1e-5, 1.0 / 240.0, 0.5, -0.5),
+            (9, True, 1e5, 2e-6, 1.0 / 120.0, 0.2, 0.5),
+            (17, False, 1e2, 5e-5, 1.0 / 480.0, 0.0, -0.25),
+            (33, True, 1e4, 1e-6, 1.0 / 240.0, 1.0, 0.25),
+        )
+        for (
+            node_count, curved, stiffness, amplitude, dt,
+            velocity_scale, density_gradient,
+        ) in cases:
+            with self.subTest(
+                node_count=node_count, curved=curved,
+                stiffness=stiffness, amplitude=amplitude, dt=dt,
+                velocity_scale=velocity_scale, density_gradient=density_gradient,
+            ):
+                rod = make_rod(
+                    node_count, curvature=curved, stiffness=stiffness
+                )
+                density_parameter = np.linspace(0.0, 1.0, node_count)
+                nodal_density = 1000.0 * (
+                    1.0 + density_gradient * (2.0 * density_parameter - 1.0)
+                )
+                area, moments = circular_section_properties(0.01)
+                mass = lumped_mass_properties_variable_density(
+                    rod,
+                    nodal_density=nodal_density,
+                    cross_section_area=area,
+                    second_moments=moments,
+                )
+                state = make_state(
+                    rod, velocity_scale=velocity_scale, perturb=True
+                )
+                increment = np.zeros((node_count, 6), dtype=np.float64)
+                parameter = np.linspace(0.0, 1.0, node_count)
+                increment[:, 0] = amplitude * parameter
+                increment[:, 4] = -0.3 * amplitude * parameter
+                system = assemble_implicit_euler_newton_system(
+                    rod,
+                    state,
+                    mass,
+                    dt,
+                    gravity=np.array((0.0, 0.0, -9.81)),
+                    options=ImplicitEulerOptions(),
+                    increment=increment,
+                )
+                objective = float(system["objective"])
+                reference = float(system["objective_fsum_reference"])
+                accumulation_error = float(
+                    system["objective_accumulation_abs_error"]
+                )
+                estimate = float(system["objective_roundoff_estimate"])
+                self.assertTrue(np.isfinite(reference))
+                self.assertTrue(np.isfinite(accumulation_error))
+                self.assertTrue(np.isfinite(estimate))
+                self.assertGreaterEqual(accumulation_error, 0.0)
+                self.assertGreaterEqual(estimate, 0.0)
+                self.assertEqual(
+                    accumulation_error, abs(objective - reference)
+                )
+                self.assertLessEqual(
+                    accumulation_error,
+                    estimate + 8.0 * np.spacing(max(abs(objective), abs(reference), 1e-300)),
+                )
 
 
 if __name__ == "__main__":

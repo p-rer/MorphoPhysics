@@ -1,0 +1,169 @@
+# Residual-linearization trust-region reference
+
+## Scope
+
+This note records small-system numerical references for residual-model and
+exact-objective trust-region methods associated with the primary force-form
+implicit-Euler formulation. Neither changes the production Gauss–Newton
+integrator.
+
+## Subproblem
+
+At a nonlinear iterate, let r be the scaled nonlinear residual and J its
+Jacobian with respect to the scaled increment coordinates. The reference
+subproblem is
+
+\[
+\min_{\|p\|_2\leq\Delta}\;\frac12\|r+Jp\|_2^2.
+\]
+
+Its objective Hessian is JᵀJ, which is positive semidefinite even when J is
+indefinite or nonsymmetric. The KKT conditions are
+
+\[
+(J^\mathsf{T}J+\lambda I)p=-J^\mathsf{T}r,\qquad
+\lambda\geq0,\qquad
+\lambda(\|p\|_2-\Delta)=0.
+\]
+
+The dense reference computes an SVD J=UΣVᵀ. For λ>0,
+
+\[
+p(\lambda)=-V\operatorname{diag}
+\left(\frac{\sigma_i}{\sigma_i^2+\lambda}\right)U^\mathsf{T}r.
+\]
+
+The step norm is monotone non-increasing in λ, so a bracketed bisection finds
+a multiplier for a boundary-active solution. If the minimum-norm
+unconstrained least-squares solution lies inside the radius, the multiplier
+is zero and that solution is returned. A numerical-rank threshold is used
+only for this unconstrained pseudoinverse branch.
+
+This formulation does not send an indefinite J to an SPD-only solver. It
+solves a convex least-squares trust-region model. It does not, by itself,
+guarantee decrease of the true nonlinear residual; that requires evaluating
+the nonlinear candidate and comparing actual with predicted reduction.
+
+## Implementation and verification
+
+The module
+experiments/strand_dynamics/cosserat_residual_trust_region.py contains the
+dense SVD reference. It reports the step, multiplier, predicted reduction,
+numerical rank, boundary activity, stationarity norm, and bisection count.
+It rejects malformed/non-finite inputs, checks the returned radius and
+model reduction, and now raises an explicit failure if multiplier bisection
+exhausts its iteration budget without satisfying either stopping criterion.
+The regression suite includes a deliberately one-iteration solve that must
+fail rather than silently return an unconverged boundary step. Boundary-norm
+stopping is relative to the requested radius and is only accepted at the
+feasible upper multiplier endpoint; this avoids an absolute tolerance floor
+for small radii and prevents returning the wrong bracket endpoint.
+
+The test file tests/test_cosserat_residual_trust_region.py covers indefinite
+symmetric Jacobians, SPD matrices, rank-deficient matrices, unconstrained
+solutions, and invalid inputs. The deterministic indefinite matrix sweep
+uses sizes 2, 6, and 12 and radii 0.01, 0.5, and 10.0. An independent local
+execution of the same cases gave a maximum KKT stationarity norm of
+1.49e-14. This is a synthetic small-matrix check, not a Cosserat nonlinear-
+solver result or a floating-point theorem.
+
+
+## Indefinite quadratic trust-region subproblem
+
+A separate dense reference now solves the exact quadratic trust-region model
+
+\\[
+\\min_{\\|p\\|_2\\leq\\Delta}
+g^\\mathsf{T}p+\\frac12p^\\mathsf{T}Hp,
+\\qquad H=H^\\mathsf{T},
+\\]
+
+without assuming that H is positive definite. It diagonalizes H and finds a
+multiplier \\lambda satisfying H+\\lambda I positive semidefinite,
+(H+\\lambda I)p=-g, and complementary slackness. The singular boundary
+case is handled explicitly: when the gradient has no component in the
+minimum-eigenvalue eigenspace and the regular part lies inside the radius,
+the remaining norm is assigned to that eigenspace (the trust-region hard
+case). This gives a global minimizer of the quadratic model in exact
+arithmetic.
+
+The implementation is
+experiments/strand_dynamics/cosserat_quadratic_trust_region.py. Tests cover
+positive-definite interior and boundary solutions, an indefinite regular
+boundary solution, indefinite and positive-semidefinite hard cases, and
+invalid/asymmetric inputs. The multiplier search rejects an unresolved
+floating-point endpoint rather than silently accepting a radius mismatch.
+A separate nonlinear reference step now couples this subproblem to the primary
+implicit-Euler exact Hessian in
+experiments/strand_dynamics/cosserat_implicit_trust_region.py. It evaluates
+the same nonlinear implicit-Euler objective at each candidate and updates the
+radius using the actual/predicted reduction ratio. Candidate acceptance
+requires both a positive actual reduction and a ratio above the configured
+threshold; rejected candidates leave the iterate unchanged. The implementation
+is still a dense small-system reference, not a real-time solver.
+
+## Matched nonlinear rod comparison
+
+The study runner
+experiments/strand_dynamics/run_cosserat_implicit_exact_hessian_study.py now
+executes three methods from identical rod, mass, initial-state, force, damping,
+and stopping-tolerance data:
+
+- production Gauss–Newton with block-tridiagonal SPD LDLT and objective Armijo
+  globalization;
+- exact-objective Newton with dense general solves and residual-merit Armijo
+  globalization;
+- exact-objective Hessian trust region with a dense global quadratic
+  subproblem and actual/predicted reduction acceptance.
+
+Each method receives a warm-up and the same number of timed single-step
+repeats. The order alternates between forward and reverse. The trust-region
+record includes accepted/rejected subproblem counts, hard-case count,
+reduction ratios, radius history, exact-Hessian eigenvalue extrema, and
+final-state differences against both other methods. Timings are environment-
+dependent measurements, not performance guarantees. The stress-only
+indefinite-curvature probe remains separately classified and is not folded
+into the ordinary-case failure count.
+
+## Nonlinear rod hard-case regression
+
+A deterministic three-node curved rod regression now reaches the quadratic trust-region hard-case branch through the nonlinear implicit-Euler reference step. The stress configuration uses a constitutive stiffness multiplier of `1e7` and `dt=0.1 s`; its initial exact objective Hessian has minimum eigenvalue approximately `-2.86619e5`. The test constructs an external generalized force so the scaled residual is orthogonal to the complete minimum-eigenvalue eigenspace, while the regular shifted solution has norm `0.8` times the trust-region radius. The remaining boundary component must therefore be supplied in a minimum-curvature direction by the hard-case solution.
+
+The test checks the residual projection against the same scale-aware null-space tolerance used by the quadratic solver, verifies that the regular component lies strictly inside the radius, and asserts that the nonlinear step records `hard_case=True` with positive predicted reduction. Python unit tests passed with this regression included at head `1e0b88701a45861f21a20b93e243e191c0739569`. This establishes reachability for one constructed nonlinear rod condition, not robustness across a general deformation/material domain.
+
+
+## Residual-merit trust-region variant and stress screening
+
+The same nonlinear step now has a second trust-region mode. It uses the exact residual Jacobian (H = Dr), which is the exact objective Hessian for this force-form system, and solves the dense least-squares subproblem
+
+\[
+\min_{\|p\|\leq\Delta}\frac12\|r+Hp\|^2.
+\]
+
+The subproblem is solved by the existing SVD reference implementation, without explicitly forming the normal equations. Its numerical rank and KKT stationarity are recorded. Candidate acceptance uses the actual/predicted reduction in the squared norm of the solver-scaled residual. This merit is algorithmic and depends on the generalized coordinate scaling; it is not a physical energy. The objective-merit trust-region mode remains the default and is unchanged.
+
+A six-case targeted screen compares Gauss–Newton, exact Newton, objective-merit trust region, and residual-merit trust region. It spans curved and helical/twisted rest geometries, two deformation amplitudes, stiffness scales (10^5) and (10^7), mass scales 0.5–2, and time steps 0.05–0.1 s. It is not a full factorial design, and the synthetic stress stiffnesses are not calibrated material data. In all six cases, the initial exact Hessian is indefinite while the Gauss–Newton matrix is positive definite.
+
+With 30 nonlinear iterations and initial trust-region radius 1.0, neither exact Newton nor either trust-region mode converged in the six cases. Residual-merit trust region nevertheless reached lower final residuals than objective-merit trust region in every case, by approximately one to nearly three orders of magnitude. Gauss–Newton converged in three cases and terminated by line-search failure in the other three.
+
+A second run changed only the trust-region initial radius to 0.1. Objective-merit trust region converged in one case and reduced the final residual in all six relative to the radius-1.0 run. Residual-merit trust region still did not converge within 30 iterations, but its final residual was approximately 3.7–16 times lower than in the radius-1.0 run. The radius histories and final six iteration records are retained in the artifact. These measurements demonstrate substantial radius sensitivity; they do not establish 0.1 as a generally optimal radius or prove convergence of either trust-region strategy.
+
+The ordinary-condition unit test verifies that residual-merit trust region converges to the same small-system rod step as Gauss–Newton within the configured tolerances. The stress matrix is a separate diagnostic: the absence of convergence within its 30-iteration cap is retained as a failure outcome, not hidden by accepting a merely reduced residual. The dedicated nonlinear hard-case test remains separate; none of the six screening cases entered that branch.
+
+## Remaining work
+
+1. Evaluate the matched ordinary and stiff/deformed cases, including the
+   trust-region behavior on indefinite exact Hessians and near-singular
+   tangents. The current ordinary-case study is a baseline, not sufficient
+   evidence of robustness in those regimes.
+2. The nonlinear rod trust-region reference has deterministic
+   candidate-chart rejection/radius-exhaustion rollback coverage and a
+   constructed nonlinear rod regression for the quadratic hard-case branch.
+   The remaining work is to broaden these checks across rest geometry,
+   deformation amplitude, stiffness-to-mass ratio, and timestep.
+3. Inspect true residuals, accepted/rejected candidates, radius history,
+   linear algebra cost, and final-state differences. Do not infer a general
+   convergence guarantee from a finite parameter sweep.
+
+The dense implementations are small-system research references. Their cost
+is not a proposed real-time method.
