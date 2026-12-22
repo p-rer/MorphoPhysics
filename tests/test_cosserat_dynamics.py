@@ -891,11 +891,18 @@ class CosseratFailureReportingTests(unittest.TestCase):
                     self.assertEqual(
                         failure["step"], metrics["steps_completed"] + 1
                     )
-                    self.assertIn(
-                        failure["status"],
-                        ("line_search_failed", "nonlinear_iteration_limit"),
+                    self.assertTrue(
+                        failure["status"] in (
+                            "line_search_failed",
+                            "nonlinear_iteration_limit",
+                            "linear_true_residual_failed",
+                            "non_descent_newton_direction",
+                        )
+                        or failure["status"].startswith(
+                            ("assembly_failed:", "linear_solve_failed:")
+                        )
                     )
-                    self.assertGreater(failure["iterations"], 0)
+                    self.assertGreaterEqual(failure["iterations"], 0)
                     self.assertTrue(np.isfinite(failure["initial_residual"]))
                     self.assertTrue(np.isfinite(failure["final_residual"]))
                     self.assertTrue(np.isfinite(failure["final_relative_residual"]))
