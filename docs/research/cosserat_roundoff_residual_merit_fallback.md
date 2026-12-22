@@ -56,20 +56,7 @@ The fallback previously rejected every roundoff-limited candidate after the firs
 
 The targeted five-node helical/twisted case uses deformation scale 0.5, zero initial velocity, constitutive stiffness scale \(10^5\), mass scale 2, linear density gradient \(g=+0.5\), \(\Delta t=0.01\) s, and final time 0.05 s.
 
-At its fourth time step, a backtracked candidate with \(\alpha=0.5\) was accepted:
-
-| Quantity | Value |
-|---|---:|
-| Residual before | \(4.981534969\times10^{-9}\) |
-| Candidate residual | \(2.410299981\times10^{-9}\) |
-| Residual-merit upper bound | \(4.981285892\times10^{-9}\) |
-| Objective change | \(-1.152981248\times10^{-17}\) |
-| Combined objective roundoff estimate | \(2.188300306\times10^{-17}\) |
-| Predicted objective decrease | \(1.089017022\times10^{-17}\) |
-
-The objective increased by less than the combined roundoff estimate, while the residual decreased by more than the step-scaled requirement. The next two nonlinear steps also converged, and the trajectory reached 0.05 s. Before the backtracking change, the fourth step was rejected before its residual was evaluated and the entire implicit step rolled back.
-
-The study script now asserts that this case exercises a backtracked fallback and completes its requested horizon. The CI artifact records the accepted fallback step lengths; the regression currently observes two backtracked events, both with \(\alpha=0.5\).
+An earlier hosted-runner execution accepted a fourth-step backtracked candidate with \\(\\alpha=0.5\\), followed by two converged steps and completion at 0.05 s. That execution demonstrated the intended backtracked-fallback path, but completion was not reproducible across later hosted-runner executions. The current study therefore treats this case as a diagnostic of fallback acceptance and convergence/failure behavior, rather than asserting that the requested horizon must always complete. The later execution and its quantitative residual/objective conflict are recorded in the multi-step sensitivity section below.
 
 ## Multi-step sensitivity screen
 
