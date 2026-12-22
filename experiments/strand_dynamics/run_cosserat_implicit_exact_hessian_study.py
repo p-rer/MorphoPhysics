@@ -1094,9 +1094,24 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
         )
     )
     if targeted_backtracked_case["steps_completed"] != targeted_backtracked_case["steps_requested"]:
+        last_step = targeted_backtracked_case["step_records"][-1]
+        failure_details = {
+            "steps_completed": targeted_backtracked_case["steps_completed"],
+            "steps_requested": targeted_backtracked_case["steps_requested"],
+            "last_step": {
+                key: last_step.get(key)
+                for key in (
+                    "step", "status", "iterations", "initial_residual",
+                    "final_residual", "final_relative_residual",
+                    "roundoff_fallback_acceptances", "acceptance_mode_counts",
+                    "iteration_history_tail",
+                )
+            },
+        }
         raise AssertionError(
             "targeted helical/twisted backtracked-fallback trajectory did not "
-            "complete its requested contact-free horizon"
+            "complete its requested contact-free horizon: "
+            + json.dumps(failure_details, sort_keys=True)
         )
 
     return {
