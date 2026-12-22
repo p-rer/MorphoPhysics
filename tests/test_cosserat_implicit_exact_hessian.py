@@ -325,7 +325,7 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
                 relative_stationarity,
                 stationarity_norm / model_scale,
                 delta=8.0 * np.finfo(np.float64).eps
-                * max(1.0, abs(relative_stationarity)),
+                * max(abs(relative_stationarity), np.finfo(np.float64).tiny),
             )
             self.assertLessEqual(relative_stationarity, 2e-8)
         self.assertAlmostEqual(
@@ -336,8 +336,10 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             ),
             delta=8.0 * np.finfo(np.float64).eps
             * max(
-                1.0,
-                residual_trust_region.diagnostics.maximum_linear_relative_residual,
+                abs(
+                    residual_trust_region.diagnostics.maximum_linear_relative_residual
+                ),
+                np.finfo(np.float64).tiny,
             ),
         )
         np.testing.assert_allclose(
