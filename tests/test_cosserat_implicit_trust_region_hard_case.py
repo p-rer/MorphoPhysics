@@ -182,6 +182,19 @@ class CosseratImplicitTrustRegionHardCaseTests(unittest.TestCase):
             relative_stationarity = float(
                 entry["subproblem_stationarity_relative"]
             )
+            expected_scale = (
+                float(entry["subproblem_gradient_norm"])
+                + (
+                    float(entry["subproblem_operator_norm"])
+                    + abs(float(entry["multiplier"]))
+                ) * float(entry["step_norm"])
+            )
+            self.assertAlmostEqual(
+                model_scale,
+                expected_scale,
+                delta=8.0 * np.finfo(np.float64).eps
+                * max(1.0, expected_scale),
+            )
             self.assertGreater(model_scale, 0.0)
             self.assertAlmostEqual(
                 relative_stationarity,
