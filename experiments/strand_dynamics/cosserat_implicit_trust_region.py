@@ -149,10 +149,12 @@ def implicit_euler_exact_trust_region_reference_step(
                 hard_case = subproblem.hard_case
                 subproblem_numerical_rank = None
                 model_scale = max(
-                    1.0,
-                    residual_norm * subproblem.step_norm,
-                    float(np.linalg.norm(hessian, ord=2))
-                    * subproblem.step_norm**2,
+                    float(np.linalg.norm(gradient)),
+                    (
+                        float(np.linalg.norm(hessian, ord=2))
+                        + abs(subproblem.multiplier)
+                    ) * subproblem.step_norm,
+                    np.finfo(np.float64).tiny,
                 )
             else:
                 subproblem = solve_residual_trust_region(
@@ -164,11 +166,12 @@ def implicit_euler_exact_trust_region_reference_step(
                 hard_case = False
                 subproblem_numerical_rank = subproblem.numerical_rank
                 model_scale = max(
-                    1.0,
                     float(np.linalg.norm(hessian.T @ gradient)),
-                    float(np.linalg.norm(hessian, ord=2))**2
-                    * subproblem.step_norm,
-                    abs(subproblem.multiplier) * subproblem.step_norm,
+                    (
+                        float(np.linalg.norm(hessian, ord=2))**2
+                        + abs(subproblem.multiplier)
+                    ) * subproblem.step_norm,
+                    np.finfo(np.float64).tiny,
                 )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
             status = f"trust_region_subproblem_failed: {error}"
@@ -176,10 +179,7 @@ def implicit_euler_exact_trust_region_reference_step(
             break
 
         stationarity_norm = subproblem.stationarity_norm
-        stationarity_relative = (
-            stationarity_norm
-            / max(residual_norm, np.finfo(np.float64).tiny)
-        )
+        stationarity_relative = stationarity_norm / model_scale
         maximum_linear_residual = max(
             maximum_linear_residual, stationarity_relative
         )
@@ -270,6 +270,7 @@ def implicit_euler_exact_trust_region_reference_step(
             "hard_case": hard_case,
             "subproblem_numerical_rank": subproblem_numerical_rank,
             "subproblem_stationarity_norm": stationarity_norm,
+            "subproblem_model_scale": model_scale,
             "subproblem_stationarity_relative": stationarity_relative,
         })
         iterations = iteration + 1
