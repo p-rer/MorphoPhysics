@@ -149,8 +149,8 @@ def implicit_euler_exact_trust_region_reference_step(
                 hard_case = subproblem.hard_case
                 subproblem_numerical_rank = None
                 model_scale = max(
-                    float(np.linalg.norm(gradient)),
-                    (
+                    float(np.linalg.norm(gradient))
+                    + (
                         float(np.linalg.norm(hessian, ord=2))
                         + abs(subproblem.multiplier)
                     ) * subproblem.step_norm,
@@ -166,8 +166,8 @@ def implicit_euler_exact_trust_region_reference_step(
                 hard_case = False
                 subproblem_numerical_rank = subproblem.numerical_rank
                 model_scale = max(
-                    float(np.linalg.norm(hessian.T @ gradient)),
-                    (
+                    float(np.linalg.norm(hessian.T @ gradient))
+                    + (
                         float(np.linalg.norm(hessian, ord=2))**2
                         + abs(subproblem.multiplier)
                     ) * subproblem.step_norm,
