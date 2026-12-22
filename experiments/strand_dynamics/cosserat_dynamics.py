@@ -632,11 +632,13 @@ def _assemble_newton_system(
     segment_energy_terms = rod.segment_energies(positions, rotations)
     shear_energy_terms = np.asarray(segment_energy_terms["shear_stretch"])
     curvature_energy_terms = np.asarray(segment_energy_terms["bend_twist"])
-    energy = float(np.sum(shear_energy_terms)) + float(np.sum(curvature_energy_terms))
-    inertial_products = 0.5 * reduced_increment * inertial_product
-    rhs_products = -reduced_increment * reduced_rhs_base
-    inertial_objective_term = float(np.sum(inertial_products))
-    rhs_objective_term = float(np.sum(rhs_products))
+    energy = rod.elastic_energy(positions, rotations)["total"]
+    # Preserve the solver's established accumulation order: the fsum values
+    # below are diagnostics only and must not perturb merit-function decisions.
+    inertial_products = reduced_increment * inertial_product
+    rhs_products = reduced_increment * reduced_rhs_base
+    inertial_objective_term = 0.5 * float(np.sum(inertial_products))
+    rhs_objective_term = -float(np.sum(rhs_products))
     elastic_objective_term = dt**2 * energy
     objective = (
         inertial_objective_term + rhs_objective_term + elastic_objective_term
