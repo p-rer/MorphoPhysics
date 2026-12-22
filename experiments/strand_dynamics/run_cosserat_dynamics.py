@@ -573,6 +573,9 @@ def run_parameter_study(
         ("rest_curvature", {"rest_curvature": 0.5}),
         ("rest_curvature", {"rest_curvature": -0.5}),
         ("rest_twist", {"rest_twist_rate": 0.75}),
+        ("rest_twist", {"rest_twist_rate": -0.75}),
+        ("curvature_twist", {"rest_curvature": 0.35, "rest_twist_rate": -0.75}),
+        ("curvature_twist", {"rest_curvature": -0.35, "rest_twist_rate": 0.75}),
     )
     results = []
     for parameter, values in cases:
