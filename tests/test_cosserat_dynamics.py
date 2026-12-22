@@ -789,6 +789,7 @@ class CosseratRestGeometryTests(unittest.TestCase):
             {"rest_curvature": 0.5},
             {"rest_curvature": -0.5},
             {"rest_curvature": 0.35, "rest_twist_rate": 0.75},
+            {"rest_curvature": -0.35, "rest_twist_rate": -0.75},
         )
         for parameters in cases:
             with self.subTest(parameters=parameters):
@@ -865,6 +866,8 @@ class CosseratFailureReportingTests(unittest.TestCase):
             {"rest_curvature": 0.5},
             {"rest_curvature": -0.5},
             {"rest_curvature": 0.35, "rest_twist_rate": 0.75},
+            {"rest_twist_rate": -0.75},
+            {"rest_curvature": -0.35, "rest_twist_rate": -0.75},
         )
         for parameters in cases:
             with self.subTest(parameters=parameters):
