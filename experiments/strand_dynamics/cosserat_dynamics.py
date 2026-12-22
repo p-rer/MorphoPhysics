@@ -649,7 +649,7 @@ def _assemble_newton_system(
     inertial_objective_fsum = 0.5 * math.fsum(
         float(value) for value in inertial_products.ravel()
     )
-    rhs_objective_fsum = math.fsum(
+    rhs_objective_fsum = -math.fsum(
         float(value) for value in rhs_products.ravel()
     )
     elastic_energy_fsum = math.fsum(
