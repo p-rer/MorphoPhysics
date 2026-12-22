@@ -980,20 +980,38 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
 class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
-            (3, False, 1.0, 2e-4),
-            (5, True, 1e3, 1e-5),
-            (9, True, 1e5, 2e-6),
+            (3, False, 1.0, 2e-4, 1.0 / 120.0, 0.2, 0.0),
+            (5, True, 1e3, 1e-5, 1.0 / 240.0, 0.5, -0.5),
+            (9, True, 1e5, 2e-6, 1.0 / 120.0, 0.2, 0.5),
+            (17, False, 1e2, 5e-5, 1.0 / 480.0, 0.0, -0.25),
+            (33, True, 1e4, 1e-6, 1.0 / 240.0, 1.0, 0.25),
         )
-        for node_count, curved, stiffness, amplitude in cases:
+        for (
+            node_count, curved, stiffness, amplitude, dt,
+            velocity_scale, density_gradient,
+        ) in cases:
             with self.subTest(
                 node_count=node_count, curved=curved,
-                stiffness=stiffness, amplitude=amplitude,
+                stiffness=stiffness, amplitude=amplitude, dt=dt,
+                velocity_scale=velocity_scale, density_gradient=density_gradient,
             ):
                 rod = make_rod(
                     node_count, curvature=curved, stiffness=stiffness
                 )
-                mass = make_mass(rod)
-                state = make_state(rod, velocity_scale=0.2, perturb=True)
+                density_parameter = np.linspace(0.0, 1.0, node_count)
+                nodal_density = 1000.0 * (
+                    1.0 + density_gradient * (2.0 * density_parameter - 1.0)
+                )
+                area, moments = circular_section_properties(0.01)
+                mass = lumped_mass_properties_variable_density(
+                    rod,
+                    nodal_density=nodal_density,
+                    cross_section_area=area,
+                    second_moments=moments,
+                )
+                state = make_state(
+                    rod, velocity_scale=velocity_scale, perturb=True
+                )
                 increment = np.zeros((node_count, 6), dtype=np.float64)
                 parameter = np.linspace(0.0, 1.0, node_count)
                 increment[:, 0] = amplitude * parameter
@@ -1002,7 +1020,7 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                     rod,
                     state,
                     mass,
-                    1.0 / 120.0,
+                    dt,
                     gravity=np.array((0.0, 0.0, -9.81)),
                     options=ImplicitEulerOptions(),
                     increment=increment,
