@@ -30,11 +30,14 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
                         self.assertAlmostEqual(
                             result.step_norm, radius, delta=2e-10
                         )
-                    stationarity_scale = max(
-                        1.0,
-                        np.linalg.norm(jacobian.T @ residual),
-                        np.linalg.norm(jacobian.T @ jacobian) * result.step_norm,
+                    stationarity_scale = (
+                        np.linalg.norm(jacobian.T @ residual)
+                        + (
+                            np.linalg.norm(jacobian, ord=2) ** 2
+                            + abs(result.multiplier)
+                        ) * result.step_norm
                     )
+                    self.assertGreater(stationarity_scale, 0.0)
                     self.assertLessEqual(
                         result.stationarity_norm, 2e-10 * stationarity_scale
                     )
@@ -70,11 +73,14 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
         )
         self.assertLessEqual(result.step_norm, 0.2 * (1.0 + 1e-10))
         self.assertGreaterEqual(result.predicted_reduction, 0.0)
-        stationarity_scale = max(
-            1.0,
-            np.linalg.norm(rectangular.T @ residual),
-            np.linalg.norm(rectangular.T @ rectangular) * result.step_norm,
+        stationarity_scale = (
+            np.linalg.norm(rectangular.T @ residual)
+            + (
+                np.linalg.norm(rectangular, ord=2) ** 2
+                + abs(result.multiplier)
+            ) * result.step_norm
         )
+        self.assertGreater(stationarity_scale, 0.0)
         self.assertLessEqual(
             result.stationarity_norm, 2e-10 * stationarity_scale
         )
