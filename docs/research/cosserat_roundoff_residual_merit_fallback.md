@@ -13,15 +13,16 @@ with scaled residual \(r\) and predicted decrease \(d_{\mathrm{pred}}\). When th
 The current estimator uses
 
 \[
-u=\epsilon_{64}/2,\qquad
+\epsilon_{64}=\operatorname{eps}(\texttt{float64}),\qquad
 k=2n_{\mathrm{dof}}+128n_{\mathrm{elem}}+3,\qquad
-\gamma_k=\frac{ku}{1-ku},
+\eta=k\epsilon_{64},\qquad
+\widehat\gamma=\frac{\eta}{1-\eta},
 \]
 
 and
 
 \[
-E_{\mathrm{obj}}=\gamma_k
+E_{\mathrm{obj}}=\widehat\gamma
 \left(
 \tfrac12\sum |\delta\odot(A\delta)|
 +\sum |\delta\odot b|
@@ -29,7 +30,7 @@ E_{\mathrm{obj}}=\gamma_k
 \right).
 \]
 
-Here \(n_{\mathrm{dof}}\) is the number of free generalized coordinates and \(n_{\mathrm{elem}}\) is the number of rod elements. This is an operation-count-based empirical estimate, not a formal error bound for every floating-point operation or BLAS/LAPACK implementation.
+The code uses NumPy's \(\epsilon_{64}\), which is twice the conventional unit roundoff \(u=\epsilon_{64}/2\). Thus the implemented first-order factor is \(\gamma_{2k}\) when expressed using the standard unit-roundoff notation, not \(\gamma_k\). Here \(n_{\mathrm{dof}}\) is the number of free generalized coordinates and \(n_{\mathrm{elem}}\) is the number of rod elements. The coefficient 128 per element is an empirical operation budget; this expression is not a formal error bound for every floating-point operation or BLAS/LAPACK implementation.
 
 ## Acceptance rule
 
