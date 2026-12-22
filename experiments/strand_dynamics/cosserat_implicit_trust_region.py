@@ -148,10 +148,14 @@ def implicit_euler_exact_trust_region_reference_step(
                 minimum_hessian_eigenvalue = subproblem.minimum_eigenvalue
                 hard_case = subproblem.hard_case
                 subproblem_numerical_rank = None
+                subproblem_gradient_norm = float(np.linalg.norm(gradient))
+                subproblem_operator_norm = float(
+                    np.linalg.norm(hessian, ord=2)
+                )
                 model_scale = max(
-                    float(np.linalg.norm(gradient))
+                    subproblem_gradient_norm
                     + (
-                        float(np.linalg.norm(hessian, ord=2))
+                        subproblem_operator_norm
                         + abs(subproblem.multiplier)
                     ) * subproblem.step_norm,
                     np.finfo(np.float64).tiny,
@@ -165,10 +169,16 @@ def implicit_euler_exact_trust_region_reference_step(
                 )
                 hard_case = False
                 subproblem_numerical_rank = subproblem.numerical_rank
+                subproblem_gradient_norm = float(
+                    np.linalg.norm(hessian.T @ gradient)
+                )
+                subproblem_operator_norm = float(
+                    np.linalg.norm(hessian, ord=2)
+                )
                 model_scale = max(
-                    float(np.linalg.norm(hessian.T @ gradient))
+                    subproblem_gradient_norm
                     + (
-                        float(np.linalg.norm(hessian, ord=2))**2
+                        subproblem_operator_norm**2
                         + abs(subproblem.multiplier)
                     ) * subproblem.step_norm,
                     np.finfo(np.float64).tiny,
@@ -270,6 +280,8 @@ def implicit_euler_exact_trust_region_reference_step(
             "hard_case": hard_case,
             "subproblem_numerical_rank": subproblem_numerical_rank,
             "subproblem_stationarity_norm": stationarity_norm,
+            "subproblem_gradient_norm": subproblem_gradient_norm,
+            "subproblem_operator_norm": subproblem_operator_norm,
             "subproblem_model_scale": model_scale,
             "subproblem_stationarity_relative": stationarity_relative,
         })
