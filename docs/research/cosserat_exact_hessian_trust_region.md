@@ -167,3 +167,24 @@ The ordinary-condition unit test verifies that residual-merit trust region conve
 
 The dense implementations are small-system research references. Their cost
 is not a proposed real-time method.
+
+
+## KKT stationarity scaling correction (2026-12-22)
+
+The nonlinear reference previously used an objective-change scale to assess the quadratic subproblem stationarity residual. That scale combined ||g|| ||p|| and ||H|| ||p||^2, which have objective units, while ||Hp + g + lambda p|| has gradient units. The diagnostic also divided the stationarity norm by the nonlinear residual norm, which was not the scale used by the acceptance check.
+
+The corrected objective-model scale is
+
+\[
+s_{\\mathrm{obj}} = \\|g\\|_2 + (\\|H\\|_2 + |\\lambda|)\\|p\\|_2.
+\]
+
+The reported relative KKT stationarity is ||Hp+g+lambda p|| / s_obj.
+
+For the residual least-squares model, with Jacobian J, residual r, and multiplier lambda, the corresponding scale is
+
+\[
+s_{\\mathrm{res}} = \\|J^T r\\|_2 + (\\|J\\|_2^2 + |\\lambda|)\\|p\\|_2.
+\]
+
+These scales follow directly from the respective KKT stationarity equations and have matching units. The same scale is used for acceptance and diagnostic reporting. A positive machine-tiny floor only prevents division by zero; it is not an absolute convergence tolerance. The scales are backward-error-style normalization choices, not rigorous floating-point error bounds or guarantees of nonlinear convergence.
