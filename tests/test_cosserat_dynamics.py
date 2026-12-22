@@ -877,6 +877,32 @@ class CosseratFailureReportingTests(unittest.TestCase):
                 self.assertIn(metrics["failure_count"], (0, 1))
                 self.assertGreaterEqual(metrics["steps_completed"], 0)
                 self.assertLessEqual(metrics["steps_completed"], metrics["steps"])
+                self.assertAlmostEqual(
+                    metrics["simulated_time"],
+                    metrics["steps_completed"] * metrics["dt"],
+                    delta=8.0 * np.spacing(max(metrics["simulated_time"], 1e-300)),
+                )
+                failure = metrics["failure_diagnostics"]
+                if failure is None:
+                    self.assertEqual(metrics["failure_count"], 0)
+                    self.assertEqual(metrics["steps_completed"], metrics["steps"])
+                else:
+                    self.assertEqual(metrics["failure_count"], 1)
+                    self.assertEqual(
+                        failure["step"], metrics["steps_completed"] + 1
+                    )
+                    self.assertIn(
+                        failure["status"],
+                        ("line_search_failed", "nonlinear_iteration_limit"),
+                    )
+                    self.assertGreater(failure["iterations"], 0)
+                    self.assertTrue(np.isfinite(failure["initial_residual"]))
+                    self.assertTrue(np.isfinite(failure["final_residual"]))
+                    self.assertTrue(np.isfinite(failure["final_relative_residual"]))
+                    self.assertTrue(
+                        np.isfinite(failure["maximum_linear_relative_residual"])
+                    )
+                    self.assertIsInstance(failure["iteration_history"], list)
                 self.assertTrue(np.all(np.isfinite(state.positions)))
                 self.assertTrue(np.all(np.isfinite(state.rotations)))
                 self.assertEqual(
