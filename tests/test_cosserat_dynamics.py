@@ -365,6 +365,46 @@ class CosseratDynamicsTests(unittest.TestCase):
         np.testing.assert_allclose(result.state.angular_velocities, state.angular_velocities, atol=1e-10)
         self.assertLess(result.diagnostics.final_relative_residual, 1e-9)
 
+    def test_single_step_nonlinear_iteration_limit_rolls_back_full_state(self):
+        rod = make_rod(5, curvature=True, stiffness=24.0)
+        state = make_state(rod, velocity_scale=0.4, perturb=True)
+        original = state.copy()
+        result = implicit_euler_step(
+            rod,
+            state,
+            make_mass(rod),
+            1.0 / 240.0,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=ImplicitEulerOptions(
+                fixed_nodes=(0,),
+                max_iterations=0,
+                absolute_tolerance=1e-16,
+                relative_tolerance=1e-14,
+            ),
+        )
+        self.assertFalse(result.success)
+        self.assertEqual(result.diagnostics.status, "nonlinear_iteration_limit")
+        self.assertEqual(result.diagnostics.iterations, 0)
+        self.assertGreater(result.diagnostics.initial_residual, 1e-16)
+        np.testing.assert_array_equal(result.state.positions, original.positions)
+        np.testing.assert_array_equal(result.state.rotations, original.rotations)
+        np.testing.assert_array_equal(
+            result.state.linear_velocities, original.linear_velocities
+        )
+        np.testing.assert_array_equal(
+            result.state.angular_velocities, original.angular_velocities
+        )
+        self.assertEqual(result.state.time, original.time)
+        np.testing.assert_array_equal(state.positions, original.positions)
+        np.testing.assert_array_equal(state.rotations, original.rotations)
+        np.testing.assert_array_equal(
+            state.linear_velocities, original.linear_velocities
+        )
+        np.testing.assert_array_equal(
+            state.angular_velocities, original.angular_velocities
+        )
+        self.assertEqual(state.time, original.time)
+
     def test_gravity_step_converges_and_preserves_finite_state(self):
         rod = make_rod(6, stiffness=20.0)
         state = make_state(rod)
