@@ -117,6 +117,38 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
             (radius - result.step_norm) / radius, 2e-10
         )
 
+    def test_common_residual_scaling_preserves_boundary_step(self):
+        jacobian = np.diag((1.0, 2.0, 4.0))
+        residual = np.array((1.0, -0.5, 0.25))
+        radius = 0.01
+        reference = solve_residual_trust_region(jacobian, residual, radius)
+        self.assertTrue(reference.boundary_active)
+
+        for factor in (1e-8, 1e8):
+            with self.subTest(factor=factor):
+                result = solve_residual_trust_region(
+                    factor * jacobian, factor * residual, radius
+                )
+                self.assertTrue(result.boundary_active)
+                np.testing.assert_allclose(
+                    result.step, reference.step, rtol=2e-10, atol=2e-12
+                )
+                self.assertAlmostEqual(
+                    result.multiplier / (factor * factor),
+                    reference.multiplier,
+                    delta=2e-10 * reference.multiplier,
+                )
+                scale = (
+                    np.linalg.norm((factor * jacobian).T @ (factor * residual))
+                    + (
+                        np.linalg.norm(factor * jacobian, ord=2) ** 2
+                        + abs(result.multiplier)
+                    ) * result.step_norm
+                )
+                self.assertLessEqual(
+                    result.stationarity_norm / scale, 2e-10
+                )
+
     def test_rejects_unconverged_multiplier_bisection(self):
         jacobian = np.diag((1.0, 2.0, 4.0))
         residual = np.ones(3)
