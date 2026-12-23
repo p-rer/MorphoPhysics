@@ -1100,6 +1100,17 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
         self.assertEqual(dot, 6)
         self.assertEqual(energy, 1)
         self.assertEqual(total, 18)
+        total, matvec, dot, energy = _objective_evaluation_operation_count(
+            node_count=2,
+            block_size=2,
+            shear_term_count=0,
+            curvature_term_count=0,
+            element_energy_operation_allowance=0,
+        )
+        self.assertEqual(matvec, 28)
+        self.assertEqual(dot, 14)
+        self.assertEqual(energy, 0)
+        self.assertEqual(total, 47)
 
     def test_decimal_reference_recomputes_symmetric_block_tridiagonal_objective(self):
         diagonal = np.array((((2.0, 0.0), (0.0, 3.0)), ((5.0, 0.0), (0.0, 7.0))))
