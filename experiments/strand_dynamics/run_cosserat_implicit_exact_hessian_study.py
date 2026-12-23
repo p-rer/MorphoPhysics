@@ -577,7 +577,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         absolute_tolerance=1e-12,
         fixed_nodes=(),
     )
-    trust_region_initial_radius = 0.1
+    trust_region_initial_radii = (0.01, 0.1, 1.0)
+    reference_trust_region_radius = 0.1
 
     def outcome(result: RodStepResult, initial: RodDynamicState) -> dict[str, Any]:
         history = result.diagnostics.iteration_history
@@ -720,13 +721,23 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         exact_newton = implicit_euler_exact_newton_reference_step(
             rod, state, mass, dt, gravity=GRAVITY, options=options
         )
-        trust_region = implicit_euler_exact_trust_region_reference_step(
-            rod, state, mass, dt, gravity=GRAVITY, options=options,
-            initial_radius=trust_region_initial_radius,
+        trust_region_radius_results = [
+            (
+                initial_radius,
+                implicit_euler_exact_trust_region_reference_step(
+                    rod, state, mass, dt, gravity=GRAVITY, options=options,
+                    initial_radius=initial_radius,
+                ),
+            )
+            for initial_radius in trust_region_initial_radii
+        ]
+        trust_region = next(
+            result for initial_radius, result in trust_region_radius_results
+            if initial_radius == reference_trust_region_radius
         )
         residual_trust_region = implicit_euler_exact_trust_region_reference_step(
             rod, state, mass, dt, gravity=GRAVITY, options=options,
-            initial_radius=trust_region_initial_radius,
+            initial_radius=reference_trust_region_radius,
             merit_mode="residual",
         )
         rest_length = float(np.sum(rod.rest_lengths))
@@ -744,7 +755,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "mass_scale": mass_scale,
             "stiffness_to_mass_scale": stiffness_scale / mass_scale,
             "dt": dt,
-            "trust_region_initial_radius": trust_region_initial_radius,
+            "reference_trust_region_initial_radius": reference_trust_region_radius,
+            "trust_region_initial_radii": list(trust_region_initial_radii),
             "initial_exact_hessian_minimum_eigenvalue": float(
                 np.min(np.linalg.eigvalsh(exact_hessian))
             ),
@@ -754,6 +766,13 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "gauss_newton": outcome(gauss_newton, state),
             "exact_newton": outcome(exact_newton, state),
             "exact_hessian_trust_region": outcome(trust_region, state),
+            "exact_hessian_trust_region_radius_sweep": [
+                {
+                    "initial_radius": initial_radius,
+                    **outcome(result, state),
+                }
+                for initial_radius, result in trust_region_radius_results
+            ],
             "exact_residual_trust_region": outcome(residual_trust_region, state),
             "exact_newton_vs_gauss_newton": difference(exact_newton, gauss_newton),
             "trust_region_vs_gauss_newton": difference(trust_region, gauss_newton),
@@ -772,7 +791,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
     return {
         "case_count": len(records),
         "iteration_budget": options.max_iterations,
-        "trust_region_initial_radius": trust_region_initial_radius,
+        "reference_trust_region_initial_radius": reference_trust_region_radius,
+        "trust_region_initial_radii": list(trust_region_initial_radii),
         "residual_merit_norm": (
             "Euclidean norm of the solver-scaled residual; comparisons are conditional "
             "on the generalized coordinate scaling used by the rod step"
