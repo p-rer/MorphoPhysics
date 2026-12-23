@@ -161,7 +161,6 @@ def _boundary_solution(
     relative_tolerance: float,
     max_iterations: int,
 ) -> tuple[np.ndarray, float, int]:
-    shifted = eigenvalues + lower_multiplier
     operator_scale = max(
         float(np.max(np.abs(eigenvalues))),
         abs(lower_multiplier),
