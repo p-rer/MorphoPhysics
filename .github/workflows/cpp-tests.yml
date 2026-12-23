@@ -11,6 +11,7 @@ on:
       - "experiments/strand_dynamics/cosserat_dynamics.py"
       - ".github/workflows/cpp-tests.yml"
       - ".github/workflows/cpp-nightly.yml"
+      - ".github/workflows/python-tests.yml"
   pull_request:
     paths:
       - "cpp/**"
