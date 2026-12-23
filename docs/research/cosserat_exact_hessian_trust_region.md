@@ -348,3 +348,74 @@ separate diagnostic classification, predicted reduction, and scaled KKT
 residual. The six-case Rod matrix must still be rerun: this constructed
 near-hard case is a controlled numerical regression, not evidence that the
 five-node case-5 failure has been resolved.
+
+
+## Shifted secular multiplier parameterization (2026-12-23)
+
+The six-case artifact at PR #117 head `866435d36108b0bdf7b5cc8bd416de120bed8d2d`
+shows that the adjacent-multiplier failure persists in the actual five-node
+helical/twisted case. At initial radius 0.1, iteration 3 fails with adjacent
+absolute multipliers 4.9959307320457684 and 4.9959307320457693; the feasible
+endpoint is short of the requested radius by \(1.199457\times10^{-13}\),
+or \(1.199457\times10^{-12}\) relatively. The multiplier-resolution
+fallback is not activated. The constructed 10.5-ULP test therefore did not
+reproduce the actual Rod subproblem's complete failure geometry.
+
+The underlying numerical issue is the parameterization of the secular solve.
+Bisection in the absolute multiplier \(\lambda\) loses resolution when
+\(\lambda\approx-\lambda_{\min}(H)\): adding a small positive shift
+to the large lower bound rounds away the shift. The secular equation depends
+on the shifted eigenvalues
+\[
+d_i=\lambda_i(H)-\lambda_{\min}(H),\qquad
+p_i=-\frac{g_i}{d_i+\mu},\quad \mu=\lambda+\lambda_{\min}(H),
+\]
+for an indefinite Hessian. Solving directly for the nonnegative offset
+\(\mu\) avoids representing the sum of two differently scaled
+quantities during bisection. The absolute multiplier remains available for
+reporting, while the offset is retained separately as `multiplier_shift`.
+The stationarity diagnostic is evaluated in the eigencoordinates using
+`d_i + multiplier_shift`, rather than reconstructing the small shift by
+subtracting two nearly equal absolute multipliers.
+
+This is a numerically stable parameterization of the same secular equation,
+not a relaxation of the radius or KKT tolerances. The legacy
+`multiplier_resolution_limited` fallback remains a separately flagged
+last-resort path if the offset itself reaches floating-point resolution.
+The 10.5-ULP synthetic regression now checks that the offset is resolved
+without invoking that fallback. The full six-case matrix, especially the
+five-node \(2\times10^7\) stiffness-to-mass case, is the required
+implementation-level validation; no convergence claim follows from the
+synthetic test alone.
+
+
+## Trust-region boundary refinement after early tolerance termination (2026-12-23)
+
+The first shifted-multiplier implementation stopped bisection as soon as the
+feasible endpoint was within the requested relative radius tolerance. That
+satisfied the solver's (10^{-12}) default tolerance but could return a
+noticeably less accurate boundary point than the available binary64
+parameterization allowed. In the 10.5-ULP synthetic case, the returned norm
+was (0.09999999999994963) for radius (0.1), a gap of
+(5.0376\times10^{-14}). This met the configured relative tolerance but
+failed the regression's tighter boundary-accuracy assertion.
+
+The refined solve no longer treats the requested tolerance as an early-stop
+criterion. Since the shifted spectrum (D) is positive semidefinite,
+[
+\left\| (D+\mu I)^{-1}g \right\|_2
+\le \frac{\|g\|_2}{\mu}.
+]
+Thus (mu_{\mathrm{upper}}=\|g\|_2/\Delta) is a feasible upper bracket
+for the trust-region radius (Delta). Starting from this bound avoids the
+large, irrelevant spectral-scale bracket used previously. Bisection continues
+until the lower and upper shifts are adjacent representable binary64 values.
+The feasible endpoint is accepted only when its radius gap is no greater than
+the requested relative tolerance; otherwise the existing resolution-limited
+failure path is used. The iteration budget remains an explicit failure bound.
+
+This changes neither the quadratic model nor the KKT/radius tolerance. It
+uses the representable shift interval more fully before deciding whether the
+requested accuracy is attainable. The 10.5-ULP regression is retained as the
+direct check of this boundary-accuracy behavior. The six-case nonlinear Rod
+matrix remains a separate implementation-level validation.

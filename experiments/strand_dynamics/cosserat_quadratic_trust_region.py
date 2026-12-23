@@ -7,18 +7,18 @@ import numpy as np
 
 class _TrustRegionMultiplierResolutionError(FloatingPointError):
     def __init__(
-        self, *, iterations: int, lower: float, upper: float,
+        self, *, iterations: int, lower_shift: float, upper_shift: float,
         radius_gap: float, radius: float,
     ) -> None:
         self.iterations = iterations
-        self.lower = lower
-        self.upper = upper
+        self.lower_shift = lower_shift
+        self.upper_shift = upper_shift
         self.radius_gap = radius_gap
         self.radius = radius
         super().__init__(
-            "trust-region multiplier reached floating-point resolution "
-            f"(iterations={iterations}, lower={lower:.17g}, "
-            f"upper={upper:.17g}, radius_gap={radius_gap:.6e}, "
+            "trust-region multiplier shift reached floating-point resolution "
+            f"(iterations={iterations}, lower_shift={lower_shift:.17g}, "
+            f"upper_shift={upper_shift:.17g}, radius_gap={radius_gap:.6e}, "
             f"relative_radius_gap={radius_gap / radius:.6e})"
         )
 
@@ -27,6 +27,7 @@ class _TrustRegionMultiplierResolutionError(FloatingPointError):
 class QuadraticTrustRegionResult:
     step: np.ndarray
     multiplier: float
+    multiplier_shift: float
     predicted_reduction: float
     step_norm: float
     minimum_eigenvalue: float
@@ -83,6 +84,7 @@ def solve_quadratic_trust_region(
     iterations = 0
     hard_case = False
     multiplier_resolution_limited = False
+    multiplier_shift = 0.0
     if minimum_eigenvalue > 0.0:
         unconstrained = step_at(0.0)
         if float(np.linalg.norm(unconstrained)) <= radius:
@@ -91,7 +93,7 @@ def solve_quadratic_trust_region(
             boundary_active = False
         else:
             try:
-                step, multiplier, iterations = _boundary_solution(
+                step, multiplier, multiplier_shift, iterations = _boundary_solution(
                     eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
                     radius, relative_tolerance, max_iterations,
                 )
@@ -104,6 +106,7 @@ def solve_quadratic_trust_region(
                     raise error
                 step = resolution_step
                 multiplier = lower_multiplier
+                multiplier_shift = 0.0
                 iterations = error.iterations
                 multiplier_resolution_limited = True
             boundary_active = True
@@ -125,22 +128,7 @@ def solve_quadratic_trust_region(
         )
         exact_hard_case = null_gradient_norm <= null_gradient_tolerance
 
-        # If the first representable multiplier above -lambda_min already
-        # gives a feasible step, the secular root lies between adjacent
-        # floating-point numbers. Bisection cannot resolve that root.
-        resolution_limited = False
-        if lower_multiplier > 0.0 and regular_norm <= radius:
-            first_multiplier = np.nextafter(lower_multiplier, np.inf)
-            if np.isfinite(first_multiplier):
-                first_denominators = eigenvalues + first_multiplier
-                with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-                    first_coordinates = -projected_gradient / first_denominators
-                first_norm = float(np.linalg.norm(first_coordinates))
-                resolution_limited = (
-                    np.isfinite(first_norm) and first_norm <= radius
-                )
-
-        if (exact_hard_case or resolution_limited) and regular_norm <= radius:
+        if exact_hard_case and regular_norm <= radius:
             remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
             coordinates = regular_coordinates.copy()
             null_indices = np.flatnonzero(null_mask)
@@ -152,14 +140,13 @@ def solve_quadratic_trust_region(
                 coordinates[null_indices[0]] = remaining
             step = eigenvectors @ coordinates
             multiplier = lower_multiplier
+            multiplier_shift = 0.0
             boundary_active = True
-            hard_case = exact_hard_case
-            multiplier_resolution_limited = (
-                resolution_limited and not exact_hard_case
-            )
+            hard_case = True
+            multiplier_resolution_limited = False
         else:
             try:
-                step, multiplier, iterations = _boundary_solution(
+                step, multiplier, multiplier_shift, iterations = _boundary_solution(
                     eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
                     radius, relative_tolerance, max_iterations,
                 )
@@ -172,13 +159,23 @@ def solve_quadratic_trust_region(
                     raise error
                 step = resolution_step
                 multiplier = lower_multiplier
+                multiplier_shift = 0.0
                 iterations = error.iterations
                 multiplier_resolution_limited = True
             boundary_active = True
 
     step_norm = float(np.linalg.norm(step))
-    stationarity = symmetric @ step + vector + multiplier * step
-    stationarity_norm = float(np.linalg.norm(stationarity))
+    step_coordinates = eigenvectors.T @ step
+    shifted_eigenvalues = (
+        eigenvalues - minimum_eigenvalue
+        if lower_multiplier > 0.0
+        else eigenvalues
+    )
+    stationarity_coordinates = (
+        (shifted_eigenvalues + multiplier_shift) * step_coordinates
+        + projected_gradient
+    )
+    stationarity_norm = float(np.linalg.norm(stationarity_coordinates))
     predicted_reduction = -(
         float(np.dot(vector, step))
         + 0.5 * float(step @ symmetric @ step)
@@ -210,6 +207,7 @@ def solve_quadratic_trust_region(
     return QuadraticTrustRegionResult(
         step=step,
         multiplier=float(multiplier),
+        multiplier_shift=float(multiplier_shift),
         predicted_reduction=max(0.0, predicted_reduction),
         step_norm=step_norm,
         minimum_eigenvalue=minimum_eigenvalue,
@@ -289,58 +287,60 @@ def _boundary_solution(
     radius: float,
     relative_tolerance: float,
     max_iterations: int,
-) -> tuple[np.ndarray, float, int]:
-    operator_scale = max(
-        float(np.max(np.abs(eigenvalues))),
-        abs(lower_multiplier),
-        np.finfo(np.float64).tiny,
+) -> tuple[np.ndarray, float, float, int]:
+    # Solve for the nonnegative offset from the PSD-shift boundary rather than
+    # bisecting the absolute multiplier. The offset remains representable even
+    # when lower_multiplier + offset rounds back to lower_multiplier.
+    shifted_eigenvalues = (
+        eigenvalues - eigenvalues[0]
+        if lower_multiplier > 0.0
+        else eigenvalues
     )
-    lower = lower_multiplier
-    upper = lower + max(
-        operator_scale,
+    lower_shift = 0.0
+    # Since shifted_eigenvalues >= 0, ||g|| / radius is a feasible upper
+    # bound: ||g / (D + mu I)|| <= ||g|| / mu <= radius.
+    upper_shift = max(
         float(np.linalg.norm(projected_gradient)) / radius,
         np.finfo(np.float64).tiny,
     )
 
-    def coordinates(value: float) -> np.ndarray:
-        denominator = eigenvalues + value
+    def coordinates(multiplier_shift: float) -> np.ndarray:
+        denominator = shifted_eigenvalues + multiplier_shift
         return -projected_gradient / denominator
 
-    def norm_at(value: float) -> float:
-        return float(np.linalg.norm(coordinates(value)))
+    def norm_at(multiplier_shift: float) -> float:
+        return float(np.linalg.norm(coordinates(multiplier_shift)))
 
-    while norm_at(upper) > radius:
-        upper = lower + 2.0 * (upper - lower)
-        if not np.isfinite(upper):
-            raise FloatingPointError("failed to bracket trust-region multiplier")
+    while norm_at(upper_shift) > radius:
+        upper_shift = 2.0 * upper_shift
+        if not np.isfinite(upper_shift):
+            raise FloatingPointError("failed to bracket trust-region multiplier shift")
     converged = False
     iterations = 0
     for iterations in range(1, max_iterations + 1):
-        midpoint = lower + 0.5 * (upper - lower)
+        midpoint = lower_shift + 0.5 * (upper_shift - lower_shift)
         candidate_norm = norm_at(midpoint)
         if candidate_norm > radius:
-            lower = midpoint
+            lower_shift = midpoint
         else:
-            upper = midpoint
-        if candidate_norm <= radius and radius - candidate_norm <= relative_tolerance * radius:
-            converged = True
-            break
-        if np.nextafter(lower, upper) >= upper:
-            endpoint_gap = radius - norm_at(upper)
-            if endpoint_gap <= 100.0 * np.finfo(np.float64).eps * radius:
+            upper_shift = midpoint
+        if np.nextafter(lower_shift, upper_shift) >= upper_shift:
+            endpoint_gap = radius - norm_at(upper_shift)
+            if 0.0 <= endpoint_gap <= relative_tolerance * radius:
                 converged = True
                 break
             raise _TrustRegionMultiplierResolutionError(
                 iterations=iterations,
-                lower=lower,
-                upper=upper,
+                lower_shift=lower_shift,
+                upper_shift=upper_shift,
                 radius_gap=endpoint_gap,
                 radius=radius,
             )
     if not converged:
         raise FloatingPointError(
-            f"trust-region multiplier bisection did not converge within {max_iterations} iterations"
+            f"trust-region multiplier-shift bisection did not converge within {max_iterations} iterations"
         )
-    multiplier = upper
-    step = eigenvectors @ coordinates(multiplier)
-    return step, multiplier, iterations
+    multiplier_shift = upper_shift
+    multiplier = lower_multiplier + multiplier_shift
+    step = eigenvectors @ coordinates(multiplier_shift)
+    return step, multiplier, multiplier_shift, iterations
