@@ -615,8 +615,14 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         for entry in history[-6:]:
             summary = {}
             for key in (
-                "iteration", "status", "merit_mode", "residual_norm",
-                "relative_residual", "merit_before", "candidate_merit",
+                "iteration", "status", "merit_mode", "acceptance_mode",
+                "residual_norm", "relative_residual", "candidate_residual_norm",
+                "candidate_relative_residual", "objective_actual_reduction",
+                "objective_predicted_reduction", "objective_reduction_ratio",
+                "objective_roundoff_bound", "objective_reduction_unresolved",
+                "residual_merit_before", "candidate_residual_merit",
+                "residual_actual_reduction", "residual_predicted_reduction",
+                "residual_reduction_ratio", "merit_before", "candidate_merit",
                 "actual_reduction", "predicted_reduction", "merit_ulp",
                 "actual_reduction_in_merit_ulps",
                 "predicted_reduction_in_merit_ulps", "direction_norm",
@@ -646,8 +652,14 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         for entry in history[:6]:
             summary = {}
             for key in (
-                "iteration", "status", "merit_mode", "residual_norm",
-                "relative_residual", "merit_before", "candidate_merit",
+                "iteration", "status", "merit_mode", "acceptance_mode",
+                "residual_norm", "relative_residual", "candidate_residual_norm",
+                "candidate_relative_residual", "objective_actual_reduction",
+                "objective_predicted_reduction", "objective_reduction_ratio",
+                "objective_roundoff_bound", "objective_reduction_unresolved",
+                "residual_merit_before", "candidate_residual_merit",
+                "residual_actual_reduction", "residual_predicted_reduction",
+                "residual_reduction_ratio", "merit_before", "candidate_merit",
                 "actual_reduction", "predicted_reduction", "merit_ulp",
                 "actual_reduction_in_merit_ulps",
                 "predicted_reduction_in_merit_ulps", "direction_norm",
@@ -707,6 +719,16 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             ),
             "rejected_steps": sum(
                 entry.get("status") in ("rejected", "line_search_failed")
+                for entry in history
+            ),
+            "residual_roundoff_fallback_acceptances": sum(
+                entry.get("status") == "accepted"
+                and entry.get("acceptance_mode") == "residual_roundoff_fallback"
+                for entry in history
+            ),
+            "residual_roundoff_fallback_rejections": sum(
+                entry.get("status") == "rejected"
+                and entry.get("acceptance_mode") == "residual_roundoff_fallback"
                 for entry in history
             ),
             "minimum_reduction_ratio": min(ratios) if ratios else None,
