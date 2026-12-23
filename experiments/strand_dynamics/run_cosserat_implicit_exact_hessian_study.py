@@ -1211,6 +1211,7 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
                 "candidate_objective_decimal_abs_error",
                 "candidate_objective_decimal_error_over_estimate",
                 "candidate_objective_fsum_decimal_abs_error",
+                "candidate_objective_fsum_decimal_error_over_estimate",
                 "predicted_reduction_over_objective_roundoff_estimate",
                 "candidate_objective_error_bound", "residual_merit_bound",
                 "candidate_residual_norm", "candidate_relative_residual",
