@@ -1209,6 +1209,10 @@ def implicit_euler_step(
                 candidate_system.get("objective_fsum_decimal_abs_error")
                 if candidate_system is not None else None
             ),
+            "candidate_objective_fsum_decimal_error_over_estimate": (
+                candidate_system.get("objective_fsum_decimal_error_over_estimate")
+                if candidate_system is not None else None
+            ),
             "predicted_reduction_over_objective_roundoff_estimate": (
                 predicted_reduction / float(system["objective_roundoff_estimate"])
                 if float(system["objective_roundoff_estimate"]) > 0.0 else None
