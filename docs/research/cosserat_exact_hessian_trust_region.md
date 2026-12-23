@@ -521,3 +521,14 @@ Regression coverage checks the Maurer--Cartan identity and equivalence to the co
 A source review found that the trust-region history recorded `increment_change_norm` and `candidate_increment_unchanged` after committing an accepted candidate to the current increment. Consequently, every accepted record falsely reported a zero increment change and an unchanged candidate. Rejected records were measured against the pre-trial increment, so the same fields had inconsistent semantics depending on acceptance.
 
 The candidate-minus-current delta and exact-equality flag are now computed before the acceptance update and then stored unchanged. Regression assertions cover accepted objective/residual steps and a rejected chart-limit trial. Existing CI artifacts remain valid for their residual, reduction, radius, and KKT fields, but their two increment-change fields must not be interpreted for accepted steps.
+
+
+## Exact-Hessian CI smoke scope correction (2026-12-23)
+
+PR #121 and #122 both completed unit tests and the preceding strand/Cosserat smoke commands, but their Python PR workflow was cancelled while running `run_cosserat_implicit_exact_hessian_study --smoke`. The workflow job has a hard `timeout-minutes: 10`; the log shows the extended exact-Newton/Gauss--Newton study still executing at the timeout. This was a CI workload/scope mismatch, not a test assertion failure.
+
+Inspection showed that the CLI's `--smoke` flag reduced only the ordinary comparison case list. It still ran the full indefinite-curvature probe, six-case globalization matrix (including 60/100/200/500-iteration follow-ups and radius grids), and six-case multi-step residual-merit fallback matrix. Those are research sweeps, not bounded smoke checks.
+
+The smoke path now runs only the two ordinary comparison cases and skips all three extended diagnostic sweeps, marking each result explicitly as `executed: false` with the reason. The indefinite-curvature probe retains focused unit-test coverage. The full non-smoke invocation still executes and exports every extended research matrix unchanged. CI requests one timed repeat because smoke validates execution and outcome, not timing statistics; full studies retain their configurable repeated measurements.
+
+This changes CI scope, not solver mathematics or research acceptance. The extended parameter matrices remain required research evidence and are not considered complete merely because the smoke workflow passes.
