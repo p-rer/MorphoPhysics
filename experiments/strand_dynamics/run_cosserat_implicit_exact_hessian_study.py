@@ -617,12 +617,24 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             for key in (
                 "iteration", "status", "merit_mode", "residual_norm",
                 "relative_residual", "merit_before", "candidate_merit",
-                "actual_reduction", "predicted_reduction", "reduction_ratio",
-                "radius_before", "radius_after", "step_norm", "multiplier",
+                "actual_reduction", "predicted_reduction", "merit_ulp",
+                "actual_reduction_in_merit_ulps",
+                "predicted_reduction_in_merit_ulps", "direction_norm",
+                "increment_change_norm", "candidate_increment_unchanged",
+                "reduction_ratio", "radius_before", "radius_after",
+                "step_norm", "multiplier",
                 "multiplier_shift", "minimum_hessian_eigenvalue", "hard_case",
                 "multiplier_resolution_limited",
                 "subproblem_numerical_rank", "subproblem_stationarity_norm",
-                "subproblem_stationarity_relative",
+                "subproblem_stationarity_relative", "error",
+                "hessian_norm_2", "hessian_asymmetry_norm_2",
+                "hessian_relative_asymmetry_2",
+                "world_energy_hessian_relative_asymmetry",
+                "chart_curvature_relative_asymmetry",
+                "chart_energy_hessian_relative_asymmetry",
+                "constant_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry_spectral",
             ):
                 value = entry.get(key)
                 if isinstance(value, (float, np.floating)):
@@ -636,12 +648,24 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             for key in (
                 "iteration", "status", "merit_mode", "residual_norm",
                 "relative_residual", "merit_before", "candidate_merit",
-                "actual_reduction", "predicted_reduction", "reduction_ratio",
-                "radius_before", "radius_after", "step_norm", "multiplier",
+                "actual_reduction", "predicted_reduction", "merit_ulp",
+                "actual_reduction_in_merit_ulps",
+                "predicted_reduction_in_merit_ulps", "direction_norm",
+                "increment_change_norm", "candidate_increment_unchanged",
+                "reduction_ratio", "radius_before", "radius_after",
+                "step_norm", "multiplier",
                 "multiplier_shift", "minimum_hessian_eigenvalue", "hard_case",
                 "multiplier_resolution_limited",
                 "subproblem_numerical_rank", "subproblem_stationarity_norm",
-                "subproblem_stationarity_relative",
+                "subproblem_stationarity_relative", "error",
+                "hessian_norm_2", "hessian_asymmetry_norm_2",
+                "hessian_relative_asymmetry_2",
+                "world_energy_hessian_relative_asymmetry",
+                "chart_curvature_relative_asymmetry",
+                "chart_energy_hessian_relative_asymmetry",
+                "constant_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry_spectral",
             ):
                 value = entry.get(key)
                 if isinstance(value, (float, np.floating)):
@@ -808,8 +832,111 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 return _state_difference(left.state, right.state, rest_length)
             return None
 
+        focused_radius_followup: dict[str, Any] | None = None
+        if (
+            geometry == "helical_twisted"
+            and len(positions) == 5
+            and deformation_scale == 0.5
+            and stiffness_scale == 1e7
+            and mass_scale == 0.5
+            and dt == 0.1
+        ):
+            # Refine the radius interval only for the unresolved 5-node,
+            # stiffness-to-mass 2e7 case. Use a fixed selection rule so the
+            # longer-budget follow-up is reproducible and not hand-picked.
+            focused_radii = (0.005, 0.0075, 0.01, 0.0125, 0.015, 0.02)
+            focused_initial_budget = 100
+            focused_options = ImplicitEulerOptions(
+                max_iterations=focused_initial_budget,
+                relative_tolerance=options.relative_tolerance,
+                absolute_tolerance=options.absolute_tolerance,
+                fixed_nodes=options.fixed_nodes,
+            )
+            focused_initial: dict[str, dict[float, RodStepResult]] = {
+                "objective": {},
+                "residual": {},
+            }
+            for focused_merit in ("objective", "residual"):
+                for focused_radius in focused_radii:
+                    focused_initial[focused_merit][focused_radius] = (
+                        implicit_euler_exact_trust_region_reference_step(
+                            rod, state, mass, dt, gravity=GRAVITY,
+                            options=focused_options,
+                            initial_radius=focused_radius,
+                            merit_mode=focused_merit,
+                        )
+                    )
+            selected_radii: dict[str, list[float]] = {}
+            for focused_merit, results_by_radius in focused_initial.items():
+                selected_radii[focused_merit] = sorted(
+                    results_by_radius,
+                    key=lambda value: (
+                        results_by_radius[value].diagnostics.final_residual,
+                        results_by_radius[value].diagnostics.iterations,
+                        value,
+                    ),
+                )[:2]
+            extended_results = []
+            for focused_budget in (200, 500):
+                budget_options = ImplicitEulerOptions(
+                    max_iterations=focused_budget,
+                    relative_tolerance=options.relative_tolerance,
+                    absolute_tolerance=options.absolute_tolerance,
+                    fixed_nodes=options.fixed_nodes,
+                )
+                for focused_merit, radii in selected_radii.items():
+                    for focused_radius in radii:
+                        result = implicit_euler_exact_trust_region_reference_step(
+                            rod, state, mass, dt, gravity=GRAVITY,
+                            options=budget_options,
+                            initial_radius=focused_radius,
+                            merit_mode=focused_merit,
+                        )
+                        extended_results.append({
+                            "iteration_budget": focused_budget,
+                            "merit_mode": focused_merit,
+                            "initial_radius": focused_radius,
+                            **outcome(
+                                result, state,
+                                inner_residual_kind="trust_region_kkt_stationarity",
+                            ),
+                        })
+            focused_radius_followup = {
+                "target_case": {
+                    "geometry": geometry,
+                    "nodes": len(positions),
+                    "deformation_scale": deformation_scale,
+                    "stiffness_scale": stiffness_scale,
+                    "mass_scale": mass_scale,
+                    "stiffness_to_mass_scale": stiffness_scale / mass_scale,
+                    "dt": dt,
+                },
+                "radius_grid": list(focused_radii),
+                "initial_budget": focused_initial_budget,
+                "selection_rule": (
+                    "For each merit mode, select the two initial radii with "
+                    "the smallest raw final nonlinear residual at budget 100; "
+                    "rerun those radii at budgets 200 and 500."
+                ),
+                "budget_100": [
+                    {
+                        "merit_mode": focused_merit,
+                        "initial_radius": focused_radius,
+                        **outcome(
+                            result, state,
+                            inner_residual_kind="trust_region_kkt_stationarity",
+                        ),
+                    }
+                    for focused_merit, results_by_radius in focused_initial.items()
+                    for focused_radius, result in results_by_radius.items()
+                ],
+                "selected_radii": selected_radii,
+                "extended_budget_results": extended_results,
+            }
+
         records.append({
             "geometry": geometry,
+            "focused_high_stiffness_radius_followup": focused_radius_followup,
             "nodes": len(positions),
             "deformation_scale": deformation_scale,
             "stiffness_scale": stiffness_scale,

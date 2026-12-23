@@ -184,6 +184,28 @@ def implicit_euler_exact_trust_region_reference_step(
                     np.finfo(np.float64).tiny,
                 )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            hessian_scale = max(
+                float(np.linalg.norm(hessian, ord=2)),
+                np.finfo(np.float64).tiny,
+            )
+            hessian_asymmetry = float(
+                np.linalg.norm(hessian - hessian.T, ord=2)
+            )
+            symmetry_diagnostics = system.get("symmetry_diagnostics", {})
+            history.append({
+                "iteration": iteration,
+                "status": "trust_region_subproblem_failed",
+                "error": str(error),
+                "hessian_norm_2": hessian_scale,
+                "hessian_asymmetry_norm_2": hessian_asymmetry,
+                "hessian_relative_asymmetry_2": (
+                    hessian_asymmetry / hessian_scale
+                ),
+                **{
+                    key: float(value)
+                    for key, value in symmetry_diagnostics.items()
+                },
+            })
             status = f"trust_region_subproblem_failed: {error}"
             iterations = iteration
             break
@@ -271,6 +293,17 @@ def implicit_euler_exact_trust_region_reference_step(
             "candidate_merit": candidate_merit,
             "actual_reduction": actual_reduction,
             "predicted_reduction": subproblem.predicted_reduction,
+            "merit_ulp": math.ulp(merit_before),
+            "actual_reduction_in_merit_ulps": (
+                actual_reduction / math.ulp(merit_before)
+                if np.isfinite(actual_reduction) else None
+            ),
+            "predicted_reduction_in_merit_ulps": (
+                subproblem.predicted_reduction / math.ulp(merit_before)
+            ),
+            "direction_norm": float(np.linalg.norm(direction)),
+            "increment_change_norm": float(np.linalg.norm(candidate - increment)),
+            "candidate_increment_unchanged": bool(np.array_equal(candidate, increment)),
             "reduction_ratio": ratio,
             "radius_before": old_radius,
             "radius_after": radius,
