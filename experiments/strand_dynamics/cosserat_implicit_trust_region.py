@@ -293,6 +293,17 @@ def implicit_euler_exact_trust_region_reference_step(
             "candidate_merit": candidate_merit,
             "actual_reduction": actual_reduction,
             "predicted_reduction": subproblem.predicted_reduction,
+            "merit_ulp": math.ulp(merit_before),
+            "actual_reduction_in_merit_ulps": (
+                actual_reduction / math.ulp(merit_before)
+                if np.isfinite(actual_reduction) else None
+            ),
+            "predicted_reduction_in_merit_ulps": (
+                subproblem.predicted_reduction / math.ulp(merit_before)
+            ),
+            "direction_norm": float(np.linalg.norm(direction)),
+            "increment_change_norm": float(np.linalg.norm(candidate - increment)),
+            "candidate_increment_unchanged": bool(np.array_equal(candidate, increment)),
             "reduction_ratio": ratio,
             "radius_before": old_radius,
             "radius_after": radius,
