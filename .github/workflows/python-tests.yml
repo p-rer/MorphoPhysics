@@ -76,7 +76,7 @@ jobs:
           if-no-files-found: error
 
   cosserat-roundoff-full-matrix:
-    if: github.ref_name == 'research/rod-objective-roundoff-bound' || github.head_ref == 'research/rod-objective-roundoff-bound'
+    if: github.ref_name == 'research/rod-objective-roundoff-bound' || github.head_ref == 'research/rod-objective-roundoff-bound' || github.ref_name == 'research/rod-trust-region-roundoff-merit' || github.head_ref == 'research/rod-trust-region-roundoff-merit'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -154,6 +154,8 @@ jobs:
                       "maximum_inner_residual_relative",
                       "mechanical_energy_change", "negative_exact_curvature_iterations",
                       "hard_case_steps", "accepted_steps", "rejected_steps",
+                      "residual_roundoff_fallback_acceptances",
+                      "residual_roundoff_fallback_rejections",
                       "minimum_reduction_ratio", "last_radius", "rollback_preserved",
                   )
               }

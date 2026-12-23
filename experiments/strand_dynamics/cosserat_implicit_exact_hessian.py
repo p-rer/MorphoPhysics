@@ -237,6 +237,15 @@ def assemble_exact_implicit_euler_hessian(
         "residual_scale": float(reference_system["scale"]),
         "relative_residual": float(reference_system["relative_residual"]),
         "objective": float(reference_system["objective"]),
+        "objective_roundoff_estimate": float(
+            reference_system["objective_roundoff_estimate"]
+        ),
+        "objective_component_abs_sum": float(
+            reference_system["objective_component_abs_sum"]
+        ),
+        "objective_operation_count": int(
+            reference_system["objective_operation_count"]
+        ),
         "damping_diagonal": np.asarray(terms[4], dtype=np.float64),
         "damping_lower": np.asarray(terms[5], dtype=np.float64),
     }

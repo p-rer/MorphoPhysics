@@ -232,16 +232,18 @@ def implicit_euler_exact_trust_region_reference_step(
             * coordinate_scale[None, :]
         )
         objective_before = float(system["objective"])
-        merit_before = (
-            objective_before
-            if merit_mode == "objective"
-            else 0.5 * residual_norm**2
-        )
+        residual_merit_before = 0.5 * residual_norm**2
         candidate = increment + direction
         candidate_objective: float | None = None
-        candidate_merit: float | None = None
-        actual_reduction = -math.inf
-        ratio = -math.inf
+        candidate_residual_norm: float | None = None
+        candidate_relative_residual: float | None = None
+        candidate_residual_merit: float | None = None
+        candidate_objective_roundoff_estimate: float | None = None
+        objective_actual_reduction = -math.inf
+        objective_reduction_ratio = -math.inf
+        residual_actual_reduction = -math.inf
+        residual_predicted_reduction = -math.inf
+        residual_reduction_ratio = -math.inf
         try:
             candidate_system = assemble_implicit_euler_newton_system(
                 rod, current, masses, dt,
@@ -250,19 +252,80 @@ def implicit_euler_exact_trust_region_reference_step(
                 increment=candidate,
             )
             candidate_objective = float(candidate_system["objective"])
-            if merit_mode == "objective":
-                candidate_merit = candidate_objective
-            else:
-                candidate_residual = np.asarray(
-                    candidate_system["residual"], dtype=np.float64
-                ).reshape(-1)
-                candidate_merit = 0.5 * float(
-                    np.dot(candidate_residual, candidate_residual)
-                )
-            actual_reduction = merit_before - candidate_merit
-            ratio = actual_reduction / subproblem.predicted_reduction
+            candidate_objective_roundoff_estimate = float(
+                candidate_system["objective_roundoff_estimate"]
+            )
+            candidate_residual = np.asarray(
+                candidate_system["residual"], dtype=np.float64
+            ).reshape(-1)
+            candidate_residual_norm = float(np.linalg.norm(candidate_residual))
+            candidate_relative_residual = float(
+                candidate_system["relative_residual"]
+            )
+            candidate_residual_merit = 0.5 * float(
+                np.dot(candidate_residual, candidate_residual)
+            )
+            objective_actual_reduction = objective_before - candidate_objective
+            objective_reduction_ratio = (
+                objective_actual_reduction / subproblem.predicted_reduction
+                if merit_mode == "objective" else -math.inf
+            )
+
+            linearized_residual = gradient + hessian @ subproblem.step
+            linearized_residual_merit = 0.5 * float(
+                np.dot(linearized_residual, linearized_residual)
+            )
+            residual_predicted_reduction = (
+                residual_merit_before - linearized_residual_merit
+            )
+            residual_actual_reduction = (
+                residual_merit_before - candidate_residual_merit
+            )
+            residual_reduction_ratio = (
+                residual_actual_reduction / residual_predicted_reduction
+                if residual_predicted_reduction > 0.0 else -math.inf
+            )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError):
             pass
+
+        objective_roundoff_bound = (
+            float(system["objective_roundoff_estimate"])
+            + (
+                candidate_objective_roundoff_estimate
+                if candidate_objective_roundoff_estimate is not None else 0.0
+            )
+        )
+        # The actual objective difference is unresolved when it is no larger
+        # than the sum of the current and candidate objective-evaluation error
+        # estimates. The exact Hessian is the Jacobian of the scaled residual,
+        # so its linearized residual supplies an independent local merit model.
+        objective_reduction_unresolved = bool(
+            merit_mode == "objective"
+            and np.isfinite(objective_actual_reduction)
+            and abs(objective_actual_reduction) <= objective_roundoff_bound
+        )
+
+        if merit_mode == "objective" and objective_reduction_unresolved:
+            acceptance_mode = "residual_roundoff_fallback"
+            merit_before = residual_merit_before
+            candidate_merit = candidate_residual_merit
+            actual_reduction = residual_actual_reduction
+            predicted_reduction = residual_predicted_reduction
+            ratio = residual_reduction_ratio
+        elif merit_mode == "objective":
+            acceptance_mode = "objective"
+            merit_before = objective_before
+            candidate_merit = candidate_objective
+            actual_reduction = objective_actual_reduction
+            predicted_reduction = subproblem.predicted_reduction
+            ratio = objective_reduction_ratio
+        else:
+            acceptance_mode = "residual"
+            merit_before = residual_merit_before
+            candidate_merit = candidate_residual_merit
+            actual_reduction = residual_actual_reduction
+            predicted_reduction = subproblem.predicted_reduction
+            ratio = residual_reduction_ratio
 
         old_radius = radius
         if not np.isfinite(ratio) or ratio < 0.25:
@@ -288,21 +351,37 @@ def implicit_euler_exact_trust_region_reference_step(
             "iteration": iteration,
             "status": "accepted" if accepted else "rejected",
             "merit_mode": merit_mode,
+            "acceptance_mode": acceptance_mode,
             "residual_norm": residual_norm,
             "relative_residual": final_relative,
+            "candidate_residual_norm": candidate_residual_norm,
+            "candidate_relative_residual": candidate_relative_residual,
             "objective_before": objective_before,
             "candidate_objective": candidate_objective,
+            "objective_actual_reduction": objective_actual_reduction,
+            "objective_predicted_reduction": (
+                subproblem.predicted_reduction if merit_mode == "objective" else None
+            ),
+            "objective_reduction_ratio": objective_reduction_ratio,
+            "objective_roundoff_bound": objective_roundoff_bound,
+            "objective_reduction_unresolved": objective_reduction_unresolved,
+            "residual_merit_before": residual_merit_before,
+            "candidate_residual_merit": candidate_residual_merit,
+            "residual_actual_reduction": residual_actual_reduction,
+            "residual_predicted_reduction": residual_predicted_reduction,
+            "residual_reduction_ratio": residual_reduction_ratio,
             "merit_before": merit_before,
             "candidate_merit": candidate_merit,
             "actual_reduction": actual_reduction,
-            "predicted_reduction": subproblem.predicted_reduction,
+            "predicted_reduction": predicted_reduction,
             "merit_ulp": math.ulp(merit_before),
             "actual_reduction_in_merit_ulps": (
                 actual_reduction / math.ulp(merit_before)
                 if np.isfinite(actual_reduction) else None
             ),
             "predicted_reduction_in_merit_ulps": (
-                subproblem.predicted_reduction / math.ulp(merit_before)
+                predicted_reduction / math.ulp(merit_before)
+                if np.isfinite(predicted_reduction) else None
             ),
             "direction_norm": float(np.linalg.norm(direction)),
             "increment_change_norm": increment_change_norm,

@@ -357,3 +357,113 @@ The comparison therefore supports three limited conclusions:
 These are empirical observations for synthetic stress parameters and this
 Python reference implementation. They are not a general convergence result,
 a material calibration, or a reason to change production solver defaults.
+
+
+## Objective trust-region ratio near the objective roundoff floor (2026-12-23)
+
+The full globalization artifact exposed a second roundoff-sensitive path in
+the exact-Hessian objective trust-region reference. In the focused five-node
+helical/twisted case (stiffness scale 1e7, mass scale 0.5, dt=0.1 s), iteration
+63 had an objective value near -3.248e-4, an actual objective difference of
+-5.421e-20, and a predicted objective reduction of 6.093e-27. The actual
+difference was one ULP at that objective magnitude, while the predicted
+reduction was many orders of magnitude smaller. The ratio of actual to
+predicted reduction was therefore dominated by objective evaluation
+quantization; it was not a meaningful model-agreement measure. The solver
+rejected the step, quartered the radius, repeated the same rounded objective
+difference, and stopped at the configured 1e-10 minimum radius.
+
+The exact-Hessian matrix is also the Jacobian of the scaled nonlinear
+residual, as checked independently by the centered finite-difference
+residual-Jacobian test. For a trust-region step p, this gives the local
+residual model
+
+\[
+r_{\mathrm{lin}}(\delta+p)=r(\delta)+H(\delta)p.
+\]
+
+The implementation now compares the actual objective difference against the
+sum of the current and candidate objective roundoff estimates. When the
+objective difference is unresolved at that estimated scale, the acceptance
+ratio and radius update use the actual/predicted decrease of the squared
+residual merit instead:
+
+\[
+m_r(\delta)=\tfrac12\|r(\delta)\|^2,\qquad
+\Delta m_{r,\mathrm{pred}}
+=m_r(\delta)-\tfrac12\|r(\delta)+Hp\|^2,
+\]
+
+\[
+\Delta m_{r,\mathrm{act}}
+=m_r(\delta)-m_r(\delta+p).
+\]
+
+The candidate is accepted only when the residual-model reduction is positive
+and its ratio exceeds the configured trust-region acceptance threshold. When
+the objective difference is resolved, the original objective trust-region
+ratio remains in use. The residual-trust-region method is unchanged.
+
+This is a roundoff-aware globalization fallback, not a claim that residual
+decrease guarantees physical energy decrease or global convergence. The
+objective error estimate remains empirical for the tested Python/NumPy path.
+The fallback is used only to assess a candidate when the objective difference
+cannot be distinguished from the estimated evaluation uncertainty; failed
+steps still roll back, and the nonlinear residual stopping criterion is
+unchanged. The updated six-case matrix and targeted regression must pass
+before this change is considered validated.
+
+
+### Updated matrix result after the roundoff-aware fallback (run 51313818893)
+
+The complete six-case Decimal/globalization job completed successfully. The
+targeted five-node residual-fallback screening recorded five fallback
+decisions, all five accepted; the maximum observed Decimal objective error
+divided by the empirical estimate was
+\(3.4544\times10^{-4}\). The estimate therefore covered the sampled
+candidate errors by a factor of approximately 2,895 in this run. This is
+sampled empirical coverage, not a proof of a universal forward-error bound.
+
+The full globalization matrix shows that the new fallback addresses the
+specific objective-quantization branch but does not resolve the difficult
+outer nonlinear cases:
+
+- In the focused five-node helical/twisted case at stiffness-to-mass scale
+  \(2\times10^7\), objective trust-region with initial radius 0.0075
+  accepted five residual-merit fallback steps and rejected eleven later
+  candidates; radius 0.01 accepted three and rejected twelve. Both runs
+  reached the minimum radius \(10^{-10}\), at relative residuals
+  \(4.5514\times10^{-8}\) and \(6.4745\times10^{-8}\), respectively.
+  Budgets 200 and 500 produced identical terminal outcomes, so increasing
+  the iteration budget does not address this failure.
+- Inspection of the final rejected candidates shows the fallback is behaving
+  as specified: at radius 0.0075, the actual residual merit increased from
+  \(1.0240\times10^{-20}\) to
+  \(2.9182\times10^{-20}\), giving an actual residual reduction of
+  \(-1.8942\times10^{-20}\) against a positive predicted reduction of
+  \(1.0240\times10^{-20}\). At radius 0.01, the actual residual merit
+  likewise increased. Rejecting these candidates is correct; accepting them
+  would conceal a mismatch between the local model and the nonlinear
+  residual.
+- The residual-trust-region variant did not converge in the same focused
+  case even at 500 iterations. Its relative residuals were
+  \(1.0920\times10^{-2}\) and \(5.1525\times10^{-3}\) for selected
+  initial radii 0.01 and 0.02. The small inner KKT stationarity residual
+  (about \(10^{-16}\)) does not establish outer nonlinear convergence.
+- At the standard six-case 30-iteration budget, Gauss--Newton converged in
+  three cases, objective trust-region in one, and exact Newton and residual
+  trust-region in none. At larger budgets and suitable radii, objective
+  trust-region converged in additional moderate-stiffness cases. The
+  difficult high-stiffness cases remained unresolved.
+
+The final failure mechanism in the focused case is therefore no longer
+objective reduction quantization alone. The objective difference is
+correctly classified as unresolved, but the independently evaluated
+nonlinear residual increases for the computed candidate while the local
+residual model predicts a decrease. The next investigation must examine
+the residual/Jacobian evaluation and the local model at this near-stationary
+scale, including a higher-precision residual reference and a directional
+finite-difference check of \(H p\) at the exact failing iterates. It must
+also distinguish an attainable residual floor from an inaccurate Jacobian
+or a trust-region subproblem/model mismatch. No acceptance threshold or
+minimum radius should be weakened to force these cases through.

@@ -301,6 +301,18 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             exact_assembly["objective"], reference["objective"],
             rtol=1e-13, atol=1e-13,
         )
+        self.assertEqual(
+            exact_assembly["objective_roundoff_estimate"],
+            reference["objective_roundoff_estimate"],
+        )
+        self.assertEqual(
+            exact_assembly["objective_component_abs_sum"],
+            reference["objective_component_abs_sum"],
+        )
+        self.assertEqual(
+            exact_assembly["objective_operation_count"],
+            reference["objective_operation_count"],
+        )
         coordinate_scale = np.tile(reference["coordinate_scale"], len(self.rest_positions))
         numerical = np.empty_like(exact)
         base = self.increment.reshape(-1)
@@ -562,6 +574,100 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             result.state.angular_velocities, state.angular_velocities
         )
         self.assertEqual(result.state.time, state.time)
+
+    def test_trust_region_uses_residual_fallback_for_unresolved_objective_reduction(self):
+        values = build_coupled_variable_density_system(
+            node_count=5, dt=0.1, seed=1741
+        )
+        rest_positions = np.asarray(values["rest_positions"], dtype=np.float64)
+        rest_rotations = np.asarray(values["rest_rotations"], dtype=np.float64)
+        shear_unit = np.array((
+            (3.0, 0.2, 0.0),
+            (0.2, 2.0, 0.1),
+            (0.0, 0.1, 1.5),
+        ))
+        curvature_unit = np.array((
+            (2.5, 0.1, 0.0),
+            (0.1, 1.8, 0.15),
+            (0.0, 0.15, 2.2),
+        ))
+        rod = DiscreteCosseratRod(
+            rest_positions,
+            rest_rotations,
+            shear_stiffness=1e7 * shear_unit,
+            curvature_stiffness=1e7 * curvature_unit,
+        )
+        deformation_scale = 0.5
+        positions = rest_positions + deformation_scale * (
+            np.asarray(values["positions"], dtype=np.float64) - rest_positions
+        )
+        rotations = np.stack([
+            so3_exp(
+                deformation_scale
+                * so3_log(
+                    np.asarray(values["rotations"], dtype=np.float64)[node]
+                    @ rest_rotations[node].T
+                )
+            ) @ rest_rotations[node]
+            for node in range(5)
+        ])
+        state = RodDynamicState(
+            positions,
+            rotations,
+            deformation_scale
+            * np.asarray(values["linear_velocities"], dtype=np.float64),
+            deformation_scale
+            * np.asarray(values["angular_velocities"], dtype=np.float64),
+            0.0,
+        )
+        mass = RodMassProperties(
+            0.5 * np.asarray(values["masses"], dtype=np.float64),
+            0.5 * np.asarray(values["body_rotational_inertia"], dtype=np.float64),
+        )
+        options = ImplicitEulerOptions(
+            max_iterations=100,
+            relative_tolerance=1e-9,
+            absolute_tolerance=1e-12,
+            fixed_nodes=(),
+        )
+        result = implicit_euler_exact_trust_region_reference_step(
+            rod,
+            state,
+            mass,
+            0.1,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=options,
+            initial_radius=0.01,
+            minimum_radius=1e-10,
+        )
+        fallback_acceptances = [
+            entry for entry in result.diagnostics.iteration_history
+            if entry.get("status") == "accepted"
+            and entry.get("acceptance_mode") == "residual_roundoff_fallback"
+        ]
+        self.assertTrue(
+            fallback_acceptances,
+            result.diagnostics.status,
+        )
+        for entry in fallback_acceptances:
+            self.assertTrue(entry["objective_reduction_unresolved"])
+            self.assertGreater(entry["objective_roundoff_bound"], 0.0)
+            self.assertGreater(entry["residual_predicted_reduction"], 0.0)
+            self.assertGreater(entry["residual_actual_reduction"], 0.0)
+            self.assertGreater(entry["reduction_ratio"], 0.1)
+            self.assertLess(
+                entry["candidate_residual_norm"], entry["residual_norm"]
+            )
+        if not result.success:
+            np.testing.assert_array_equal(result.state.positions, state.positions)
+            np.testing.assert_array_equal(result.state.rotations, state.rotations)
+            np.testing.assert_array_equal(
+                result.state.linear_velocities, state.linear_velocities
+            )
+            np.testing.assert_array_equal(
+                result.state.angular_velocities, state.angular_velocities
+            )
+            self.assertEqual(result.state.time, state.time)
 
     def test_trust_region_chart_failure_exhausts_radius_and_rolls_back(self):
         state = self.state.copy()
