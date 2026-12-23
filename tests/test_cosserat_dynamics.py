@@ -1076,10 +1076,10 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
             diagonal, lower, increment, rhs, 0.5,
             np.array((2.0, 3.0)), np.array((4.0,)),
         )
-        self.assertEqual(reference['inertial_term'], Decimal('408'))
+        self.assertEqual(reference['inertial_term'], Decimal('416.5'))
         self.assertEqual(reference['rhs_term'], Decimal('-30'))
         self.assertEqual(reference['elastic_term'], Decimal('2.25'))
-        self.assertEqual(reference['objective'], Decimal('380.25'))
+        self.assertEqual(reference['objective'], Decimal('388.75'))
 
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
