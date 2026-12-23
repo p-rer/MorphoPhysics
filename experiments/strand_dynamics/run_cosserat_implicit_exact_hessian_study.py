@@ -620,6 +620,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 "actual_reduction", "predicted_reduction", "reduction_ratio",
                 "radius_before", "radius_after", "step_norm", "multiplier",
                 "minimum_hessian_eigenvalue", "hard_case",
+                "multiplier_resolution_limited",
                 "subproblem_numerical_rank", "subproblem_stationarity_norm",
                 "subproblem_stationarity_relative",
             ):
@@ -654,6 +655,9 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             ),
             "hard_case_steps": sum(
                 bool(entry.get("hard_case")) for entry in history
+            ),
+            "multiplier_resolution_limited_steps": sum(
+                bool(entry.get("multiplier_resolution_limited")) for entry in history
             ),
             "accepted_steps": sum(
                 entry.get("status") == "accepted" for entry in history
