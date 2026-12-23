@@ -138,6 +138,11 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
                     reference.multiplier,
                     delta=2e-10 * reference.multiplier,
                 )
+                self.assertAlmostEqual(
+                    result.predicted_reduction / (factor * factor),
+                    reference.predicted_reduction,
+                    delta=2e-10 * reference.predicted_reduction,
+                )
                 scale = (
                     np.linalg.norm((factor * jacobian).T @ (factor * residual))
                     + (
