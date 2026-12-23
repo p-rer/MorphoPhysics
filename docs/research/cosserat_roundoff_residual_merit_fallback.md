@@ -138,9 +138,9 @@ with the revised estimator; see the matrix results below.
 
 ## Remaining validation
 
-1. Compare Gauss--Newton, exact Newton, objective trust-region, and residual trust-region on the same six stress cases. The dedicated comparison includes trust-region radii 0.01, 0.1, and 1.0, iteration budgets 60 and 100, and a focused high-stiffness follow-up at budgets 200 and 500.
-2. Classify the five remaining nonlinear-iteration-limit failures. Separate slow local contraction from poor conditioning and line-search damping; record energy changes and candidate residuals where currently absent.
-3. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
+1. Classify the six-case globalization comparison, including the effects of trust-region initial radius and iteration budget. The initial comparison is complete; the focused high-stiffness case still needs a stopping-criterion and radius-floor diagnosis.
+2. Determine why the objective trust-region reaches the configured radius floor after the nonlinear residual is already small in some high-stiffness cases. Inspect predicted/actual reduction, residual contraction, radius update, and the exact stopping test before changing any threshold.
+3. Expand the fallback and globalization matrices to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.
 
 The matrix is a targeted screening set, not a full factorial experiment. Its synthetic stiffness scales are numerical stress parameters, not calibrated material constants. The results do not imply a general convergence theorem or a formal floating-point error guarantee.
@@ -267,3 +267,93 @@ low-mass cases. The next comparison is the already-defined six-case
 Gauss--Newton / exact-Newton / trust-region matrix with larger iteration
 budgets; no production iteration cap should be raised solely from these
 observations.
+
+
+## Six-case globalization comparison (2026-12-23)
+
+The dedicated comparison uses identical geometry, initial state, mass and
+stiffness scales, gravity, timestep, and nonlinear stopping tolerances for
+Gauss--Newton, exact Newton, objective trust-region, and residual trust-region.
+The six cases are a targeted screening set, not a factorial experiment.
+Trust-region initial radii were 0.01, 0.1, and 1.0; the objective trust-region
+was also rerun with iteration budgets 60 and 100. The focused five-node
+helical/twisted high-stiffness case was extended to budgets 200 and 500.
+
+At the standard 30-iteration budget:
+
+- Gauss--Newton converged in 3/6 cases. The other three ended with
+  `line_search_failed`; the residuals at failure were already small in two
+  cases (relative residuals 4.07e-9 and 3.69e-8), but the solver did not
+  certify convergence.
+- Exact Newton converged in 0/6 cases. Four cases reached the nonlinear
+  iteration limit; two helical high-stiffness cases stopped earlier because
+  the recomputed exact linear residual check failed.
+- Objective trust-region converged in 1/6 cases at the reference radius 0.1.
+  The curved case with stiffness 1e5, mass 1 converged in 22 iterations with
+  relative residual 5.60e-10. The other five cases did not converge within
+  30 iterations.
+- Residual trust-region converged in 0/6 cases. Its best standard-budget
+  relative residual was 2.44e-2 in the moderate-stiffness helical case; the
+  worst cases remained near their initial residual scale.
+
+Increasing the objective trust-region budget and selecting the initial radius
+materially changed the result:
+
+| Case | radius 0.01 | radius 0.1 | radius 1.0 |
+|---|---:|---:|---:|
+| Curved, k=1e5, m=1 | 18 iterations, converged | 22, converged | 49, converged |
+| Curved, k=1e5, m=0.5 | 45, converged | 34, converged | 78, converged |
+| Curved, k=1e7, m=2 | radius exhausted at 77 | radius exhausted at 74 | not converged at 100 |
+| Helical, k=1e5, m=2 | 29, converged | 35, converged | radius exhausted at 71 |
+| Helical, k=1e7, m=1 | radius exhausted at 63 | not converged at 100 | not converged at 100 |
+| Helical, k=1e7, m=0.5 | radius exhausted at 69 | not converged at 100 | not converged at 100 |
+
+The converged objective-trust-region runs achieved relative residuals below
+(6.6\times10^{-10}). A radius-exhausted status must not be relabeled as
+convergence: in the focused helical case, radius 0.01 reached relative
+residual (7.42\times10^{-8}), but the radius fell to (10^{-10}) and the
+configured minimum-radius termination fired. Increasing the iteration budget
+from 200 to 500 did not change that outcome. At radii 0.0075 and 0.01, the
+objective merit also showed very large negative minimum reduction ratios
+(-5.28e4 and -8.90e6), indicating intermittent severe disagreement between
+the local quadratic prediction and actual objective change.
+
+For the same focused helical case, residual trust-region at the two selected
+radii (0.01 and 0.02) reduced the relative residual to 1.15e-2 and 5.15e-3
+after 500 iterations, respectively, but did not satisfy the nonlinear
+stopping criterion. Its inner trust-region KKT stationarity residual remained
+around (10^{-16}), so the observed bottleneck is not the accuracy of the
+trust-region subproblem solve. It is the outer nonlinear model/acceptance
+trajectory under this stress condition.
+
+Across the six cases, the initial exact Hessian had negative minimum
+eigenvalues, while the Gauss--Newton approximation had positive minimum
+eigenvalues. This is consistent with the expected distinction between an
+indefinite exact tangent and a PSD Gauss--Newton approximation, but does not
+by itself prove that negative curvature causes a particular solver failure.
+The objective trust-region successfully converged in some cases despite
+recording negative-curvature iterations. No hard-case steps were recorded
+in this screening matrix.
+
+The mechanical energy change was negative on converged cases and zero in
+the returned result for failed cases, consistent with the solver's rollback
+contract. The zero value on failure is not evidence of physical energy
+conservation; it reflects that the attempted state was not committed. The
+matrix records inner KKT residuals but does not yet provide a sufficiently
+detailed per-candidate physical-energy/residual audit for all rejected steps.
+
+The comparison therefore supports three limited conclusions:
+
+1. Gauss--Newton is the most reliable baseline on this six-case set, but its
+   line-search failures at high stiffness remain unresolved.
+2. Objective trust-region can recover convergence for some indefinite exact
+   Hessians, provided the initial radius and iteration budget are suitable.
+   The high-stiffness cases expose a radius-floor/acceptance issue that must
+   be diagnosed rather than hidden by raising the iteration cap.
+3. Residual trust-region is not competitive on the focused high-stiffness
+   case under the tested formulation and radius selection. Its small inner
+   KKT residual does not translate into adequate outer nonlinear convergence.
+
+These are empirical observations for synthetic stress parameters and this
+Python reference implementation. They are not a general convergence result,
+a material calibration, or a reason to change production solver defaults.
