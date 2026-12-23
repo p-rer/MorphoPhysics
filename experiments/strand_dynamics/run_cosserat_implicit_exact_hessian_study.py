@@ -1180,12 +1180,10 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             and np.isfinite(float(entry["objective_fsum_decimal_error_over_estimate"]))
         ]
         candidate_fsum_decimal_error_ratios = [
-            float(entry["candidate_objective_fsum_decimal_abs_error"])
-            / float(entry["objective_roundoff_estimate"])
+            float(entry["candidate_objective_fsum_decimal_error_over_estimate"])
             for entry in history
-            if entry.get("candidate_objective_fsum_decimal_abs_error") is not None
-            and float(entry["objective_roundoff_estimate"]) > 0.0
-            and np.isfinite(float(entry["candidate_objective_fsum_decimal_abs_error"]))
+            if entry.get("candidate_objective_fsum_decimal_error_over_estimate") is not None
+            and np.isfinite(float(entry["candidate_objective_fsum_decimal_error_over_estimate"]))
         ]
         condition_numbers = [
             float(entry["gauss_newton_condition_number"])
