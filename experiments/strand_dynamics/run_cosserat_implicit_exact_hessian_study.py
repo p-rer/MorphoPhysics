@@ -824,7 +824,10 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                     "objective_merit_by_radius": [
                         {
                             "initial_radius": initial_radius,
-                            **outcome(result, state),
+                            **outcome(
+                                result, state,
+                                inner_residual_kind="trust_region_kkt_stationarity",
+                            ),
                             "state_difference_vs_reference_radius": difference(
                                 result,
                                 next(
