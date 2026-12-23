@@ -592,6 +592,7 @@ def _restrict_path_bands(
             reduced_lower[index] = lower[left]
     return reduced_diagonal, reduced_lower
 
+
 def _objective_component_absolute_sums(
     diagonal: np.ndarray,
     lower: np.ndarray,
@@ -645,10 +646,11 @@ def _objective_component_absolute_sums(
     total = math.fsum((inertial_abs_sum, rhs_abs_sum, elastic_abs_sum))
     # The positive-product envelope itself is evaluated in binary64. Inflate
     # it slightly before applying the operation-count gamma estimate.
-    total = math.nextafter(
-        total * (1.0 + 2.0 * np.finfo(np.float64).eps),
-        math.inf,
-    )
+    if total > 0.0:
+        total = math.nextafter(
+            total * (1.0 + 2.0 * np.finfo(np.float64).eps),
+            math.inf,
+        )
     return total, inertial_abs_sum, rhs_abs_sum, elastic_abs_sum
 
 
