@@ -581,7 +581,12 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
     reference_trust_region_radius = 0.1
     followup_iteration_budgets = (60, 100)
 
-    def outcome(result: RodStepResult, initial: RodDynamicState) -> dict[str, Any]:
+    def outcome(
+        result: RodStepResult,
+        initial: RodDynamicState,
+        *,
+        inner_residual_kind: str = "linear_system",
+    ) -> dict[str, Any]:
         history = result.diagnostics.iteration_history
         negative_curvature = [
             float(entry[key])
@@ -637,6 +642,10 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             "final_relative_residual": _finite_or_none(
                 result.diagnostics.final_relative_residual
             ),
+            "maximum_inner_residual_relative": _finite_or_none(
+                result.diagnostics.maximum_linear_relative_residual
+            ),
+            "inner_residual_kind": inner_residual_kind,
             "mechanical_energy_change": _finite_or_none(
                 result.diagnostics.mechanical_energy_change
             ),
@@ -793,11 +802,16 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             ),
             "gauss_newton": outcome(gauss_newton, state),
             "exact_newton": outcome(exact_newton, state),
-            "exact_hessian_trust_region": outcome(trust_region, state),
+            "exact_hessian_trust_region": outcome(
+                trust_region, state, inner_residual_kind="trust_region_kkt_stationarity"
+            ),
             "exact_hessian_trust_region_radius_sweep": [
                 {
                     "initial_radius": initial_radius,
-                    **outcome(result, state),
+                    **outcome(
+                        result, state,
+                        inner_residual_kind="trust_region_kkt_stationarity",
+                    ),
                     "state_difference_vs_reference_radius": difference(
                         result, trust_region
                     ),
@@ -823,7 +837,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                         for initial_radius, result in radius_results
                     ],
                     "residual_merit_at_reference_radius": outcome(
-                        residual_result, state
+                        residual_result, state,
+                        inner_residual_kind="trust_region_kkt_stationarity",
                     ),
                     "residual_vs_objective_reference_state": difference(
                         residual_result,
@@ -837,7 +852,10 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 for iteration_budget, radius_results, residual_result
                 in iteration_budget_results
             ],
-            "exact_residual_trust_region": outcome(residual_trust_region, state),
+            "exact_residual_trust_region": outcome(
+                residual_trust_region, state,
+                inner_residual_kind="trust_region_kkt_stationarity",
+            ),
             "exact_newton_vs_gauss_newton": difference(exact_newton, gauss_newton),
             "trust_region_vs_gauss_newton": difference(trust_region, gauss_newton),
             "trust_region_vs_exact_newton": difference(trust_region, exact_newton),
