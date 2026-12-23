@@ -73,6 +73,17 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         self.assertEqual(result.multiplier, 0.0)
         self._assert_kkt(hessian, gradient, 1.0, result)
 
+    def test_singular_hard_case_regular_component_on_boundary(self):
+        hessian = np.diag((0.0, 2.0))
+        gradient = np.array((0.0, -2.0))
+        radius = 1.0
+        result = solve_quadratic_trust_region(hessian, gradient, radius)
+        self.assertTrue(result.hard_case)
+        self.assertTrue(result.boundary_active)
+        self.assertAlmostEqual(result.step_norm, radius, places=14)
+        np.testing.assert_allclose(result.step, np.array((0.0, 1.0)), atol=1e-14)
+        self._assert_kkt(hessian, gradient, radius, result)
+
     def test_common_objective_scaling_preserves_boundary_step(self):
         hessian = np.diag((1.0, 2.0, 4.0))
         gradient = np.array((0.2, -0.4, 0.1))
