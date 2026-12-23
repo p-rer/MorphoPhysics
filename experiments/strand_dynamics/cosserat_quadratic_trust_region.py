@@ -221,8 +221,6 @@ def solve_quadratic_trust_region(
     )
 
 
-
-
 def _resolution_limited_boundary_step(
     eigenvalues: np.ndarray,
     eigenvectors: np.ndarray,
@@ -231,7 +229,7 @@ def _resolution_limited_boundary_step(
     radius: float,
     relative_tolerance: float,
 ) -> np.ndarray | None:
-    """Return a backward-error-qualified boundary step if the secular root is unrepresentable."""
+    """Return a backward-error-qualified step for an unrepresentable secular root."""
     operator_scale = max(
         float(np.max(np.abs(eigenvalues))),
         abs(lower_multiplier),
