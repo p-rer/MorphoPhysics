@@ -497,7 +497,7 @@ The diagnostic artifact at PR #120 head `f0ac4e5caacfa3778cb2e9de8bfd05b485ec4eb
 
 The trust-region quadratic solver requires relative spectral asymmetry no greater than \(100\epsilon\approx2.220\times10^{-14}\). The assembled matrix therefore failed despite the world elastic Hessian and constant term being symmetric to near roundoff. This is not a reason to relax the solver's symmetry contract.
 
-For the SO(3) left Jacobian (J(\phi)), the Maurer--Cartan identity gives, for directions \(a,b\in\mathbb R^3\),
+For the SO(3) left Jacobian \(J(\phi)\), the Maurer--Cartan identity gives, for directions \(a,b\in\mathbb R^3\),
 
 \[
 D J(\phi)[b]a-D J(\phi)[a]b
