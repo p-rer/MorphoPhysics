@@ -12,6 +12,7 @@ on:
       - "setup.cfg"
       - ".github/workflows/python-tests.yml"
       - ".github/workflows/python-nightly.yml"
+      - ".github/workflows/cpp-tests.yml"
   pull_request:
     paths:
       - "experiments/**"
