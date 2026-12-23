@@ -63,7 +63,7 @@ def solve_quadratic_trust_region(
 
     iterations = 0
     hard_case = False
-    if minimum_eigenvalue > spectral_tolerance:
+    if minimum_eigenvalue > 0.0:
         unconstrained = step_at(0.0)
         if float(np.linalg.norm(unconstrained)) <= radius:
             step = unconstrained
