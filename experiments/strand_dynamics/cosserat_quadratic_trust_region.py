@@ -90,10 +90,22 @@ def solve_quadratic_trust_region(
             multiplier = 0.0
             boundary_active = False
         else:
-            step, multiplier, iterations = _boundary_solution(
-                eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
-                radius, relative_tolerance, max_iterations,
-            )
+            try:
+                step, multiplier, iterations = _boundary_solution(
+                    eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
+                    radius, relative_tolerance, max_iterations,
+                )
+            except _TrustRegionMultiplierResolutionError as error:
+                resolution_step = _resolution_limited_boundary_step(
+                    eigenvalues, eigenvectors, projected_gradient,
+                    lower_multiplier, radius, relative_tolerance,
+                )
+                if resolution_step is None:
+                    raise error
+                step = resolution_step
+                multiplier = lower_multiplier
+                iterations = error.iterations
+                multiplier_resolution_limited = True
             boundary_active = True
     else:
         shifted = eigenvalues + lower_multiplier
