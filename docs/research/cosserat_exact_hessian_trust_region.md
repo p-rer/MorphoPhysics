@@ -180,6 +180,35 @@ rollback state, and final-state differences against the 0.1 reference when
 both runs converge. This is a targeted radius-sensitivity experiment, not a
 factorial search or a parameter-selection guarantee.
 
+The PR #114 Python CI artifact (run 51228838286, six fixed stress cases,
+30 nonlinear iterations per run) records the following outcomes:
+
+| Initial radius | Converged cases | Final residuals in case order |
+|---:|---:|---|
+| 0.01 | 2/6 | 1.584e-12, 1.374e-1, 7.419, 3.233e-12, 3.438e-3, 1.406e-2 |
+| 0.1 | 1/6 | 2.217e-12, 6.983e-3, 1.365, 4.799e-4, 1.410e-2, 1.112e-1 |
+| 1.0 | 0/6 | 7.812e-1, 5.967, 9.417, 1.685e-2, 5.733e-1, 1.439e-1 |
+
+Only case 0 converged at both 0.01 and 0.1; the normalized position RMS
+difference between those converged final states was 7.46e-13, and the
+orientation RMS difference was 1.86e-12 rad. Case 3 converged only at 0.01.
+No radius converged in cases 1, 2, 4, or 5. Every nonconverged run returned
+the original state (rollback preserved). No run entered the quadratic
+subproblem hard-case branch. The exact Hessian had negative minimum
+eigenvalue at the recorded nonlinear iterations in every case/radius
+combination (8–29 such observations per run).
+
+The smaller radii materially improved some outcomes but did not resolve the
+stiffest cases. The best radius differed by case: 0.01 gave the smallest
+terminal residual in cases 0, 3, 4, and 5; 0.1 did so in cases 1 and 2.
+Even the smallest terminal residual is not convergence unless the configured
+mixed residual tolerance is met. These outcomes therefore support radius
+sensitivity, not a universal preferred radius. In particular, the results do
+not isolate radius choice as the sole cause: repeated negative curvature and
+the very different stiffness-to-mass/time-step combinations remain coupled
+factors. The artifact retains per-iteration acceptance/rejection and radius
+histories for follow-up diagnosis.
+
 The ordinary-condition unit test verifies that residual-merit trust region converges to the same small-system rod step as Gauss–Newton within the configured tolerances. The stress matrix is a separate diagnostic: the absence of convergence within its 30-iteration cap is retained as a failure outcome, not hidden by accepting a merely reduced residual. The dedicated nonlinear hard-case test remains separate; none of the six screening cases entered that branch.
 
 ## Remaining work
