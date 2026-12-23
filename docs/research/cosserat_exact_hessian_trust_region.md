@@ -89,7 +89,9 @@ multiplier \\lambda satisfying H+\\lambda I positive semidefinite,
 case is handled explicitly: when the gradient has no component in the
 minimum-eigenvalue eigenspace and the regular part lies inside the radius,
 the remaining norm is assigned to that eigenspace (the trust-region hard
-case). This gives a global minimizer of the quadratic model in exact
+case). The boundary-active diagnostic is true for this branch, including the
+limiting case where the regular component alone already has norm equal to
+the radius. This gives a global minimizer of the quadratic model in exact
 arithmetic.
 
 The implementation is
