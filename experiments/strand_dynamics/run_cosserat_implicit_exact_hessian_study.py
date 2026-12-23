@@ -1472,6 +1472,11 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
             "targeted helical/twisted case did not exercise a "
             "roundoff-residual-merit decision"
         )
+    if smoke and targeted_candidate_reference_evaluations == 0:
+        raise AssertionError(
+            "targeted roundoff-residual-merit case did not record a "
+            "Decimal candidate reference"
+        )
 
     return {
         "case_count": len(records),
