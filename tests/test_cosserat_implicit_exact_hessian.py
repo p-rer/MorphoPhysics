@@ -301,6 +301,18 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             exact_assembly["objective"], reference["objective"],
             rtol=1e-13, atol=1e-13,
         )
+        self.assertEqual(
+            exact_assembly["objective_roundoff_estimate"],
+            reference["objective_roundoff_estimate"],
+        )
+        self.assertEqual(
+            exact_assembly["objective_component_abs_sum"],
+            reference["objective_component_abs_sum"],
+        )
+        self.assertEqual(
+            exact_assembly["objective_operation_count"],
+            reference["objective_operation_count"],
+        )
         coordinate_scale = np.tile(reference["coordinate_scale"], len(self.rest_positions))
         numerical = np.empty_like(exact)
         base = self.increment.reshape(-1)
