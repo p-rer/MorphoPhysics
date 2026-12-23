@@ -76,7 +76,7 @@ jobs:
           if-no-files-found: error
 
   cosserat-roundoff-full-matrix:
-    if: github.ref_name == 'research/rod-objective-roundoff-bound' || github.head_ref == 'research/rod-objective-roundoff-bound'
+    if: github.ref_name == 'research/rod-objective-roundoff-bound' || github.head_ref == 'research/rod-objective-roundoff-bound' || github.ref_name == 'research/rod-trust-region-roundoff-merit' || github.head_ref == 'research/rod-trust-region-roundoff-merit'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
