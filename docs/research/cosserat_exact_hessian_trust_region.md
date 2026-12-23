@@ -169,6 +169,16 @@ With 30 nonlinear iterations and initial trust-region radius 1.0, neither exact 
 
 A second run changed only the trust-region initial radius to 0.1. Objective-merit trust region converged in one case and reduced the final residual in all six relative to the radius-1.0 run. Residual-merit trust region still did not converge within 30 iterations, but its final residual was approximately 3.7–16 times lower than in the radius-1.0 run. The radius histories and final six iteration records are retained in the artifact. These measurements demonstrate substantial radius sensitivity; they do not establish 0.1 as a generally optimal radius or prove convergence of either trust-region strategy.
 
+A follow-up run now evaluates the objective-merit exact-Hessian trust-region
+reference at initial radii 0.01, 0.1, and 1.0 for each of the same six
+stress cases, with the nonlinear iteration budget and all physical parameters
+held fixed. The 0.1 result remains the named reference entry so earlier
+comparisons retain a consistent baseline. Each radius-specific record
+preserves the terminal status, true residual, accepted/rejected steps,
+reduction ratios, radius history, exact-Hessian curvature observations, and
+rollback state. This is a targeted radius-sensitivity experiment, not a
+factorial search or a parameter-selection guarantee.
+
 The ordinary-condition unit test verifies that residual-merit trust region converges to the same small-system rod step as Gauss–Newton within the configured tolerances. The stress matrix is a separate diagnostic: the absence of convergence within its 30-iteration cap is retained as a failure outcome, not hidden by accepting a merely reduced residual. The dedicated nonlinear hard-case test remains separate; none of the six screening cases entered that branch.
 
 ## Remaining work
