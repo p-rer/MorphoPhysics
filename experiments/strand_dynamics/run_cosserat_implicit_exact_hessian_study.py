@@ -1161,6 +1161,30 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             if entry.get("objective_accumulation_error_over_estimate") is not None
             and np.isfinite(float(entry["objective_accumulation_error_over_estimate"]))
         ]
+        decimal_error_ratios = [
+            float(entry["objective_decimal_error_over_estimate"])
+            for entry in history
+            if entry.get("objective_decimal_error_over_estimate") is not None
+            and np.isfinite(float(entry["objective_decimal_error_over_estimate"]))
+        ]
+        candidate_decimal_error_ratios = [
+            float(entry["candidate_objective_decimal_error_over_estimate"])
+            for entry in history
+            if entry.get("candidate_objective_decimal_error_over_estimate") is not None
+            and np.isfinite(float(entry["candidate_objective_decimal_error_over_estimate"]))
+        ]
+        fsum_decimal_error_ratios = [
+            float(entry["objective_fsum_decimal_error_over_estimate"])
+            for entry in history
+            if entry.get("objective_fsum_decimal_error_over_estimate") is not None
+            and np.isfinite(float(entry["objective_fsum_decimal_error_over_estimate"]))
+        ]
+        candidate_fsum_decimal_error_ratios = [
+            float(entry["candidate_objective_fsum_decimal_error_over_estimate"])
+            for entry in history
+            if entry.get("candidate_objective_fsum_decimal_error_over_estimate") is not None
+            and np.isfinite(float(entry["candidate_objective_fsum_decimal_error_over_estimate"]))
+        ]
         condition_numbers = [
             float(entry["gauss_newton_condition_number"])
             for entry in history
@@ -1178,6 +1202,16 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
                 "objective_fsum_reference",
                 "objective_accumulation_abs_error",
                 "objective_accumulation_error_over_estimate",
+                "objective_decimal_reference",
+                "objective_decimal_abs_error",
+                "objective_decimal_error_over_estimate",
+                "objective_fsum_decimal_abs_error",
+                "objective_fsum_decimal_error_over_estimate",
+                "candidate_objective_decimal_reference",
+                "candidate_objective_decimal_abs_error",
+                "candidate_objective_decimal_error_over_estimate",
+                "candidate_objective_fsum_decimal_abs_error",
+                "candidate_objective_fsum_decimal_error_over_estimate",
                 "predicted_reduction_over_objective_roundoff_estimate",
                 "candidate_objective_error_bound", "residual_merit_bound",
                 "candidate_residual_norm", "candidate_relative_residual",
@@ -1236,6 +1270,23 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
             "maximum_objective_accumulation_error_over_estimate": (
                 max(accumulation_error_ratios)
                 if accumulation_error_ratios else None
+            ),
+            "decimal_current_reference_evaluations": len(decimal_error_ratios),
+            "decimal_candidate_reference_evaluations": len(candidate_decimal_error_ratios),
+            "maximum_current_decimal_error_over_estimate": (
+                max(decimal_error_ratios) if decimal_error_ratios else None
+            ),
+            "maximum_candidate_decimal_error_over_estimate": (
+                max(candidate_decimal_error_ratios)
+                if candidate_decimal_error_ratios else None
+            ),
+            "maximum_fsum_decimal_error_over_estimate": (
+                max(fsum_decimal_error_ratios)
+                if fsum_decimal_error_ratios else None
+            ),
+            "maximum_candidate_fsum_decimal_error_over_estimate": (
+                max(candidate_fsum_decimal_error_ratios)
+                if candidate_fsum_decimal_error_ratios else None
             ),
             "maximum_gauss_newton_condition_number": (
                 max(condition_numbers) if condition_numbers else None
@@ -1296,7 +1347,8 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
         current = state
         for step_index in range(step_count):
             result = implicit_euler_step(
-                rod, current, mass, dt, gravity=GRAVITY, options=options
+                rod, current, mass, dt, gravity=GRAVITY, options=options,
+                include_decimal_objective_reference=True,
             )
             summary = summarize_step(result, current)
             step_records.append({

@@ -107,9 +107,21 @@ system also checks the lower-block orientation and exact Decimal result.
 Passing these cases supports the estimator only on this constructed matrix
 and Python/NumPy execution path.
 
+The Decimal oracle can also be enabled on the nonlinear implicit-Euler step.
+In this mode, every current Newton iterate is evaluated against the Decimal
+reference, and every roundoff-limited line-search candidate is evaluated as
+well, whether the candidate is accepted or rejected. The iteration history
+records current/candidate Decimal discrepancies and their ratios to the
+corresponding operation-count estimates. The six-case multi-step residual-
+merit research matrix enables this mode and reports maximum current-iterate,
+candidate, and math.fsum error ratios. The default solver path leaves this
+diagnostic disabled. Those multi-step candidate measurements still require a
+completed full research-study execution; the bounded PR smoke intentionally
+does not run that extended matrix.
+
 ## Remaining validation
 
-1. Extend the Decimal arithmetic-reference comparison to accepted and rejected nonlinear-iteration candidates recorded by the multi-step fallback study. The current regression covers independently assembled test configurations, not every solver iteration.
+1. Execute and inspect the full multi-step fallback matrix with the per-iteration Decimal oracle enabled. Classify accepted and rejected candidate error ratios by geometry, stiffness/mass ratio, density gradient, and step length; verify whether the operation-count estimate covers these actual solver candidates.
 2. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
 3. Investigate the five remaining iteration-limit failures using iteration histories, true residuals, and energy changes. Do not treat residual reduction alone as convergence.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.

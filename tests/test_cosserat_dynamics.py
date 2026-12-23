@@ -1097,6 +1097,37 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
         )
         self.assertGreater(product_and_sum_error, Decimal(0))
 
+    def test_implicit_step_records_decimal_objective_diagnostics(self):
+        rod = make_rod(3, curvature=True, stiffness=1e3)
+        mass = make_mass(rod)
+        state = make_state(rod, velocity_scale=0.5, perturb=True)
+        result = implicit_euler_step(
+            rod, state, mass, 1.0 / 240.0,
+            gravity=np.array((0.0, 0.0, -9.81)),
+            options=ImplicitEulerOptions(
+                max_iterations=3, relative_tolerance=1e-12,
+                absolute_tolerance=1e-15, fixed_nodes=(),
+            ),
+            include_decimal_objective_reference=True,
+        )
+        history = result.diagnostics.iteration_history
+        self.assertTrue(history)
+        current_entries = [
+            entry for entry in history
+            if entry.get('objective_decimal_abs_error') is not None
+        ]
+        self.assertTrue(current_entries)
+        for entry in current_entries:
+            self.assertTrue(np.isfinite(entry['objective_decimal_abs_error']))
+            self.assertTrue(np.isfinite(entry['objective_decimal_error_over_estimate']))
+        candidate_entries = [
+            entry for entry in history
+            if entry.get('candidate_objective_decimal_abs_error') is not None
+        ]
+        for entry in candidate_entries:
+            self.assertTrue(np.isfinite(entry['candidate_objective_decimal_abs_error']))
+            self.assertTrue(np.isfinite(entry['candidate_objective_decimal_error_over_estimate']))
+
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
             (3, False, 1.0, 2e-4, 1.0 / 120.0, 0.2, 0.0),
