@@ -94,7 +94,11 @@ limiting case where the regular component alone already has norm equal to
 the radius. This gives a global minimizer of the quadratic model in exact
 arithmetic.
 
-The implementation is
+A strictly positive computed minimum eigenvalue follows the positive-definite
+branch even when it is small relative to the largest eigenvalue; it is not
+reclassified as a zero-curvature hard case. A regression with a positive
+eigenvalue of `1e-16` and zero gradient checks that the interior minimizer
+remains the zero step. The implementation is
 experiments/strand_dynamics/cosserat_quadratic_trust_region.py. Tests cover
 positive-definite interior and boundary solutions, an indefinite regular
 boundary solution, indefinite and positive-semidefinite hard cases, and
