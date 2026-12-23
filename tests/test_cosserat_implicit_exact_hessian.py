@@ -658,6 +658,15 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             self.assertLess(
                 entry["candidate_residual_norm"], entry["residual_norm"]
             )
+            self.assertTrue(np.isfinite(entry["linearized_residual_norm"]))
+            self.assertTrue(np.isfinite(entry["residual_model_defect_norm"]))
+            self.assertTrue(np.isfinite(entry["residual_model_defect_relative"]))
+            self.assertGreaterEqual(entry["residual_model_defect_norm"], 0.0)
+            self.assertGreaterEqual(entry["residual_model_defect_relative"], 0.0)
+            self.assertGreaterEqual(entry["residual_cancellation_ratio"], 0.0)
+            self.assertGreaterEqual(
+                entry["candidate_residual_cancellation_ratio"], 0.0
+            )
         if not result.success:
             np.testing.assert_array_equal(result.state.positions, state.positions)
             np.testing.assert_array_equal(result.state.rotations, state.rotations)
