@@ -178,6 +178,15 @@ def assemble_exact_implicit_euler_hessian(
         coordinate_scale[:, None] * reduced_hessian * coordinate_scale[None, :]
     )
 
+    def relative_asymmetry(matrix: np.ndarray) -> float:
+        matrix_scale = max(
+            float(np.linalg.norm(matrix, ord=np.inf)),
+            np.finfo(np.float64).tiny,
+        )
+        return float(
+            np.linalg.norm(matrix - matrix.T, ord=np.inf) / matrix_scale
+        )
+
     scale = max(1.0, float(np.linalg.norm(scaled_hessian, ord=np.inf)))
     asymmetry = float(np.linalg.norm(scaled_hessian - scaled_hessian.T, ord=np.inf))
     if asymmetry > 2e-9 * scale:
@@ -192,6 +201,30 @@ def assemble_exact_implicit_euler_hessian(
         "unscaled_hessian": reduced_hessian,
         "world_energy_hessian": world_energy_hessian,
         "chart_curvature": chart_curvature,
+        "symmetry_diagnostics": {
+            "world_energy_hessian_relative_asymmetry": relative_asymmetry(
+                world_energy_hessian
+            ),
+            "chart_curvature_relative_asymmetry": relative_asymmetry(
+                chart_curvature
+            ),
+            "chart_energy_hessian_relative_asymmetry": relative_asymmetry(
+                chart_energy_hessian
+            ),
+            "constant_hessian_relative_asymmetry": relative_asymmetry(
+                constant_hessian
+            ),
+            "scaled_hessian_relative_asymmetry": relative_asymmetry(
+                scaled_hessian
+            ),
+            "scaled_hessian_relative_asymmetry_spectral": float(
+                np.linalg.norm(scaled_hessian - scaled_hessian.T, ord=2)
+                / max(
+                    float(np.linalg.norm(scaled_hessian, ord=2)),
+                    np.finfo(np.float64).tiny,
+                )
+            ),
+        },
         "free_nodes": free_nodes,
         "coordinate_scale": np.asarray(
             reference_system["coordinate_scale"], dtype=np.float64
