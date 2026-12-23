@@ -74,3 +74,81 @@ jobs:
           name: cosserat-rod-foundation-study
           path: build/cosserat-rod-full-study.json
           if-no-files-found: error
+
+  cosserat-roundoff-full-matrix:
+    if: github.event_name == 'pull_request' && github.head_ref == 'research/rod-objective-roundoff-bound'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: python -m pip install -e .
+      - name: Run six-case Decimal residual-merit matrix
+        run: |
+          mkdir -p build
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          from experiments.strand_dynamics.run_cosserat_implicit_exact_hessian_study import (
+              _residual_merit_fallback_parameter_matrix,
+          )
+
+          result = _residual_merit_fallback_parameter_matrix()
+          output = Path("build/cosserat-roundoff-fallback-full.json")
+          output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\\n")
+
+          def maximum(case, key):
+              values = [
+                  step[key] for step in case["step_records"]
+                  if step[key] is not None
+              ]
+              return max(values) if values else None
+
+          cases = []
+          for case in result["cases"]:
+              cases.append({
+                  "geometry": case["geometry"],
+                  "stiffness_scale": case["stiffness_scale"],
+                  "mass_scale": case["mass_scale"],
+                  "density_gradient": case["density_gradient"],
+                  "steps_requested": case["steps_requested"],
+                  "steps_completed": case["steps_completed"],
+                  "failed_steps": case["failed_steps"],
+                  "fallback_acceptances": case["fallback_acceptances"],
+                  "fallback_rejections": case["fallback_rejections"],
+                  "final_time_reached": case["final_time_reached"],
+                  "maximum_current_decimal_error_over_estimate": maximum(
+                      case, "maximum_current_decimal_error_over_estimate"
+                  ),
+                  "maximum_candidate_decimal_error_over_estimate": maximum(
+                      case, "maximum_candidate_decimal_error_over_estimate"
+                  ),
+                  "maximum_fsum_decimal_error_over_estimate": maximum(
+                      case, "maximum_fsum_decimal_error_over_estimate"
+                  ),
+                  "maximum_candidate_fsum_decimal_error_over_estimate": maximum(
+                      case, "maximum_candidate_fsum_decimal_error_over_estimate"
+                  ),
+              })
+          print(json.dumps({
+              "case_count": result["case_count"],
+              "scope": result["scope"],
+              "targeted_decimal_estimate_coverage": result[
+                  "targeted_decimal_estimate_coverage"
+              ],
+              "targeted_maximum_decimal_error_over_estimate": result[
+                  "targeted_maximum_decimal_error_over_estimate"
+              ],
+              "cases": cases,
+          }, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-roundoff-fallback-full
+          path: build/cosserat-roundoff-fallback-full.json
+          if-no-files-found: error
+          retention-days: 30
