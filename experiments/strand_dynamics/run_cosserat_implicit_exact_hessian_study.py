@@ -579,6 +579,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
     )
     trust_region_initial_radii = (0.01, 0.1, 1.0)
     reference_trust_region_radius = 0.1
+    followup_iteration_budgets = (60, 100)
 
     def outcome(result: RodStepResult, initial: RodDynamicState) -> dict[str, Any]:
         history = result.diagnostics.iteration_history
@@ -740,6 +741,33 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             initial_radius=reference_trust_region_radius,
             merit_mode="residual",
         )
+        iteration_budget_results = []
+        for iteration_budget in followup_iteration_budgets:
+            budget_options = ImplicitEulerOptions(
+                max_iterations=iteration_budget,
+                relative_tolerance=options.relative_tolerance,
+                absolute_tolerance=options.absolute_tolerance,
+                fixed_nodes=options.fixed_nodes,
+            )
+            radius_results = [
+                (
+                    initial_radius,
+                    implicit_euler_exact_trust_region_reference_step(
+                        rod, state, mass, dt, gravity=GRAVITY,
+                        options=budget_options, initial_radius=initial_radius,
+                    ),
+                )
+                for initial_radius in trust_region_initial_radii
+            ]
+            residual_result = implicit_euler_exact_trust_region_reference_step(
+                rod, state, mass, dt, gravity=GRAVITY,
+                options=budget_options,
+                initial_radius=reference_trust_region_radius,
+                merit_mode="residual",
+            )
+            iteration_budget_results.append(
+                (iteration_budget, radius_results, residual_result)
+            )
         rest_length = float(np.sum(rod.rest_lengths))
 
         def difference(left: RodStepResult, right: RodStepResult):
@@ -776,6 +804,39 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 }
                 for initial_radius, result in trust_region_radius_results
             ],
+            "trust_region_iteration_budget_sweep": [
+                {
+                    "iteration_budget": iteration_budget,
+                    "objective_merit_by_radius": [
+                        {
+                            "initial_radius": initial_radius,
+                            **outcome(result, state),
+                            "state_difference_vs_reference_radius": difference(
+                                result,
+                                next(
+                                    reference
+                                    for radius, reference in radius_results
+                                    if radius == reference_trust_region_radius
+                                ),
+                            ),
+                        }
+                        for initial_radius, result in radius_results
+                    ],
+                    "residual_merit_at_reference_radius": outcome(
+                        residual_result, state
+                    ),
+                    "residual_vs_objective_reference_state": difference(
+                        residual_result,
+                        next(
+                            reference
+                            for radius, reference in radius_results
+                            if radius == reference_trust_region_radius
+                        ),
+                    ),
+                }
+                for iteration_budget, radius_results, residual_result
+                in iteration_budget_results
+            ],
             "exact_residual_trust_region": outcome(residual_trust_region, state),
             "exact_newton_vs_gauss_newton": difference(exact_newton, gauss_newton),
             "trust_region_vs_gauss_newton": difference(trust_region, gauss_newton),
@@ -794,6 +855,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
     return {
         "case_count": len(records),
         "iteration_budget": options.max_iterations,
+        "followup_iteration_budgets": list(followup_iteration_budgets),
         "reference_trust_region_initial_radius": reference_trust_region_radius,
         "trust_region_initial_radii": list(trust_region_initial_radii),
         "residual_merit_norm": (
