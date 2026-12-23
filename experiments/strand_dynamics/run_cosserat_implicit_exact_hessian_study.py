@@ -1054,7 +1054,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
     }
 
 
-def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
+def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[str, Any]:
     """Probe roundoff-limited line-search behavior across dynamic rod families."""
     parameter = np.linspace(0.0, 0.8, 3)
     curved_rest_positions = np.column_stack((
@@ -1112,13 +1112,19 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
         "curved": (curved_rod, curved_state),
         "helical_twisted": (helical_rod, helical_state),
     }
-    specifications = (
+    all_specifications = (
         ("curved", 0.5, 0.0, 1e5, 1.0, -0.5, 0.05),
         ("curved", 1.0, 1.0, 1e7, 0.5, 0.5, 0.1),
         ("curved", 0.5, 1.0, 1e7, 2.0, -0.5, 0.05),
         ("helical_twisted", 0.5, 0.0, 1e5, 2.0, 0.5, 0.05),
         ("helical_twisted", 1.0, 1.0, 1e7, 1.0, -0.5, 0.1),
         ("helical_twisted", 0.5, 1.0, 1e7, 0.5, 0.5, 0.05),
+    )
+    targeted_smoke_specification = (
+        "helical_twisted", 0.5, 0.0, 1e5, 2.0, 0.5, 0.05
+    )
+    specifications = (
+        (targeted_smoke_specification,) if smoke else all_specifications
     )
     dt = 0.01
     options = ImplicitEulerOptions(
@@ -1443,6 +1449,8 @@ def _residual_merit_fallback_parameter_matrix() -> dict[str, Any]:
 
     return {
         "case_count": len(records),
+        "scope": "single targeted backtracked-fallback case" if smoke else "six-case matrix",
+        "executed": True,
         "dt": dt,
         "iteration_budget_per_step": options.max_iterations,
         "backtracked_fallback_event_count": len(backtracked_fallback_step_lengths),
@@ -1604,7 +1612,9 @@ def run_study(
         }
         curvature_probe = dict(skipped)
         globalization_parameter_matrix = dict(skipped)
-        residual_merit_fallback_parameter_matrix = dict(skipped)
+        residual_merit_fallback_parameter_matrix = (
+            _residual_merit_fallback_parameter_matrix(smoke=True)
+        )
     else:
         curvature_probe = _indefinite_curvature_probe()
         globalization_parameter_matrix = _globalization_parameter_matrix()
@@ -1642,6 +1652,7 @@ def run_study(
             "warmup_runs_per_method": 1,
             "timed_repeats_per_method": repeats,
             "extended_stress_studies_executed": not smoke,
+            "targeted_fallback_smoke_executed": smoke,
             "timing_summary": "median of repeated single-step wall times; method order alternates between forward and reverse across repeats",
             "physical_error_interpretation":
                 "final-state difference is solver discrepancy, not error against an exact physical solution",

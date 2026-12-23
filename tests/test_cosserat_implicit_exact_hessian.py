@@ -127,19 +127,18 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             patch(f"{module}._globalization_parameter_matrix", side_effect=AssertionError),
             patch(
                 f"{module}._residual_merit_fallback_parameter_matrix",
-                side_effect=AssertionError,
-            ),
+                return_value={"executed": True, "case_count": 1, "scope": "targeted"},
+            ) as fallback_matrix,
         ):
             result = run_study(smoke=True, repeats=1)
 
         self.assertEqual(result["case_count"], 0)
         self.assertEqual(result["failure_count"], 0)
         self.assertFalse(result["methodology"]["extended_stress_studies_executed"])
-        for key in (
-            "curvature_probe",
-            "globalization_parameter_matrix",
-            "residual_merit_fallback_parameter_matrix",
-        ):
+        self.assertTrue(result["methodology"]["targeted_fallback_smoke_executed"])
+        fallback_matrix.assert_called_once_with(smoke=True)
+        self.assertTrue(result["residual_merit_fallback_parameter_matrix"]["executed"])
+        for key in ("curvature_probe", "globalization_parameter_matrix"):
             self.assertFalse(result[key]["executed"])
             self.assertIn("bounded smoke run", result[key]["reason"])
 
