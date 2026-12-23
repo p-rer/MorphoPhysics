@@ -55,7 +55,9 @@ model reduction, and now raises an explicit failure if multiplier bisection
 exhausts its iteration budget without satisfying either stopping criterion.
 The regression suite includes a deliberately one-iteration solve that must
 fail rather than silently return an unconverged boundary step. The multiplier bracket starts at the squared Jacobian spectral scale, rather
-than an absolute unit scale. Boundary-norm stopping is relative to the
+than an absolute unit scale. The roundoff allowance for a negative predicted reduction is relative to
+the squared input residual norm, not an absolute unit-scale floor.
+Boundary-norm stopping is relative to the
 requested radius and is only accepted at the feasible upper multiplier
 endpoint; floating-point-resolution termination is checked separately. This
 preserves the trust-region step under common scaling of the residual and
