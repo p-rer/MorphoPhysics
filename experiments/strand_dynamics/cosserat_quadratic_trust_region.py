@@ -101,14 +101,14 @@ def solve_quadratic_trust_region(
         resolution_limited = False
         if lower_multiplier > 0.0 and regular_norm <= radius:
             first_multiplier = np.nextafter(lower_multiplier, np.inf)
-            multiplier_spacing = first_multiplier - lower_multiplier
-            first_denominators = shifted + multiplier_spacing
-            with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-                first_coordinates = -projected_gradient / first_denominators
-            first_norm = float(np.linalg.norm(first_coordinates))
-            resolution_limited = (
-                np.isfinite(first_norm) and first_norm <= radius
-            )
+            if np.isfinite(first_multiplier):
+                first_denominators = eigenvalues + first_multiplier
+                with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+                    first_coordinates = -projected_gradient / first_denominators
+                first_norm = float(np.linalg.norm(first_coordinates))
+                resolution_limited = (
+                    np.isfinite(first_norm) and first_norm <= radius
+                )
 
         if (exact_hard_case or resolution_limited) and regular_norm <= radius:
             remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
