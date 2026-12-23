@@ -5,6 +5,24 @@ from dataclasses import dataclass
 import numpy as np
 
 
+class _TrustRegionMultiplierResolutionError(FloatingPointError):
+    def __init__(
+        self, *, iterations: int, lower: float, upper: float,
+        radius_gap: float, radius: float,
+    ) -> None:
+        self.iterations = iterations
+        self.lower = lower
+        self.upper = upper
+        self.radius_gap = radius_gap
+        self.radius = radius
+        super().__init__(
+            "trust-region multiplier reached floating-point resolution "
+            f"(iterations={iterations}, lower={lower:.17g}, "
+            f"upper={upper:.17g}, radius_gap={radius_gap:.6e}, "
+            f"relative_radius_gap={radius_gap / radius:.6e})"
+        )
+
+
 @dataclass(frozen=True)
 class QuadraticTrustRegionResult:
     step: np.ndarray
@@ -72,10 +90,22 @@ def solve_quadratic_trust_region(
             multiplier = 0.0
             boundary_active = False
         else:
-            step, multiplier, iterations = _boundary_solution(
-                eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
-                radius, relative_tolerance, max_iterations,
-            )
+            try:
+                step, multiplier, iterations = _boundary_solution(
+                    eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
+                    radius, relative_tolerance, max_iterations,
+                )
+            except _TrustRegionMultiplierResolutionError as error:
+                resolution_step = _resolution_limited_boundary_step(
+                    eigenvalues, eigenvectors, projected_gradient,
+                    lower_multiplier, radius, relative_tolerance,
+                )
+                if resolution_step is None:
+                    raise error
+                step = resolution_step
+                multiplier = lower_multiplier
+                iterations = error.iterations
+                multiplier_resolution_limited = True
             boundary_active = True
     else:
         shifted = eigenvalues + lower_multiplier
@@ -128,10 +158,22 @@ def solve_quadratic_trust_region(
                 resolution_limited and not exact_hard_case
             )
         else:
-            step, multiplier, iterations = _boundary_solution(
-                eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
-                radius, relative_tolerance, max_iterations,
-            )
+            try:
+                step, multiplier, iterations = _boundary_solution(
+                    eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
+                    radius, relative_tolerance, max_iterations,
+                )
+            except _TrustRegionMultiplierResolutionError as error:
+                resolution_step = _resolution_limited_boundary_step(
+                    eigenvalues, eigenvectors, projected_gradient,
+                    lower_multiplier, radius, relative_tolerance,
+                )
+                if resolution_step is None:
+                    raise error
+                step = resolution_step
+                multiplier = lower_multiplier
+                iterations = error.iterations
+                multiplier_resolution_limited = True
             boundary_active = True
 
     step_norm = float(np.linalg.norm(step))
@@ -177,6 +219,66 @@ def solve_quadratic_trust_region(
         multiplier_resolution_limited=multiplier_resolution_limited,
         iterations=iterations,
     )
+
+
+def _resolution_limited_boundary_step(
+    eigenvalues: np.ndarray,
+    eigenvectors: np.ndarray,
+    projected_gradient: np.ndarray,
+    lower_multiplier: float,
+    radius: float,
+    relative_tolerance: float,
+) -> np.ndarray | None:
+    """Return a backward-error-qualified step for an unrepresentable secular root."""
+    operator_scale = max(
+        float(np.max(np.abs(eigenvalues))),
+        abs(lower_multiplier),
+        np.finfo(np.float64).tiny,
+    )
+    spectral_tolerance = 100.0 * np.finfo(np.float64).eps * operator_scale
+    shifted = eigenvalues + lower_multiplier
+    null_mask = shifted <= spectral_tolerance
+    if not np.any(null_mask):
+        return None
+
+    regular_mask = ~null_mask
+    coordinates = np.zeros_like(projected_gradient)
+    coordinates[regular_mask] = (
+        -projected_gradient[regular_mask] / shifted[regular_mask]
+    )
+    regular_step = eigenvectors @ coordinates
+    regular_norm = float(np.linalg.norm(regular_step))
+    if not np.isfinite(regular_norm) or regular_norm > radius:
+        return None
+
+    projected_null = projected_gradient[null_mask]
+    null_gradient_norm = float(np.linalg.norm(projected_null))
+    if null_gradient_norm == 0.0:
+        return None
+
+    remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
+    if remaining == 0.0:
+        return None
+    coordinates[null_mask] = (
+        -remaining * projected_null / null_gradient_norm
+    )
+    step = eigenvectors @ coordinates
+
+    stationarity_coordinates = shifted * coordinates + projected_gradient
+    stationarity_norm = float(np.linalg.norm(stationarity_coordinates))
+    step_norm = float(np.linalg.norm(step))
+    stationarity_scale = (
+        float(np.linalg.norm(projected_gradient))
+        + (operator_scale + abs(lower_multiplier)) * step_norm
+    )
+    stationarity_scale = max(stationarity_scale, np.finfo(np.float64).tiny)
+    if (
+        not np.all(np.isfinite(step))
+        or abs(step_norm - radius) > 100.0 * np.finfo(np.float64).eps * radius
+        or stationarity_norm > relative_tolerance * stationarity_scale
+    ):
+        return None
+    return step
 
 
 def _boundary_solution(
@@ -228,9 +330,12 @@ def _boundary_solution(
             if endpoint_gap <= 100.0 * np.finfo(np.float64).eps * radius:
                 converged = True
                 break
-            raise FloatingPointError(
-                "trust-region multiplier reached floating-point resolution "
-                "before satisfying the radius tolerance"
+            raise _TrustRegionMultiplierResolutionError(
+                iterations=iterations,
+                lower=lower,
+                upper=upper,
+                radius_gap=endpoint_gap,
+                radius=radius,
             )
     if not converged:
         raise FloatingPointError(

@@ -310,3 +310,41 @@ failure mechanism and its handling; it does not by itself establish that the
 specific five-node stress case has the same spectral values. The six-case
 study must be rerun to determine whether the observed case-5 failure is
 removed and whether any new failure modes appear.
+
+
+## Secular-root resolution beyond the first multiplier increment (2026-12-23)
+
+The first multiplier-resolution fix only recognized the special case where the
+first representable multiplier above the PSD-shift lower bound already yielded
+a feasible step. A separate synthetic regression showed that this is not
+sufficient: the secular root can lie between two adjacent representable
+multipliers several ULPs above the lower bound. In that case the first
+representable increment is still infeasible, but the next representable
+endpoint can overshoot the trust-region radius by much more than the requested
+relative radius tolerance.
+
+For example, with
+`H = diag(-1e12, 1, 2)`, radius `0.1`, and a gradient component chosen so
+that the required multiplier increment is 10.5 ULPs at the lower bound, the
+previous bisection terminates between adjacent multipliers with a feasible
+endpoint whose step norm is approximately `0.0954545`. The ideal secular
+root is not representable as a single binary64 multiplier.
+
+The follow-up solver path now attempts a boundary step in the numerically
+null eigenspace when (a) the multiplier bisection proves that the secular root
+is between adjacent representable values, (b) the regular shifted component
+lies inside the radius, and (c) the resulting scaled KKT stationarity residual
+is no greater than the requested relative tolerance. It is therefore a
+backward-error-qualified approximation, not an exact KKT solution. The
+result remains explicitly tagged as
+`multiplier_resolution_limited`; the exact `hard_case` flag remains false
+when the projected gradient is nonzero. If the regular component is outside
+the radius or the scaled stationarity test fails, the solver still reports a
+failure with the adjacent multiplier endpoints and radius gap.
+
+The new regression places the secular root halfway between the 10th and 11th
+representable increments and checks feasibility, boundary activity, the
+separate diagnostic classification, predicted reduction, and scaled KKT
+residual. The six-case Rod matrix must still be rerun: this constructed
+near-hard case is a controlled numerical regression, not evidence that the
+five-node case-5 failure has been resolved.

@@ -72,6 +72,24 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         self.assertLess(result.step[0], 0.0)
         self._assert_kkt(hessian, gradient, radius, result)
 
+    def test_multiplier_resolution_limited_between_adjacent_secular_values(self):
+        lower_multiplier = 1e12
+        multiplier_spacing = np.nextafter(lower_multiplier, np.inf) - lower_multiplier
+        unresolved_increment = 10.5 * multiplier_spacing
+        hessian = np.diag((-lower_multiplier, 1.0, 2.0))
+        gradient = np.array((0.1 * unresolved_increment, 0.0, 0.0))
+        radius = 0.1
+
+        result = solve_quadratic_trust_region(hessian, gradient, radius)
+
+        self.assertTrue(result.boundary_active)
+        self.assertFalse(result.hard_case)
+        self.assertTrue(result.multiplier_resolution_limited)
+        self.assertAlmostEqual(result.multiplier, lower_multiplier, places=3)
+        self.assertAlmostEqual(result.step_norm, radius, delta=2e-14)
+        self.assertLess(result.step[0], 0.0)
+        self._assert_kkt(hessian, gradient, radius, result)
+
     def test_indefinite_regular_boundary_case(self):
         hessian = np.diag((-2.0, 1.0))
         gradient = np.array((0.4, -0.5))
