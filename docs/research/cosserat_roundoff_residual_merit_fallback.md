@@ -357,3 +357,58 @@ The comparison therefore supports three limited conclusions:
 These are empirical observations for synthetic stress parameters and this
 Python reference implementation. They are not a general convergence result,
 a material calibration, or a reason to change production solver defaults.
+
+
+## Objective trust-region ratio near the objective roundoff floor (2026-12-23)
+
+The full globalization artifact exposed a second roundoff-sensitive path in
+the exact-Hessian objective trust-region reference. In the focused five-node
+helical/twisted case (stiffness scale 1e7, mass scale 0.5, dt=0.1 s), iteration
+63 had an objective value near -3.248e-4, an actual objective difference of
+-5.421e-20, and a predicted objective reduction of 6.093e-27. The actual
+difference was one ULP at that objective magnitude, while the predicted
+reduction was many orders of magnitude smaller. The ratio of actual to
+predicted reduction was therefore dominated by objective evaluation
+quantization; it was not a meaningful model-agreement measure. The solver
+rejected the step, quartered the radius, repeated the same rounded objective
+difference, and stopped at the configured 1e-10 minimum radius.
+
+The exact-Hessian matrix is also the Jacobian of the scaled nonlinear
+residual, as checked independently by the centered finite-difference
+residual-Jacobian test. For a trust-region step p, this gives the local
+residual model
+
+\[
+r_{\mathrm{lin}}(\delta+p)=r(\delta)+H(\delta)p.
+\]
+
+The implementation now compares the actual objective difference against the
+sum of the current and candidate objective roundoff estimates. When the
+objective difference is unresolved at that estimated scale, the acceptance
+ratio and radius update use the actual/predicted decrease of the squared
+residual merit instead:
+
+\[
+m_r(\delta)=\tfrac12\|r(\delta)\|^2,\qquad
+\Delta m_{r,\mathrm{pred}}
+=m_r(\delta)-\tfrac12\|r(\delta)+Hp\|^2,
+\]
+
+\[
+\Delta m_{r,\mathrm{act}}
+=m_r(\delta)-m_r(\delta+p).
+\]
+
+The candidate is accepted only when the residual-model reduction is positive
+and its ratio exceeds the configured trust-region acceptance threshold. When
+the objective difference is resolved, the original objective trust-region
+ratio remains in use. The residual-trust-region method is unchanged.
+
+This is a roundoff-aware globalization fallback, not a claim that residual
+decrease guarantees physical energy decrease or global convergence. The
+objective error estimate remains empirical for the tested Python/NumPy path.
+The fallback is used only to assess a candidate when the objective difference
+cannot be distinguished from the estimated evaluation uncertainty; failed
+steps still roll back, and the nonlinear residual stopping criterion is
+unchanged. The updated six-case matrix and targeted regression must pass
+before this change is considered validated.
