@@ -295,20 +295,41 @@ def implicit_euler_exact_trust_region_reference_step(
                 if candidate_objective_roundoff_estimate is not None else 0.0
             )
         )
+        # The objective trust-region ratio is not informative when either
+        # its measured or predicted decrease is at the objective roundoff scale.
+        # The exact Hessian is the Jacobian of the scaled residual, so its
+        # linearized residual provides an independent local merit model.
         objective_reduction_unresolved = bool(
             merit_mode == "objective"
             and np.isfinite(objective_actual_reduction)
-            and subproblem.predicted_reduction <= objective_roundoff_bound
-            and abs(objective_actual_reduction) <= objective_roundoff_bound
+            and (
+                subproblem.predicted_reduction <= objective_roundoff_bound
+                or abs(objective_actual_reduction) <= objective_roundoff_bound
+            )
+        )
+        objective_reduction_clearly_worsened = bool(
+            objective_reduction_unresolved
+            and objective_actual_reduction < -objective_roundoff_bound
         )
 
-        if merit_mode == "objective" and objective_reduction_unresolved:
+        if (
+            merit_mode == "objective"
+            and objective_reduction_unresolved
+            and not objective_reduction_clearly_worsened
+        ):
             acceptance_mode = "residual_roundoff_fallback"
             merit_before = residual_merit_before
             candidate_merit = candidate_residual_merit
             actual_reduction = residual_actual_reduction
             predicted_reduction = residual_predicted_reduction
             ratio = residual_reduction_ratio
+        elif objective_reduction_clearly_worsened:
+            acceptance_mode = "objective_roundoff_resolved_rejection"
+            merit_before = objective_before
+            candidate_merit = candidate_objective
+            actual_reduction = objective_actual_reduction
+            predicted_reduction = subproblem.predicted_reduction
+            ratio = -math.inf
         elif merit_mode == "objective":
             acceptance_mode = "objective"
             merit_before = objective_before
