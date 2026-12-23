@@ -53,8 +53,23 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         radius = 1.0
         result = solve_quadratic_trust_region(hessian, gradient, radius)
         self.assertTrue(result.hard_case)
+        self.assertFalse(result.multiplier_resolution_limited)
         self.assertAlmostEqual(result.multiplier, 2.0, places=12)
         self.assertAlmostEqual(result.step_norm, radius, places=12)
+        self._assert_kkt(hessian, gradient, radius, result)
+
+    def test_multiplier_resolution_limited_near_hard_case(self):
+        hessian = np.diag((-1e12, 1.0, 2.0))
+        gradient = np.array((3e-8, 1e6, 0.0))
+        radius = 0.1
+        result = solve_quadratic_trust_region(hessian, gradient, radius)
+
+        self.assertTrue(result.boundary_active)
+        self.assertFalse(result.hard_case)
+        self.assertTrue(result.multiplier_resolution_limited)
+        self.assertAlmostEqual(result.multiplier, 1e12, delta=2e-4)
+        self.assertAlmostEqual(result.step_norm, radius, delta=2e-14)
+        self.assertLess(result.step[0], 0.0)
         self._assert_kkt(hessian, gradient, radius, result)
 
     def test_indefinite_regular_boundary_case(self):
@@ -63,6 +78,7 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         radius = 0.7
         result = solve_quadratic_trust_region(hessian, gradient, radius)
         self.assertTrue(result.boundary_active)
+        self.assertFalse(result.multiplier_resolution_limited)
         self._assert_kkt(hessian, gradient, radius, result)
 
     def test_nearly_singular_positive_definite_zero_gradient_is_interior(self):

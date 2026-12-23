@@ -278,6 +278,9 @@ def implicit_euler_exact_trust_region_reference_step(
             "multiplier": subproblem.multiplier,
             "minimum_hessian_eigenvalue": minimum_hessian_eigenvalue,
             "hard_case": hard_case,
+            "multiplier_resolution_limited": bool(
+                getattr(subproblem, "multiplier_resolution_limited", False)
+            ),
             "subproblem_numerical_rank": subproblem_numerical_rank,
             "subproblem_stationarity_norm": stationarity_norm,
             "subproblem_gradient_norm": subproblem_gradient_norm,
