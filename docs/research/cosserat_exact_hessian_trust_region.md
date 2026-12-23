@@ -279,3 +279,34 @@ s_{\mathrm{res}} = \|J^T r\|_2 + (\|J\|_2^2 + |\lambda|)\|p\|_2.
 \]
 
 These scales follow directly from the respective KKT stationarity equations and have matching units. The same scale is used for acceptance and diagnostic reporting. A positive machine-tiny floor only prevents division by zero; it is not an absolute convergence tolerance. The scales are backward-error-style normalization choices, not rigorous floating-point error bounds or guarantees of nonlinear convergence.
+
+
+## Multiplier-resolution-limited indefinite subproblems (2026-12-23)
+
+A further trust-region diagnostic exposed a finite-precision case distinct from
+the exact hard case. For an indefinite Hessian, the secular multiplier is
+bounded below by `-lambda_min(H)`. When the null-eigenspace gradient component
+is nonzero but the required multiplier increment is smaller than one
+representable spacing at that lower bound, the exact boundary root lies
+between adjacent floating-point numbers. Bisection then cannot produce a
+boundary-feasible step at the requested relative radius tolerance.
+
+The reference solver now evaluates the first representable multiplier above
+the PSD-shift boundary. If its step is already feasible while the regular
+component at the boundary is inside the radius, the root is unresolvable in
+the multiplier representation. The solver uses a boundary step in the
+minimum-eigenspace, oriented opposite the projected gradient, and records
+`multiplier_resolution_limited` separately from the exact `hard_case`
+classification. The distinction is retained in per-iteration study output.
+This is a finite-precision approximation to the quadratic subproblem, not an
+assertion that the projected gradient is mathematically zero.
+
+A deterministic diagonal regression with Hessian eigenvalues
+`(-1e12, 1, 2)`, gradient `(3e-8, 1e6, 0)`, and radius `0.1` exercises
+the representability limit: the old multiplier bisection cannot resolve the
+boundary root, while the revised branch returns a feasible boundary step and
+satisfies the scaled KKT checks. This synthetic regression validates the
+failure mechanism and its handling; it does not by itself establish that the
+specific five-node stress case has the same spectral values. The six-case
+study must be rerun to determine whether the observed case-5 failure is
+removed and whether any new failure modes appear.
