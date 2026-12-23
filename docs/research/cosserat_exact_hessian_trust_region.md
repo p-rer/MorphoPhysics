@@ -444,3 +444,41 @@ study or a parameter-selection guarantee. Raw residual, scaled residual,
 accepted/rejected steps, radius exhaustion, and inner KKT stationarity must
 be interpreted separately. Increasing the iteration budget is diagnostic;
 it is not accepted as a convergence fix by itself.
+
+
+## Focused high-stiffness radius sweep results and symmetry diagnosis (2026-12-23)
+
+The six-radius follow-up completed in CI for the five-node helical/twisted case
+(`stiffness_scale=1e7`, `mass_scale=0.5`, ratio `2e7`, `dt=0.1 s`).
+None of the tested runs met the nonlinear stopping criterion.
+
+- Objective merit at initial radii `0.01` and `0.0075` reached raw residuals
+  `2.14272e-10` and `4.74957e-10`, respectively, but terminated with
+  `trust_region_radius_exhausted` at minimum radius `1e-10`. Their scaled
+  residuals remained `6.81473e-8` and `1.51056e-7`.
+- Residual merit at initial radii `0.01` and `0.02` reached raw residuals
+  `3.62469e-5` and `1.72036e-5` at 200 iterations, and
+  `3.44665e-5` and `1.62245e-5` at 500 iterations. These remain
+  `nonlinear_iteration_limit` outcomes, not convergence.
+- All recorded inner trust-region KKT relative stationarity residuals were
+  below approximately `5.5e-16`; no multiplier-resolution-limited steps
+  were recorded.
+- The objective-merit run at initial radius `0.005` stopped at iteration 1
+  with `hessian must be symmetric to numerical precision`. The exact-Hessian
+  assembly's guard currently permits relative infinity-norm asymmetry up to
+  `2e-9), while the quadratic subproblem solver applies a much tighter
+  `100 eps` spectral-norm check. This is a concrete tolerance-contract
+  mismatch, but the actual matrix asymmetry and its component of origin must
+  be measured before changing either threshold or symmetrizing any matrix.
+
+The follow-up adds per-component and final-matrix symmetry diagnostics to the
+next artifact, including the world elastic Hessian, SO(3) chart-curvature
+term, chart-transformed elastic Hessian, constant inertial/damping Hessian,
+and scaled assembled Hessian. The subproblem failure record also exports the
+spectral-norm asymmetry. These are diagnostic-only changes; they do not relax
+the symmetry requirement or alter the Hessian.
+
+The present evidence therefore separates (i) a well-solved quadratic
+subproblem when a symmetric input is accepted, from (ii) outer nonlinear
+stagnation/radius collapse, and (iii) one unresolved exact-Hessian symmetry
+failure. No general trust-region convergence claim is justified.
