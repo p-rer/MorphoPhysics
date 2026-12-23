@@ -110,7 +110,7 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         reference = solve_quadratic_trust_region(hessian, gradient, radius)
         self.assertTrue(reference.hard_case)
 
-        for factor in (1e-12, 1e12):
+        for factor in (1e-16, 1e16):
             with self.subTest(factor=factor):
                 result = solve_quadratic_trust_region(
                     factor * hessian, factor * gradient, radius
