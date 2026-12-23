@@ -697,7 +697,7 @@ def _assemble_newton_system(
     free_nodes: np.ndarray,
     *,
     include_decimal_objective_reference: bool = False,
-) -> dict[str, np.ndarray | float | str | None]:
+) -> dict[str, np.ndarray | float | int | str | None]:
     fixed_nodes = np.setdiff1d(np.arange(len(state.positions)), free_nodes, assume_unique=True)
     if fixed_nodes.size and not np.allclose(increment[fixed_nodes], 0.0, atol=1e-14, rtol=0.0):
         raise ValueError("fixed-node increments must be zero")
@@ -778,6 +778,8 @@ def _assemble_newton_system(
         shear_energy_terms,
         curvature_energy_terms,
     )
+    # Retain the prior empirical allowance for per-segment constitutive energy
+    # evaluation; the Decimal oracle does not independently reevaluate it.
     element_energy_operation_allowance = 128 * len(rod.rest_lengths)
     (
         objective_operation_count,
@@ -813,7 +815,7 @@ def _assemble_newton_system(
         inertial_component_norm,
         np.finfo(np.float64).tiny,
     )
-    result: dict[str, np.ndarray | float | str | None] = {
+    result: dict[str, np.ndarray | float | int | str | None] = {
         "diagonal": diagonal,
         "lower": lower,
         "rhs": -residual,
@@ -893,7 +895,7 @@ def assemble_implicit_euler_newton_system(
     options: ImplicitEulerOptions | None = None,
     increment: np.ndarray | None = None,
     include_decimal_objective_reference: bool = False,
-) -> dict[str, np.ndarray | float | str | None]:
+) -> dict[str, np.ndarray | float | int | str | None]:
     """Assemble one nonlinear Newton system; intended for reference/export tests.
 
     The optional Decimal reference independently recomputes the block-banded
@@ -1267,7 +1269,7 @@ def implicit_euler_step(
         acceptance_mode: str | None = None
         roundoff_fallback_used = False
         for _ in range(solver_options.max_line_search_iterations):
-            candidate_system: dict[str, np.ndarray | float | str | None] | None = None
+            candidate_system: dict[str, np.ndarray | float | int | str | None] | None = None
             line_search_trials += 1
             line_search_trials_this_iteration += 1
             last_step_length = step_length
