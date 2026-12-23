@@ -167,7 +167,6 @@ def _boundary_solution(
         abs(lower_multiplier),
         np.finfo(np.float64).tiny,
     )
-    denominator_tolerance = 100.0 * np.finfo(np.float64).eps * operator_scale
     lower = lower_multiplier
     upper = lower + max(
         operator_scale,
