@@ -487,17 +487,17 @@ failure. No general trust-region convergence claim is justified.
 
 ## SO(3) chart-curvature symmetry evaluation (2026-12-23)
 
-The diagnostic artifact at PR #120 head `f0ac4e5caacfa3778cb2e9de8bfd05b485ec4eb6` isolated the high-stiffness symmetry rejection to the SO(3) chart-curvature term. At the second nonlinear iterate of the five-node helical/twisted case (stiffness-to-mass ratio (2\times10^7), (dt=0.1\,s), initial radius (0.005)), the relative spectral asymmetries were:
+The diagnostic artifact at PR #120 head `f0ac4e5caacfa3778cb2e9de8bfd05b485ec4eb6` isolated the high-stiffness symmetry rejection to the SO(3) chart-curvature term. At the second nonlinear iterate of the five-node helical/twisted case (stiffness-to-mass ratio \(2\times10^7\), \(dt=0.1\,s\), initial radius \(0.005\)), the component relative infinity-norm asymmetries and final relative spectral-norm asymmetry were:
 
-- World elastic Hessian: (1.075\times10^{-16}).
-- SO(3) chart-curvature term: (2.299\times10^{-8}).
-- Chart-transformed elastic Hessian: (4.758\times10^{-14}).
-- Constant inertial/damping Hessian: (2.294\times10^{-21}).
-- Final scaled Hessian: (5.746\times10^{-14}).
+- World elastic Hessian: \(1.075\times10^{-16}\).
+- SO(3) chart-curvature term: \(2.299\times10^{-8}\).
+- Chart-transformed elastic Hessian: \(4.758\times10^{-14}\).
+- Constant inertial/damping Hessian: \(2.294\times10^{-21}\).
+- Final scaled Hessian: \(5.746\times10^{-14}\).
 
-The trust-region quadratic solver requires relative spectral asymmetry no greater than (100\epsilon\approx2.220\times10^{-14}). The assembled matrix therefore failed despite the world elastic Hessian and constant term being symmetric to near roundoff. This is not a reason to relax the solver's symmetry contract.
+The trust-region quadratic solver requires relative spectral asymmetry no greater than \(100\epsilon\approx2.220\times10^{-14}\). The assembled matrix therefore failed despite the world elastic Hessian and constant term being symmetric to near roundoff. This is not a reason to relax the solver's symmetry contract.
 
-For the SO(3) left Jacobian (J(\phi)), the Maurer--Cartan identity gives, for directions (a,b\in\mathbb R^3),
+For the SO(3) left Jacobian (J(\phi)), the Maurer--Cartan identity gives, for directions \(a,b\in\mathbb R^3\),
 
 \[
 D J(\phi)[b]a-D J(\phi)[a]b
