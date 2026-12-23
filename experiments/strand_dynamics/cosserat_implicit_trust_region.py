@@ -184,6 +184,28 @@ def implicit_euler_exact_trust_region_reference_step(
                     np.finfo(np.float64).tiny,
                 )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
+            hessian_scale = max(
+                float(np.linalg.norm(hessian, ord=2)),
+                np.finfo(np.float64).tiny,
+            )
+            hessian_asymmetry = float(
+                np.linalg.norm(hessian - hessian.T, ord=2)
+            )
+            symmetry_diagnostics = system.get("symmetry_diagnostics", {})
+            history.append({
+                "iteration": iteration,
+                "status": "trust_region_subproblem_failed",
+                "error": str(error),
+                "hessian_norm_2": hessian_scale,
+                "hessian_asymmetry_norm_2": hessian_asymmetry,
+                "hessian_relative_asymmetry_2": (
+                    hessian_asymmetry / hessian_scale
+                ),
+                **{
+                    key: float(value)
+                    for key, value in symmetry_diagnostics.items()
+                },
+            })
             status = f"trust_region_subproblem_failed: {error}"
             iterations = iteration
             break
