@@ -98,6 +98,16 @@ positive-definite interior and boundary solutions, an indefinite regular
 boundary solution, indefinite and positive-semidefinite hard cases, and
 invalid/asymmetric inputs. The multiplier search rejects an unresolved
 floating-point endpoint rather than silently accepting a radius mismatch.
+The symmetry and eigenspace-classification tolerances are scaled by the
+Hessian spectral norm, while the hard-case null-gradient tolerance is scaled
+by the gradient norm. The multiplier bracket is initialized using both the
+Hessian spectral scale and the gradient norm divided by the trust-region
+radius. The negative predicted-reduction roundoff allowance is relative to
+the magnitudes of the two quadratic-model terms. These choices preserve the
+subproblem under common positive scaling of the Hessian and gradient, rather
+than imposing an absolute unit-scale floor. Dedicated regressions cover
+scales of 1e-16 and 1e16 for positive-definite boundary and indefinite
+hard-case systems.
 A separate nonlinear reference step now couples this subproblem to the primary
 implicit-Euler exact Hessian in
 experiments/strand_dynamics/cosserat_implicit_trust_region.py. It evaluates
