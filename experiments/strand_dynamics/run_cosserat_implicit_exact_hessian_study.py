@@ -1442,17 +1442,19 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         if step_length < 1.0
     ]
     targeted_residual_merit_acceptances = [
-        event
+        step
         for step in targeted_backtracked_case["step_records"]
-        for event in step["roundoff_fallback_events"]
-        if event.get("acceptance_mode") == "residual_merit_roundoff"
+        if step["roundoff_fallback_acceptances"] > 0
     ]
     targeted_residual_merit_rejections = [
-        entry
+        step
         for step in targeted_backtracked_case["step_records"]
-        for entry in step["iteration_history_tail"]
-        if entry.get("acceptance_mode") == "roundoff_residual_merit_rejected"
+        if step["roundoff_residual_merit_rejections"] > 0
     ]
+    targeted_candidate_reference_evaluations = sum(
+        step["decimal_candidate_reference_evaluations"]
+        for step in targeted_backtracked_case["step_records"]
+    )
     if not targeted_backtracked_case_completed and (
         targeted_last_step["status"] not in (
             "line_search_failed", "nonlinear_iteration_limit"
@@ -1490,13 +1492,18 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         "targeted_roundoff_residual_merit_acceptance_count": len(
             targeted_residual_merit_acceptances
         ),
-        "targeted_roundoff_residual_merit_rejection_count": len(
-            targeted_residual_merit_rejections
+        "targeted_roundoff_residual_merit_rejection_count": sum(
+            step["roundoff_residual_merit_rejections"]
+            for step in targeted_residual_merit_rejections
         ),
         "targeted_roundoff_residual_merit_acceptance_step_lengths": [
-            float(event["step_length"])
-            for event in targeted_residual_merit_acceptances
+            float(step_length)
+            for step in targeted_residual_merit_acceptances
+            for step_length in step["roundoff_fallback_step_lengths"]
         ],
+        "targeted_decimal_candidate_reference_evaluations": (
+            targeted_candidate_reference_evaluations
+        ),
         "matrix_type": "targeted multi-step screening set; not a full factorial design",
         "fallback_definition": (
             "accepted residual-merit fallback is counted only when the objective "
