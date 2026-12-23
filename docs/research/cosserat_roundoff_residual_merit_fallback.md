@@ -127,3 +127,49 @@ does not run that extended matrix.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.
 
 The matrix is a targeted screening set, not a full factorial experiment. Its synthetic stiffness scales are numerical stress parameters, not calibrated material constants. The results do not imply a general convergence theorem or a formal floating-point error guarantee.
+
+
+## Objective roundoff estimator undercoverage (2026-12-23)
+
+The targeted five-node helical/twisted smoke case (stiffness scale 1e5, mass
+scale 2, density gradient +0.5, dt=0.01 s) enabled the per-iteration Decimal
+oracle. With the previous estimator, the maximum observed production-objective
+error divided by the estimate was 3.8853; the corresponding math.fsum error
+ratio was 3.8859. A roundoff-limited candidate reached 1.2473. The case
+completed three of five requested steps and then terminated with a recognized
+line-search failure.
+
+The NumPy-objective versus math.fsum accumulation difference at the terminal
+iteration was only 6.78e-21, while the production objective differed from the
+Decimal reference by 4.25e-17. Thus scalar reduction order alone cannot explain
+the observed discrepancy. The larger error is introduced before the final
+scalar reduction, in the block matrix-vector/product path and/or the elastic
+term arithmetic.
+
+Source inspection found two weaknesses in the prior estimate:
+
+1. Its inertial absolute-component sum used |delta_i (A delta)_i|. This can
+   collapse under cancellation inside a row of A delta, even when the sum of
+   absolute matrix products is large.
+2. Its operation count included the dot products and a per-element allowance,
+   but omitted the explicit diagonal/lower/upper block matrix-vector work and
+   undercounted the two dot-product reductions.
+
+The revised component envelope uses
+
+\[
+\frac12\sum_i |\delta_i|\sum_j |A_{ij}| |\delta_j|
+\]
+
+for the inertial quadratic contribution, with the RHS and per-edge elastic
+terms accumulated separately. The operation count now includes the actual
+block-tridiagonal matvec structure, both dot products, energy-term summation,
+the final scalar combination, and retains the existing 128-operation-per-
+segment energy-evaluation allowance. The latter remains empirical; this is
+not a formal bound for constitutive evaluation or arbitrary floating-point
+implementations.
+
+A cancellation regression uses the matrix [[1,-1],[-1,1]] and increment
+(1,1): A delta is exactly zero, but the absolute product envelope is 2. The
+updated estimator must now be checked against the same Decimal configurations
+and the targeted nonlinear candidate history before it can be accepted.
