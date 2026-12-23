@@ -128,22 +128,7 @@ def solve_quadratic_trust_region(
         )
         exact_hard_case = null_gradient_norm <= null_gradient_tolerance
 
-        # If the first representable multiplier above -lambda_min already
-        # gives a feasible step, the secular root lies between adjacent
-        # floating-point numbers. Bisection cannot resolve that root.
-        resolution_limited = False
-        if lower_multiplier > 0.0 and regular_norm <= radius:
-            first_multiplier = np.nextafter(lower_multiplier, np.inf)
-            if np.isfinite(first_multiplier):
-                first_denominators = eigenvalues + first_multiplier
-                with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-                    first_coordinates = -projected_gradient / first_denominators
-                first_norm = float(np.linalg.norm(first_coordinates))
-                resolution_limited = (
-                    np.isfinite(first_norm) and first_norm <= radius
-                )
-
-        if (exact_hard_case or resolution_limited) and regular_norm <= radius:
+        if exact_hard_case and regular_norm <= radius:
             remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
             coordinates = regular_coordinates.copy()
             null_indices = np.flatnonzero(null_mask)
@@ -157,10 +142,8 @@ def solve_quadratic_trust_region(
             multiplier = lower_multiplier
             multiplier_shift = 0.0
             boundary_active = True
-            hard_case = exact_hard_case
-            multiplier_resolution_limited = (
-                resolution_limited and not exact_hard_case
-            )
+            hard_case = True
+            multiplier_resolution_limited = False
         else:
             try:
                 step, multiplier, multiplier_shift, iterations = _boundary_solution(
