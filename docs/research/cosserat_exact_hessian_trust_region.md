@@ -175,8 +175,9 @@ stress cases, with the nonlinear iteration budget and all physical parameters
 held fixed. The 0.1 result remains the named reference entry so earlier
 comparisons retain a consistent baseline. Each radius-specific record
 preserves the terminal status, true residual, accepted/rejected steps,
-reduction ratios, radius history, exact-Hessian curvature observations, and
-rollback state. This is a targeted radius-sensitivity experiment, not a
+reduction ratios, radius history, exact-Hessian curvature observations,
+rollback state, and final-state differences against the 0.1 reference when
+both runs converge. This is a targeted radius-sensitivity experiment, not a
 factorial search or a parameter-selection guarantee.
 
 The ordinary-condition unit test verifies that residual-merit trust region converges to the same small-system rod step as Gauss–Newton within the configured tolerances. The stress matrix is a separate diagnostic: the absence of convergence within its 30-iteration cap is retained as a failure outcome, not hidden by accepting a merely reduced residual. The dedicated nonlinear hard-case test remains separate; none of the six screening cases entered that branch.
