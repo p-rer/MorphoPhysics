@@ -69,7 +69,7 @@ The targeted six-case screen varies:
 - linear density gradient \(g=\pm0.5\);
 - final time 0.05 or 0.1 s, with fixed \(\Delta t=0.01\) s.
 
-Across the six cases at the earlier validated head, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps, including two accepted half-length fallback steps. This completion was not robust across subsequent hosted-runner executions. At the later Python 3.12.16 / NumPy 2.5.5 run, the same target case completed three of five steps and failed at step four with `line_search_failed`. The half-length candidate reduced the residual from (4.9815354\times10^{-9}) to (2.4102979\times10^{-9}), but its objective increase was (3.4278\times10^{-17}), exceeding the combined empirical objective-error estimate (2.1883\times10^{-17}) by a factor of about 1.57. The full-step residual was smaller still ((1.6108\times10^{-10})), but objective Armijo rejected that step. The solver rolled back to the last valid state. This is a residual/objective globalization conflict near stationarity, not evidence that the objective-error estimate should be enlarged. The backtracking correction remains a specific false-rejection remedy when the objective difference is within its estimated uncertainty; it does not guarantee completion of this trajectory or resolve broader convergence limitations.
+Across the six cases at the earlier validated head, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps, including two accepted half-length fallback steps. This completion was not robust across subsequent hosted-runner executions. At the later Python 3.12.16 / NumPy 2.5.5 run, the same target case completed three of five steps and failed at step four with `line_search_failed`. The half-length candidate reduced the residual from (4.9815354\times10^{-9}) to (2.4102979\times10^{-9}), but its objective increase was (3.4278\times10^{-17}), exceeding the combined empirical objective-error estimate (2.1883\times10^{-17}) by a factor of about 1.57. The full-step residual was smaller still ((1.6108\times10^{-10})), but objective Armijo rejected that step. The solver rolled back to the last valid state. At that stage this was interpreted as a residual/objective globalization conflict near stationarity, and the available evidence did not isolate an error-estimator defect. The later independent Decimal study supersedes that interpretation: the old production-objective error estimate was undercovered, so the objective increase could not be judged reliably against the previous estimate. The backtracking correction alone was insufficient; the objective arithmetic estimate also required correction.
 
 ## Independent objective-arithmetic reference
 
@@ -119,11 +119,29 @@ diagnostic disabled. Those multi-step candidate measurements still require a
 completed full research-study execution; the bounded PR smoke intentionally
 does not run that extended matrix.
 
+The targeted five-node helical/twisted case isolated the previous estimator's
+undercoverage: the old Decimal-error/estimate ratio reached 3.8853 for a
+current iterate and 1.2473 for a roundoff-limited candidate. The old
+math.fsum-error ratio reached 3.8859, while the NumPy-versus-fsum scalar
+accumulation difference was only 6.78e-21. This showed that scalar reduction
+order alone was not the dominant error source.
+
+After replacing the cancellation-prone inertial component envelope with the
+row-wise absolute block-product sum and counting the block matvec work, the
+same target case completed all five requested steps. It recorded 18
+residual-merit fallback acceptances and no rollback. The maximum corrected
+Decimal-error/estimate ratios were 2.01e-4 for current iterates and 1.60e-4
+for candidates; the maximum math.fsum ratio was 3.46e-4. The revised estimate
+is conservative by roughly 5,000x on this case. This is an observed margin,
+not a formal guarantee, and the 128-operation-per-segment energy-evaluation
+allowance remains empirical. The full six-case matrix has not yet been
+rerun with the revised estimator.
+
 ## Remaining validation
 
 1. Execute and inspect the full multi-step fallback matrix with the per-iteration Decimal oracle enabled. Classify accepted and rejected candidate error ratios by geometry, stiffness/mass ratio, density gradient, and step length; verify whether the operation-count estimate covers these actual solver candidates.
 2. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
-3. Investigate the five remaining iteration-limit failures using iteration histories, true residuals, and energy changes. Do not treat residual reduction alone as convergence.
+3. Re-run the full six-case matrix with the revised estimator, then classify any remaining iteration-limit or line-search failures using iteration histories, true residuals, and energy changes. The five iteration-limit failures reported at the earlier estimator head are historical; do not carry that count forward without rerunning the matrix.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.
 
 The matrix is a targeted screening set, not a full factorial experiment. Its synthetic stiffness scales are numerical stress parameters, not calibrated material constants. The results do not imply a general convergence theorem or a formal floating-point error guarantee.
