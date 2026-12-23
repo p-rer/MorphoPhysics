@@ -1067,6 +1067,20 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
 
 
 class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
+    def test_decimal_reference_recomputes_symmetric_block_tridiagonal_objective(self):
+        diagonal = np.array((((2.0, 0.0), (0.0, 3.0)), ((5.0, 0.0), (0.0, 7.0))))
+        lower = np.array((((11.0, 13.0), (17.0, 19.0)),))
+        increment = np.array(((1.0, 2.0), (3.0, 4.0)))
+        rhs = np.array(((1.0, 2.0), (3.0, 4.0)))
+        reference = decimal_block_objective_reference(
+            diagonal, lower, increment, rhs, 0.5,
+            np.array((2.0, 3.0)), np.array((4.0,)),
+        )
+        self.assertEqual(reference['inertial_term'], Decimal('408'))
+        self.assertEqual(reference['rhs_term'], Decimal('-30'))
+        self.assertEqual(reference['elastic_term'], Decimal('2.25'))
+        self.assertEqual(reference['objective'], Decimal('380.25'))
+
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
             (3, False, 1.0, 2e-4, 1.0 / 120.0, 0.2, 0.0),
