@@ -54,7 +54,6 @@ def _rotation_chart_curvature(
     result = np.zeros((6 * node_count, 6 * node_count), dtype=np.float64)
     basis = np.eye(3)
     for node in range(node_count):
-        block = slice(6 * node + 3, 6 * node + 6)
         phi = increment[node, 3:]
         rotational_gradient = world_gradient[node, 3:]
         jacobian_derivatives = [
