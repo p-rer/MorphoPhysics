@@ -112,12 +112,11 @@ In this mode, every current Newton iterate is evaluated against the Decimal
 reference, and every roundoff-limited line-search candidate is evaluated as
 well, whether the candidate is accepted or rejected. The iteration history
 records current/candidate Decimal discrepancies and their ratios to the
-corresponding operation-count estimates. The six-case multi-step residual-
-merit research matrix enables this mode and reports maximum current-iterate,
-candidate, and math.fsum error ratios. The default solver path leaves this
-diagnostic disabled. Those multi-step candidate measurements still require a
-completed full research-study execution; the bounded PR smoke intentionally
-does not run that extended matrix.
+corresponding operation-count estimates. The six-case multi-step residual-merit research matrix enables this mode and
+reports maximum current-iterate, candidate, and math.fsum error ratios. The
+default solver path leaves this diagnostic disabled. The full six-case matrix
+has now been executed with the revised estimator; its results and remaining
+nonlinear convergence failures are summarized below.
 
 The targeted five-node helical/twisted case isolated the previous estimator's
 undercoverage: the old Decimal-error/estimate ratio reached 3.8853 for a
@@ -134,14 +133,14 @@ Decimal-error/estimate ratios were 2.01e-4 for current iterates and 1.60e-4
 for candidates; the maximum math.fsum ratio was 3.46e-4. The revised estimate
 is conservative by roughly 5,000x on this case. This is an observed margin,
 not a formal guarantee, and the 128-operation-per-segment energy-evaluation
-allowance remains empirical. The full six-case matrix has not yet been
-rerun with the revised estimator.
+allowance remains empirical. The full six-case matrix has since been rerun
+with the revised estimator; see the matrix results below.
 
 ## Remaining validation
 
-1. Execute and inspect the full multi-step fallback matrix with the per-iteration Decimal oracle enabled. Classify accepted and rejected candidate error ratios by geometry, stiffness/mass ratio, density gradient, and step length; verify whether the operation-count estimate covers these actual solver candidates.
-2. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
-3. Re-run the full six-case matrix with the revised estimator, then classify any remaining iteration-limit or line-search failures using iteration histories, true residuals, and energy changes. The five iteration-limit failures reported at the earlier estimator head are historical; do not carry that count forward without rerunning the matrix.
+1. Compare Gauss--Newton, exact Newton, objective trust-region, and residual trust-region on the same six stress cases. The dedicated comparison includes trust-region radii 0.01, 0.1, and 1.0, iteration budgets 60 and 100, and a focused high-stiffness follow-up at budgets 200 and 500.
+2. Classify the five remaining nonlinear-iteration-limit failures. Separate slow local contraction from poor conditioning and line-search damping; record energy changes and candidate residuals where currently absent.
+3. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.
 
 The matrix is a targeted screening set, not a full factorial experiment. Its synthetic stiffness scales are numerical stress parameters, not calibrated material constants. The results do not imply a general convergence theorem or a formal floating-point error guarantee.
@@ -208,3 +207,63 @@ The targeted smoke now asserts that all recorded current/candidate Decimal
 and math.fsum error ratios remain at most one (with a small comparison
 tolerance), so a future regression in this case fails CI rather than merely
 appearing in an artifact.
+
+
+## Full six-case matrix after estimator correction (2026-12-23)
+
+The dedicated full-matrix run executed all six parameter cases and all 40
+requested time steps with the revised objective roundoff estimator and the
+per-iteration Decimal oracle.
+
+- Completed steps: 8/40.
+- Failed steps: 5, all `nonlinear_iteration_limit` at the 35-iteration cap.
+- Rollback was preserved for every failed step.
+- Total accepted residual-merit fallback decisions: 83.
+- Backtracked residual-merit fallback decisions: 0; all accepted fallback
+  candidates used full steps.
+- The helical/twisted case at stiffness scale 1e5 and mass scale 2 completed
+  all five requested steps. The other five cases each had one failed step.
+
+Across the complete six-case matrix, the maximum observed ratios of Decimal
+error to the revised estimate were:
+
+| Quantity | Maximum ratio |
+|---|---:|
+| Current objective | 1.0663e-3 |
+| Candidate objective | 3.0558e-4 |
+| Current math.fsum reference | 4.3268e-4 |
+| Candidate math.fsum reference | 2.8770e-4 |
+
+Thus the revised estimate covered all measured arithmetic discrepancies in
+this screening matrix. The smallest coverage margin was approximately 938x
+(the reciprocal of the maximum current-objective ratio). This remains an
+empirical result for these cases and this Python/NumPy path, not a formal
+floating-point guarantee.
+
+The remaining failures exhibit distinct local residual contraction:
+
+| Case | Failed step | Final relative residual | Tail contraction factor |
+|---|---:|---:|---:|
+| Curved, stiffness 1e5, mass 1 | 1 | 1.5054e-8 | 0.6683 |
+| Curved, stiffness 1e7, mass 0.5 | 2 | 4.7169e-4 | 0.9290 |
+| Curved, stiffness 1e7, mass 2 | 1 | 6.5456e-8 | 0.6967 |
+| Helical, stiffness 1e7, mass 1 | 2 | 1.4327e-7 | 0.6920 |
+| Helical, stiffness 1e7, mass 0.5 | 2 | 1.6899e-5 | 0.9442 |
+
+The contraction factors are geometric means over the final five observed
+residual ratios. They are not asymptotic convergence proofs. Three cases
+show relatively steady contraction around 0.67--0.70; two high-stiffness,
+low-mass cases contract much more slowly, around 0.93--0.94. The latter
+helical case also reported a Gauss--Newton condition estimate of
+3.26e7; other high-stiffness cases reported estimates between 1.26e7 and
+1.87e7. One curved high-stiffness case used repeated half-step objective
+Armijo acceptance and had no recorded condition estimate.
+
+These results change the interpretation of the remaining failures: objective
+roundoff undercoverage is no longer supported as their cause in this matrix.
+The residual histories instead indicate iteration-budget-limited local
+convergence, with materially slower contraction in the high-stiffness,
+low-mass cases. The next comparison is the already-defined six-case
+Gauss--Newton / exact-Newton / trust-region matrix with larger iteration
+budgets; no production iteration cap should be raised solely from these
+observations.
