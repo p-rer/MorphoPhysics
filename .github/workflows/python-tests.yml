@@ -105,7 +105,7 @@ jobs:
               "globalization_parameter_matrix": globalization,
           }
           output = Path("build/cosserat-roundoff-globalization-full.json")
-          output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\\n")
+          output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
 
           def maximum(case, key):
               values = [
