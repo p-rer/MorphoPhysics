@@ -1,9 +1,11 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from experiments.strand_dynamics.run_cosserat_implicit_exact_hessian_study import (
     _indefinite_curvature_probe,
+    run_study,
 )
 
 from experiments.strand_dynamics.cosserat_dynamics import (
@@ -116,6 +118,30 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             options=self.options,
             increment=increment,
         )
+
+    def test_smoke_study_excludes_extended_parameter_sweeps(self):
+        module = "experiments.strand_dynamics.run_cosserat_implicit_exact_hessian_study"
+        with (
+            patch(f"{module}._cases", return_value=[]),
+            patch(f"{module}._indefinite_curvature_probe", side_effect=AssertionError),
+            patch(f"{module}._globalization_parameter_matrix", side_effect=AssertionError),
+            patch(
+                f"{module}._residual_merit_fallback_parameter_matrix",
+                side_effect=AssertionError,
+            ),
+        ):
+            result = run_study(smoke=True, repeats=1)
+
+        self.assertEqual(result["case_count"], 0)
+        self.assertEqual(result["failure_count"], 0)
+        self.assertFalse(result["methodology"]["extended_stress_studies_executed"])
+        for key in (
+            "curvature_probe",
+            "globalization_parameter_matrix",
+            "residual_merit_fallback_parameter_matrix",
+        ):
+            self.assertFalse(result[key]["executed"])
+            self.assertIn("bounded smoke run", result[key]["reason"])
 
     def test_rotation_chart_curvature_is_symmetric_and_matches_connection_form(self):
         increments = np.zeros((2, 6), dtype=np.float64)

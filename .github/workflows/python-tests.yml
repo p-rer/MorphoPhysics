@@ -47,7 +47,7 @@ jobs:
       - name: Compare primary exact-Newton and Gauss-Newton references
         run: |
           python -m experiments.strand_dynamics.run_cosserat_implicit_exact_hessian_study \
-            --smoke --require-success \
+            --smoke --repeats 1 --require-success \
             --output build/cosserat-implicit-exact-hessian-smoke.json
       - uses: actions/upload-artifact@v4
         with:

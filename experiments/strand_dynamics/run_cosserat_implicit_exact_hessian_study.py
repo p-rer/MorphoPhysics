@@ -1542,11 +1542,23 @@ def run_study(
             "trust_region_vs_gauss_newton_final_state_difference": trust_region_comparison,
             "trust_region_vs_exact_newton_final_state_difference": exact_vs_trust_region,
         })
-    curvature_probe = _indefinite_curvature_probe()
-    globalization_parameter_matrix = _globalization_parameter_matrix()
-    residual_merit_fallback_parameter_matrix = (
-        _residual_merit_fallback_parameter_matrix()
-    )
+    if smoke:
+        skipped = {
+            "executed": False,
+            "reason": (
+                "extended stress matrices are excluded from the bounded smoke run; "
+                "the indefinite-curvature probe has focused unit-test coverage"
+            ),
+        }
+        curvature_probe = dict(skipped)
+        globalization_parameter_matrix = dict(skipped)
+        residual_merit_fallback_parameter_matrix = dict(skipped)
+    else:
+        curvature_probe = _indefinite_curvature_probe()
+        globalization_parameter_matrix = _globalization_parameter_matrix()
+        residual_merit_fallback_parameter_matrix = (
+            _residual_merit_fallback_parameter_matrix()
+        )
     return {
         "study": "primary_force_form_implicit_euler_gauss_newton_exact_newton_and_exact_hessian_trust_region",
         "curvature_probe": curvature_probe,
@@ -1577,6 +1589,7 @@ def run_study(
             "exact_newton_linear_solver": "dense general direct solve; no SPD assumption or regularization",
             "warmup_runs_per_method": 1,
             "timed_repeats_per_method": repeats,
+            "extended_stress_studies_executed": not smoke,
             "timing_summary": "median of repeated single-step wall times; method order alternates between forward and reverse across repeats",
             "physical_error_interpretation":
                 "final-state difference is solver discrepancy, not error against an exact physical solution",
