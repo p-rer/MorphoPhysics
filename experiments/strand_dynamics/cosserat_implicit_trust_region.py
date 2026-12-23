@@ -239,6 +239,10 @@ def implicit_euler_exact_trust_region_reference_step(
         candidate_relative_residual: float | None = None
         candidate_residual_merit: float | None = None
         candidate_objective_roundoff_estimate: float | None = None
+        candidate_system: dict[str, np.ndarray | float | int | str | None] | None = None
+        linearized_residual: np.ndarray | None = None
+        residual_model_defect_norm: float | None = None
+        residual_model_defect_relative: float | None = None
         objective_actual_reduction = -math.inf
         objective_reduction_ratio = -math.inf
         residual_actual_reduction = -math.inf
@@ -274,6 +278,18 @@ def implicit_euler_exact_trust_region_reference_step(
             linearized_residual = gradient + hessian @ subproblem.step
             linearized_residual_merit = 0.5 * float(
                 np.dot(linearized_residual, linearized_residual)
+            )
+            residual_model_defect = candidate_residual - linearized_residual
+            residual_model_defect_norm = float(
+                np.linalg.norm(residual_model_defect)
+            )
+            residual_model_defect_relative = (
+                residual_model_defect_norm
+                / max(
+                    candidate_residual_norm,
+                    float(np.linalg.norm(linearized_residual)),
+                    np.finfo(np.float64).tiny,
+                )
             )
             residual_predicted_reduction = (
                 residual_merit_before - linearized_residual_merit
@@ -370,6 +386,26 @@ def implicit_euler_exact_trust_region_reference_step(
             "residual_actual_reduction": residual_actual_reduction,
             "residual_predicted_reduction": residual_predicted_reduction,
             "residual_reduction_ratio": residual_reduction_ratio,
+            "linearized_residual_norm": (
+                float(np.linalg.norm(linearized_residual))
+                if linearized_residual is not None else None
+            ),
+            "residual_model_defect_norm": residual_model_defect_norm,
+            "residual_model_defect_relative": residual_model_defect_relative,
+            "residual_cancellation_ratio": float(
+                system["residual_cancellation_ratio"]
+            ),
+            "candidate_residual_cancellation_ratio": (
+                float(candidate_system["residual_cancellation_ratio"])
+                if candidate_system is not None else None
+            ),
+            "residual_component_sum_norm": float(
+                system["residual_component_sum_norm"]
+            ),
+            "candidate_residual_component_sum_norm": (
+                float(candidate_system["residual_component_sum_norm"])
+                if candidate_system is not None else None
+            ),
             "merit_before": merit_before,
             "candidate_merit": candidate_merit,
             "actual_reduction": actual_reduction,
