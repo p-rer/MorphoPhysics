@@ -482,3 +482,35 @@ The present evidence therefore separates (i) a well-solved quadratic
 subproblem when a symmetric input is accepted, from (ii) outer nonlinear
 stagnation/radius collapse, and (iii) one unresolved exact-Hessian symmetry
 failure. No general trust-region convergence claim is justified.
+
+
+
+## SO(3) chart-curvature symmetry evaluation (2026-12-23)
+
+The diagnostic artifact at PR #120 head `f0ac4e5caacfa3778cb2e9de8bfd05b485ec4eb6` isolated the high-stiffness symmetry rejection to the SO(3) chart-curvature term. At the second nonlinear iterate of the five-node helical/twisted case (stiffness-to-mass ratio (2\times10^7), (dt=0.1\,s), initial radius (0.005)), the relative spectral asymmetries were:
+
+- World elastic Hessian: (1.075\times10^{-16}).
+- SO(3) chart-curvature term: (2.299\times10^{-8}).
+- Chart-transformed elastic Hessian: (4.758\times10^{-14}).
+- Constant inertial/damping Hessian: (2.294\times10^{-21}).
+- Final scaled Hessian: (5.746\times10^{-14}).
+
+The trust-region quadratic solver requires relative spectral asymmetry no greater than (100\epsilon\approx2.220\times10^{-14}). The assembled matrix therefore failed despite the world elastic Hessian and constant term being symmetric to near roundoff. This is not a reason to relax the solver's symmetry contract.
+
+For the SO(3) left Jacobian (J(\phi)), the Maurer--Cartan identity gives, for directions (a,b\in\mathbb R^3),
+
+\[
+D J(\phi)[b]a-D J(\phi)[a]b
+=-(J(\phi)a)\times(J(\phi)b).
+\]
+
+The previous chart correction evaluated one directional derivative and a separate connection cross-product term. Those terms cancel an antisymmetric component analytically, but their separate floating-point evaluation left a measurable residual. The same exact bilinear form can instead be written as
+
+\[
+C_{ab}
+=\frac12 g^T\left(DJ(\phi)[b]a+DJ(\phi)[a]b\right),
+\]
+
+which is symmetric by construction and is algebraically equivalent to the connection-corrected expression. The implementation now evaluates this symmetric bilinear form directly. It does not symmetrize an assembled Hessian, modify tolerances, or regularize the matrix.
+
+Regression coverage checks the Maurer--Cartan identity and equivalence to the connection form, then reproduces the five-node high-stiffness second-iterate matrix and verifies that it passes the existing (100\epsilon) quadratic-solver symmetry guard. This correction addresses the chart-curvature assembly defect only. The separate outer nonlinear stagnation/radius-exhaustion cases remain unresolved; no convergence claim follows from the symmetry fix.
