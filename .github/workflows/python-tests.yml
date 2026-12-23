@@ -4,7 +4,6 @@ on:
   push:
     branches: ["research/**"]
     paths:
-    paths:
       - "experiments/**"
       - "morphophysics/**"
       - "tests/**"
