@@ -10,7 +10,7 @@ from experiments.strand_dynamics.cosserat_quadratic_trust_region import (
 class CosseratQuadraticTrustRegionTests(unittest.TestCase):
     def _assert_kkt(self, hessian, gradient, radius, result):
         self.assertLessEqual(result.step_norm, radius * (1.0 + 2e-10))
-        self.assertGreaterEqual(result.predicted_reduction, -1e-12)
+        self.assertGreaterEqual(result.predicted_reduction, 0.0)
         stationarity = hessian @ result.step + gradient + result.multiplier * result.step
         hessian_norm = np.linalg.norm(hessian, ord=2)
         stationarity_scale = max(
@@ -80,7 +80,7 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         reference = solve_quadratic_trust_region(hessian, gradient, radius)
         self.assertTrue(reference.boundary_active)
 
-        for factor in (1e-12, 1e12):
+        for factor in (1e-16, 1e16):
             with self.subTest(factor=factor):
                 result = solve_quadratic_trust_region(
                     factor * hessian, factor * gradient, radius
