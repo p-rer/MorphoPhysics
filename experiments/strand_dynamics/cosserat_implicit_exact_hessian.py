@@ -54,27 +54,31 @@ def _rotation_chart_curvature(
     result = np.zeros((6 * node_count, 6 * node_count), dtype=np.float64)
     basis = np.eye(3)
     for node in range(node_count):
-        block = slice(6 * node + 3, 6 * node + 6)
         phi = increment[node, 3:]
-        left_jacobian = so3_left_jacobian(phi)
         rotational_gradient = world_gradient[node, 3:]
-        for column in range(3):
-            direction = basis[column]
-            jacobian_derivative = so3_left_jacobian_directional_derivative(
-                phi, direction
-            )
-            world_direction = left_jacobian @ direction
-            connection_curvature = np.array([
-                -0.5 * float(np.dot(
+        jacobian_derivatives = [
+            so3_left_jacobian_directional_derivative(phi, basis[index])
+            for index in range(3)
+        ]
+
+        # The left-Jacobian Maurer-Cartan identity is
+        #   D J[b] a - D J[a] b = -(J a) x (J b).
+        # Hence the connection-corrected chart Hessian entry
+        #   g . (D J[b] a + 0.5 (J a x J b))
+        # equals the symmetric bilinear expression
+        #   0.5 g . (D J[b] a + D J[a] b).
+        # Evaluate this equivalent expression directly: it avoids subtracting
+        # two large antisymmetric contributions and is symmetric by
+        # construction, without projecting or symmetrizing an assembled matrix.
+        for row in range(3):
+            for column in range(row, 3):
+                value = 0.5 * float(np.dot(
                     rotational_gradient,
-                    np.cross(world_direction, left_jacobian[:, row]),
+                    jacobian_derivatives[column][:, row]
+                    + jacobian_derivatives[row][:, column],
                 ))
-                for row in range(3)
-            ])
-            result[block, 6 * node + 3 + column] = (
-                jacobian_derivative.T @ rotational_gradient
-                + connection_curvature
-            )
+                result[6 * node + 3 + row, 6 * node + 3 + column] = value
+                result[6 * node + 3 + column, 6 * node + 3 + row] = value
     return result
 
 
