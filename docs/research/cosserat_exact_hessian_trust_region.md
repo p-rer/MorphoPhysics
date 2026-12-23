@@ -419,3 +419,28 @@ uses the representable shift interval more fully before deciding whether the
 requested accuracy is attainable. The 10.5-ULP regression is retained as the
 direct check of this boundary-accuracy behavior. The six-case nonlinear Rod
 matrix remains a separate implementation-level validation.
+
+
+## Focused radius refinement for the five-node high-stiffness case (2026-12-23)
+
+The six-case screen shows that the five-node helical/twisted case
+(stiffness-to-mass scale `2e7`, `dt=0.1 s`) is strongly sensitive to the
+initial trust-region radius. At radius `0.01`, the objective-merit method
+reaches a raw residual of approximately `2.14e-10` by the 60-iteration
+screen, but later exhausts the minimum radius without satisfying the scaled
+nonlinear stopping criterion. At radius `0.1`, both objective- and
+residual-merit methods remain unconverged at 100 iterations.
+
+A focused follow-up now evaluates initial radii
+`0.005, 0.0075, 0.01, 0.0125, 0.015, 0.02` for both objective and residual
+merit at a 100-iteration budget. For each merit mode, the two radii with
+the smallest raw terminal nonlinear residual are then rerun at budgets 200 and
+500. All runs use the same five-node initial state, constitutive and mass
+scales, timestep, residual tolerances, and solver implementation. The
+selection rule and all per-run diagnostics are exported in the CI artifact.
+
+This is a targeted radius/budget sensitivity experiment, not a factorial
+study or a parameter-selection guarantee. Raw residual, scaled residual,
+accepted/rejected steps, radius exhaustion, and inner KKT stationarity must
+be interpreted separately. Increasing the iteration budget is diagnostic;
+it is not accepted as a convergence fix by itself.
