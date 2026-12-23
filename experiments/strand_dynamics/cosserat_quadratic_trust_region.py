@@ -15,6 +15,7 @@ class QuadraticTrustRegionResult:
     stationarity_norm: float
     boundary_active: bool
     hard_case: bool
+    multiplier_resolution_limited: bool
     iterations: int
 
 
@@ -63,6 +64,7 @@ def solve_quadratic_trust_region(
 
     iterations = 0
     hard_case = False
+    multiplier_resolution_limited = False
     if minimum_eigenvalue > 0.0:
         unconstrained = step_at(0.0)
         if float(np.linalg.norm(unconstrained)) <= radius:
@@ -91,16 +93,40 @@ def solve_quadratic_trust_region(
             100.0 * np.finfo(np.float64).eps
             * max(float(np.linalg.norm(vector)), np.finfo(np.float64).tiny)
         )
-        if null_gradient_norm <= null_gradient_tolerance and regular_norm <= radius:
+        exact_hard_case = null_gradient_norm <= null_gradient_tolerance
+
+        # If the first representable multiplier above -lambda_min already
+        # gives a feasible step, the secular root lies between adjacent
+        # floating-point numbers. Bisection cannot resolve that root.
+        resolution_limited = False
+        if lower_multiplier > 0.0 and regular_norm <= radius:
+            first_multiplier = np.nextafter(lower_multiplier, np.inf)
+            multiplier_spacing = first_multiplier - lower_multiplier
+            first_denominators = shifted + multiplier_spacing
+            with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+                first_coordinates = -projected_gradient / first_denominators
+            first_norm = float(np.linalg.norm(first_coordinates))
+            resolution_limited = (
+                np.isfinite(first_norm) and first_norm <= radius
+            )
+
+        if (exact_hard_case or resolution_limited) and regular_norm <= radius:
             remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
             coordinates = regular_coordinates.copy()
-            if remaining > 0.0:
-                null_indices = np.flatnonzero(null_mask)
+            null_indices = np.flatnonzero(null_mask)
+            if remaining > 0.0 and null_gradient_norm > 0.0:
+                coordinates[null_mask] = (
+                    -remaining * projected_null / null_gradient_norm
+                )
+            elif remaining > 0.0:
                 coordinates[null_indices[0]] = remaining
             step = eigenvectors @ coordinates
             multiplier = lower_multiplier
             boundary_active = True
-            hard_case = True
+            hard_case = exact_hard_case
+            multiplier_resolution_limited = (
+                resolution_limited and not exact_hard_case
+            )
         else:
             step, multiplier, iterations = _boundary_solution(
                 eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
@@ -148,6 +174,7 @@ def solve_quadratic_trust_region(
         stationarity_norm=stationarity_norm,
         boundary_active=boundary_active,
         hard_case=hard_case,
+        multiplier_resolution_limited=multiplier_resolution_limited,
         iterations=iterations,
     )
 
@@ -172,11 +199,14 @@ def _boundary_solution(
         float(np.linalg.norm(projected_gradient)) / radius,
         np.finfo(np.float64).tiny,
     )
+
     def coordinates(value: float) -> np.ndarray:
         denominator = eigenvalues + value
         return -projected_gradient / denominator
+
     def norm_at(value: float) -> float:
         return float(np.linalg.norm(coordinates(value)))
+
     while norm_at(upper) > radius:
         upper = lower + 2.0 * (upper - lower)
         if not np.isfinite(upper):
