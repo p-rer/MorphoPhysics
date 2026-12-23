@@ -66,7 +66,8 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
 
         self.assertTrue(result.boundary_active)
         self.assertFalse(result.hard_case)
-        self.assertTrue(result.multiplier_resolution_limited)
+        self.assertFalse(result.multiplier_resolution_limited)
+        self.assertGreater(result.multiplier_shift, 0.0)
         self.assertAlmostEqual(result.multiplier, 1e12, delta=2e-4)
         self.assertAlmostEqual(result.step_norm, radius, delta=2e-14)
         self.assertLess(result.step[0], 0.0)
@@ -84,7 +85,11 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
 
         self.assertTrue(result.boundary_active)
         self.assertFalse(result.hard_case)
-        self.assertTrue(result.multiplier_resolution_limited)
+        self.assertFalse(result.multiplier_resolution_limited)
+        self.assertGreater(result.multiplier_shift, 0.0)
+        self.assertAlmostEqual(
+            result.multiplier_shift, unresolved_increment, delta=2e-15
+        )
         self.assertAlmostEqual(result.multiplier, lower_multiplier, places=3)
         self.assertAlmostEqual(result.step_norm, radius, delta=2e-14)
         self.assertLess(result.step[0], 0.0)
