@@ -1,7 +1,11 @@
 import unittest
+from decimal import Decimal
 
 import numpy as np
 
+from experiments.strand_dynamics.cosserat_objective_reference import (
+    decimal_block_objective_reference,
+)
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
@@ -1109,6 +1113,7 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                     gravity=np.array((0.0, 0.0, -9.81)),
                     options=ImplicitEulerOptions(),
                     increment=increment,
+                    include_decimal_objective_reference=True,
                 )
                 objective = float(system["objective"])
                 reference = float(system["objective_fsum_reference"])
@@ -1116,9 +1121,16 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                     system["objective_accumulation_abs_error"]
                 )
                 estimate = float(system["objective_roundoff_estimate"])
+                decimal_reference = float(system["objective_decimal_reference"])
+                decimal_error = float(system["objective_decimal_abs_error"])
+                fsum_decimal_error = float(system["objective_fsum_decimal_abs_error"])
                 self.assertTrue(np.isfinite(reference))
                 self.assertTrue(np.isfinite(accumulation_error))
                 self.assertTrue(np.isfinite(estimate))
+                self.assertTrue(np.isfinite(decimal_reference))
+                self.assertTrue(np.isfinite(decimal_error))
+                self.assertTrue(np.isfinite(fsum_decimal_error))
+                self.assertEqual(system["objective_decimal_reference_precision"], 120)
                 self.assertGreaterEqual(accumulation_error, 0.0)
                 self.assertGreaterEqual(estimate, 0.0)
                 self.assertEqual(
@@ -1127,6 +1139,12 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                 self.assertLessEqual(
                     accumulation_error,
                     estimate + 8.0 * np.spacing(max(abs(objective), abs(reference), 1e-300)),
+                )
+                self.assertLessEqual(
+                    decimal_error,
+                    estimate + 8.0 * np.spacing(
+                        max(abs(objective), abs(decimal_reference), 1e-300)
+                    ),
                 )
 
 
