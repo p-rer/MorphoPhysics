@@ -666,7 +666,7 @@ def _objective_evaluation_operation_count(
         node_count * block_size * (2 * block_size - 1)
     )
     off_diagonal_matvec_ops = (
-        2 * max(node_count - 1, 0) * block_size * (3 * block_size - 1)
+        4 * max(node_count - 1, 0) * block_size * block_size
     )
     matvec_ops = diagonal_matvec_ops + off_diagonal_matvec_ops
     degree_count = node_count * block_size
