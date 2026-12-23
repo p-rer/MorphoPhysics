@@ -770,6 +770,9 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 {
                     "initial_radius": initial_radius,
                     **outcome(result, state),
+                    "state_difference_vs_reference_radius": difference(
+                        result, trust_region
+                    ),
                 }
                 for initial_radius, result in trust_region_radius_results
             ],
