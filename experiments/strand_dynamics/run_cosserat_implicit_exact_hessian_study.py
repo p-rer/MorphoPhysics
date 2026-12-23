@@ -1064,7 +1064,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
         "globalization_methods": {
             "gauss_newton": "objective Armijo with roundoff-limited residual-merit fallback",
             "exact_newton": "squared-residual merit Armijo with exact objective Hessian",
-            "objective_trust_region": "exact objective quadratic model with actual/predicted objective reduction",
+            "objective_trust_region": "exact objective quadratic model with residual-merit fallback when the actual objective difference is within its estimated roundoff",
             "residual_trust_region": "exact residual-Jacobian least-squares model with actual/predicted squared-residual reduction",
         },
         "interpretation": (
