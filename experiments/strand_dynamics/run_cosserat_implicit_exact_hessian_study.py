@@ -622,7 +622,15 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 "multiplier_shift", "minimum_hessian_eigenvalue", "hard_case",
                 "multiplier_resolution_limited",
                 "subproblem_numerical_rank", "subproblem_stationarity_norm",
-                "subproblem_stationarity_relative",
+                "subproblem_stationarity_relative", "error",
+                "hessian_norm_2", "hessian_asymmetry_norm_2",
+                "hessian_relative_asymmetry_2",
+                "world_energy_hessian_relative_asymmetry",
+                "chart_curvature_relative_asymmetry",
+                "chart_energy_hessian_relative_asymmetry",
+                "constant_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry_spectral",
             ):
                 value = entry.get(key)
                 if isinstance(value, (float, np.floating)):
@@ -641,7 +649,15 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 "multiplier_shift", "minimum_hessian_eigenvalue", "hard_case",
                 "multiplier_resolution_limited",
                 "subproblem_numerical_rank", "subproblem_stationarity_norm",
-                "subproblem_stationarity_relative",
+                "subproblem_stationarity_relative", "error",
+                "hessian_norm_2", "hessian_asymmetry_norm_2",
+                "hessian_relative_asymmetry_2",
+                "world_energy_hessian_relative_asymmetry",
+                "chart_curvature_relative_asymmetry",
+                "chart_energy_hessian_relative_asymmetry",
+                "constant_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry",
+                "scaled_hessian_relative_asymmetry_spectral",
             ):
                 value = entry.get(key)
                 if isinstance(value, (float, np.floating)):
