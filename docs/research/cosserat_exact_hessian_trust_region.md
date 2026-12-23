@@ -77,15 +77,15 @@ solver result or a floating-point theorem.
 
 A separate dense reference now solves the exact quadratic trust-region model
 
-\[
-\min_{\\|p\\|_2\\leq\\Delta}
-g^\\mathsf{T}p+\frac12p^\\mathsf{T}Hp,
+\\[
+\\min_{\\|p\\|_2\\leq\\Delta}
+g^\\mathsf{T}p+\\frac12p^\\mathsf{T}Hp,
 \\qquad H=H^\\mathsf{T},
-\]
+\\]
 
 without assuming that H is positive definite. It diagonalizes H and finds a
-multiplier \lambda satisfying H+\lambda I positive semidefinite,
-(H+\lambda I)p=-g, and complementary slackness. The singular boundary
+multiplier \\lambda satisfying H+\\lambda I positive semidefinite,
+(H+\\lambda I)p=-g, and complementary slackness. The singular boundary
 case is handled explicitly: when the gradient has no component in the
 minimum-eigenvalue eigenspace and the regular part lies inside the radius,
 the remaining norm is assigned to that eigenspace (the trust-region hard
@@ -356,14 +356,14 @@ The six-case artifact at PR #117 head `866435d36108b0bdf7b5cc8bd416de120bed8d2d`
 shows that the adjacent-multiplier failure persists in the actual five-node
 helical/twisted case. At initial radius 0.1, iteration 3 fails with adjacent
 absolute multipliers 4.9959307320457684 and 4.9959307320457693; the feasible
-endpoint is short of the requested radius by (1.199457\times10^{-13}),
-or (1.199457\times10^{-12}) relatively. The multiplier-resolution
+endpoint is short of the requested radius by \(1.199457\times10^{-13}\),
+or \(1.199457\times10^{-12}\) relatively. The multiplier-resolution
 fallback is not activated. The constructed 10.5-ULP test therefore did not
 reproduce the actual Rod subproblem's complete failure geometry.
 
 The underlying numerical issue is the parameterization of the secular solve.
 Bisection in the absolute multiplier \(\lambda\) loses resolution when
-`\lambda\\approx-\lambda_{\min}(H)`: adding a small positive shift
+\(\lambda\approx-\lambda_{\min}(H)\): adding a small positive shift
 to the large lower bound rounds away the shift. The secular equation depends
 on the shifted eigenvalues
 \[
@@ -384,6 +384,6 @@ not a relaxation of the radius or KKT tolerances. The legacy
 last-resort path if the offset itself reaches floating-point resolution.
 The 10.5-ULP synthetic regression now checks that the offset is resolved
 without invoking that fallback. The full six-case matrix, especially the
-five-node (2\times10^7) stiffness-to-mass case, is the required
+five-node \(2\times10^7\) stiffness-to-mass case, is the required
 implementation-level validation; no convergence claim follows from the
 synthetic test alone.
