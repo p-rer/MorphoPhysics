@@ -77,15 +77,15 @@ solver result or a floating-point theorem.
 
 A separate dense reference now solves the exact quadratic trust-region model
 
-\\[
-\\min_{\\|p\\|_2\\leq\\Delta}
-g^\\mathsf{T}p+\\frac12p^\\mathsf{T}Hp,
+\[
+\min_{\\|p\\|_2\\leq\\Delta}
+g^\\mathsf{T}p+\frac12p^\\mathsf{T}Hp,
 \\qquad H=H^\\mathsf{T},
-\\]
+\]
 
 without assuming that H is positive definite. It diagonalizes H and finds a
-multiplier \\lambda satisfying H+\\lambda I positive semidefinite,
-(H+\\lambda I)p=-g, and complementary slackness. The singular boundary
+multiplier \lambda satisfying H+\lambda I positive semidefinite,
+(H+\lambda I)p=-g, and complementary slackness. The singular boundary
 case is handled explicitly: when the gradient has no component in the
 minimum-eigenvalue eigenspace and the regular part lies inside the radius,
 the remaining norm is assigned to that eigenspace (the trust-region hard
@@ -362,16 +362,16 @@ fallback is not activated. The constructed 10.5-ULP test therefore did not
 reproduce the actual Rod subproblem's complete failure geometry.
 
 The underlying numerical issue is the parameterization of the secular solve.
-Bisection in the absolute multiplier \\(\\lambda\\) loses resolution when
-`\\lambda\\approx-\\lambda_{\\min}(H)`: adding a small positive shift
+Bisection in the absolute multiplier \(\lambda\) loses resolution when
+`\lambda\\approx-\lambda_{\min}(H)`: adding a small positive shift
 to the large lower bound rounds away the shift. The secular equation depends
 on the shifted eigenvalues
-\\[
-d_i=\\lambda_i(H)-\\lambda_{\\min}(H),\qquad
-p_i=-\\frac{g_i}{d_i+\\mu},\quad \\mu=\\lambda+\\lambda_{\\min}(H),
-\\]
+\[
+d_i=\lambda_i(H)-\lambda_{\min}(H),\qquad
+p_i=-\frac{g_i}{d_i+\mu},\quad \mu=\lambda+\lambda_{\min}(H),
+\]
 for an indefinite Hessian. Solving directly for the nonnegative offset
-\\(\\mu\\) avoids representing the sum of two differently scaled
+\(\mu\) avoids representing the sum of two differently scaled
 quantities during bisection. The absolute multiplier remains available for
 reporting, while the offset is retained separately as `multiplier_shift`.
 The stationarity diagnostic is evaluated in the eigencoordinates using
@@ -384,6 +384,6 @@ not a relaxation of the radius or KKT tolerances. The legacy
 last-resort path if the offset itself reaches floating-point resolution.
 The 10.5-ULP synthetic regression now checks that the offset is resolved
 without invoking that fallback. The full six-case matrix, especially the
-five-node (2\\times10^7) stiffness-to-mass case, is the required
+five-node (2\times10^7) stiffness-to-mass case, is the required
 implementation-level validation; no convergence claim follows from the
 synthetic test alone.
