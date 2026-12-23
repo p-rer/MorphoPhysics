@@ -4,7 +4,6 @@ on:
   push:
     branches: ["research/**"]
     paths:
-    paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_cosserat_gn_system.py"
       - "experiments/strand_dynamics/export_cosserat_dynamics.py"
