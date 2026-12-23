@@ -154,6 +154,8 @@ jobs:
                       "maximum_inner_residual_relative",
                       "mechanical_energy_change", "negative_exact_curvature_iterations",
                       "hard_case_steps", "accepted_steps", "rejected_steps",
+                      "residual_roundoff_fallback_acceptances",
+                      "residual_roundoff_fallback_rejections",
                       "minimum_reduction_ratio", "last_radius", "rollback_preserved",
                   )
               }
