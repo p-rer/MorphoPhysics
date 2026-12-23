@@ -110,6 +110,7 @@ jobs:
 
           cases = []
           for case in result["cases"]:
+              steps = case["step_records"]
               cases.append({
                   "geometry": case["geometry"],
                   "stiffness_scale": case["stiffness_scale"],
