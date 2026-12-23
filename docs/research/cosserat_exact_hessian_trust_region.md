@@ -209,6 +209,16 @@ the very different stiffness-to-mass/time-step combinations remain coupled
 factors. The artifact retains per-iteration acceptance/rejection and radius
 histories for follow-up diagnosis.
 
+A follow-up diagnostic extends the same six cases to iteration budgets 60 and
+100 while retaining the 30-iteration results as the baseline. For each
+extended budget it repeats objective-merit exact-Hessian trust region at all
+three initial radii and residual-merit trust region at the 0.1 reference
+radius. The purpose is to distinguish a hard iteration cap from persistent
+stagnation and to compare objective decrease against nonlinear residual
+decrease under identical initial states and physical parameters. A larger
+budget is diagnostic only: it is not a convergence fix, and failure or
+rollback remains an explicit outcome.
+
 The ordinary-condition unit test verifies that residual-merit trust region converges to the same small-system rod step as Gauss–Newton within the configured tolerances. The stress matrix is a separate diagnostic: the absence of convergence within its 30-iteration cap is retained as a failure outcome, not hidden by accepting a merely reduced residual. The dedicated nonlinear hard-case test remains separate; none of the six screening cases entered that branch.
 
 ## Remaining work
