@@ -288,11 +288,6 @@ def _boundary_solution(
     relative_tolerance: float,
     max_iterations: int,
 ) -> tuple[np.ndarray, float, float, int]:
-    operator_scale = max(
-        float(np.max(np.abs(eigenvalues))),
-        abs(lower_multiplier),
-        np.finfo(np.float64).tiny,
-    )
     # Solve for the nonnegative offset from the PSD-shift boundary rather than
     # bisecting the absolute multiplier. The offset remains representable even
     # when lower_multiplier + offset rounds back to lower_multiplier.
@@ -302,8 +297,9 @@ def _boundary_solution(
         else eigenvalues
     )
     lower_shift = 0.0
+    # Since shifted_eigenvalues >= 0, ||g|| / radius is a feasible upper
+    # bound: ||g / (D + mu I)|| <= ||g|| / mu <= radius.
     upper_shift = max(
-        operator_scale,
         float(np.linalg.norm(projected_gradient)) / radius,
         np.finfo(np.float64).tiny,
     )
@@ -328,15 +324,9 @@ def _boundary_solution(
             lower_shift = midpoint
         else:
             upper_shift = midpoint
-        if (
-            candidate_norm <= radius
-            and radius - candidate_norm <= relative_tolerance * radius
-        ):
-            converged = True
-            break
         if np.nextafter(lower_shift, upper_shift) >= upper_shift:
             endpoint_gap = radius - norm_at(upper_shift)
-            if endpoint_gap <= 100.0 * np.finfo(np.float64).eps * radius:
+            if 0.0 <= endpoint_gap <= relative_tolerance * radius:
                 converged = True
                 break
             raise _TrustRegionMultiplierResolutionError(

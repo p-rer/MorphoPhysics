@@ -387,3 +387,35 @@ without invoking that fallback. The full six-case matrix, especially the
 five-node \(2\times10^7\) stiffness-to-mass case, is the required
 implementation-level validation; no convergence claim follows from the
 synthetic test alone.
+
+
+## Trust-region boundary refinement after early tolerance termination (2026-12-23)
+
+The first shifted-multiplier implementation stopped bisection as soon as the
+feasible endpoint was within the requested relative radius tolerance. That
+satisfied the solver's (10^{-12}) default tolerance but could return a
+noticeably less accurate boundary point than the available binary64
+parameterization allowed. In the 10.5-ULP synthetic case, the returned norm
+was (0.09999999999994963) for radius (0.1), a gap of
+(5.0376\times10^{-14}). This met the configured relative tolerance but
+failed the regression's tighter boundary-accuracy assertion.
+
+The refined solve no longer treats the requested tolerance as an early-stop
+criterion. Since the shifted spectrum (D) is positive semidefinite,
+[
+\left\| (D+\mu I)^{-1}g \right\|_2
+\le \frac{\|g\|_2}{\mu}.
+]
+Thus (mu_{\mathrm{upper}}=\|g\|_2/\Delta) is a feasible upper bracket
+for the trust-region radius (Delta). Starting from this bound avoids the
+large, irrelevant spectral-scale bracket used previously. Bisection continues
+until the lower and upper shifts are adjacent representable binary64 values.
+The feasible endpoint is accepted only when its radius gap is no greater than
+the requested relative tolerance; otherwise the existing resolution-limited
+failure path is used. The iteration budget remains an explicit failure bound.
+
+This changes neither the quadratic model nor the KKT/radius tolerance. It
+uses the representable shift interval more fully before deciding whether the
+requested accuracy is attainable. The 10.5-ULP regression is retained as the
+direct check of this boundary-accuracy behavior. The six-case nonlinear Rod
+matrix remains a separate implementation-level validation.
