@@ -99,7 +99,7 @@ jobs:
 
           result = _residual_merit_fallback_parameter_matrix()
           output = Path("build/cosserat-roundoff-fallback-full.json")
-          output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\\n")
+          output.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
 
           def maximum(case, key):
               values = [
