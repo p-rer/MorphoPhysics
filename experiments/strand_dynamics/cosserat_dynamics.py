@@ -950,6 +950,13 @@ def implicit_euler_step(
                 "relative_residual": final_relative,
                 "residual_scale": scale,
                 "tolerance": tolerance,
+                "objective_decimal_abs_error": system.get("objective_decimal_abs_error"),
+                "objective_decimal_error_over_estimate": system.get(
+                    "objective_decimal_error_over_estimate"
+                ),
+                "objective_fsum_decimal_abs_error": system.get(
+                    "objective_fsum_decimal_abs_error"
+                ),
             })
             status = f"linear_solve_failed: {error}"
             iterations = iteration
@@ -964,6 +971,13 @@ def implicit_euler_step(
                 "linear_relative_residual": linear.relative_residual,
                 "residual_scale": scale,
                 "tolerance": tolerance,
+                "objective_decimal_abs_error": system.get("objective_decimal_abs_error"),
+                "objective_decimal_error_over_estimate": system.get(
+                    "objective_decimal_error_over_estimate"
+                ),
+                "objective_fsum_decimal_abs_error": system.get(
+                    "objective_fsum_decimal_abs_error"
+                ),
             })
             status = "linear_true_residual_failed"
             iterations = iteration
@@ -983,6 +997,13 @@ def implicit_euler_step(
                 "directional_derivative": directional_derivative,
                 "residual_scale": scale,
                 "tolerance": tolerance,
+                "objective_decimal_abs_error": system.get("objective_decimal_abs_error"),
+                "objective_decimal_error_over_estimate": system.get(
+                    "objective_decimal_error_over_estimate"
+                ),
+                "objective_fsum_decimal_abs_error": system.get(
+                    "objective_fsum_decimal_abs_error"
+                ),
             })
             status = "non_descent_newton_direction"
             iterations = iteration
