@@ -30,11 +30,14 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
                         self.assertAlmostEqual(
                             result.step_norm, radius, delta=2e-10
                         )
-                    stationarity_scale = max(
-                        1.0,
-                        np.linalg.norm(jacobian.T @ residual),
-                        np.linalg.norm(jacobian.T @ jacobian) * result.step_norm,
+                    stationarity_scale = (
+                        np.linalg.norm(jacobian.T @ residual)
+                        + (
+                            np.linalg.norm(jacobian, ord=2) ** 2
+                            + abs(result.multiplier)
+                        ) * result.step_norm
                     )
+                    self.assertGreater(stationarity_scale, 0.0)
                     self.assertLessEqual(
                         result.stationarity_norm, 2e-10 * stationarity_scale
                     )
@@ -70,11 +73,14 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
         )
         self.assertLessEqual(result.step_norm, 0.2 * (1.0 + 1e-10))
         self.assertGreaterEqual(result.predicted_reduction, 0.0)
-        stationarity_scale = max(
-            1.0,
-            np.linalg.norm(rectangular.T @ residual),
-            np.linalg.norm(rectangular.T @ rectangular) * result.step_norm,
+        stationarity_scale = (
+            np.linalg.norm(rectangular.T @ residual)
+            + (
+                np.linalg.norm(rectangular, ord=2) ** 2
+                + abs(result.multiplier)
+            ) * result.step_norm
         )
+        self.assertGreater(stationarity_scale, 0.0)
         self.assertLessEqual(
             result.stationarity_norm, 2e-10 * stationarity_scale
         )
@@ -110,6 +116,43 @@ class CosseratResidualTrustRegionTests(unittest.TestCase):
         self.assertLessEqual(
             (radius - result.step_norm) / radius, 2e-10
         )
+
+    def test_common_residual_scaling_preserves_boundary_step(self):
+        jacobian = np.diag((1.0, 2.0, 4.0))
+        residual = np.array((1.0, -0.5, 0.25))
+        radius = 0.01
+        reference = solve_residual_trust_region(jacobian, residual, radius)
+        self.assertTrue(reference.boundary_active)
+
+        for factor in (1e-8, 1e8):
+            with self.subTest(factor=factor):
+                result = solve_residual_trust_region(
+                    factor * jacobian, factor * residual, radius
+                )
+                self.assertTrue(result.boundary_active)
+                np.testing.assert_allclose(
+                    result.step, reference.step, rtol=2e-10, atol=2e-12
+                )
+                self.assertAlmostEqual(
+                    result.multiplier / (factor * factor),
+                    reference.multiplier,
+                    delta=2e-10 * reference.multiplier,
+                )
+                self.assertAlmostEqual(
+                    result.predicted_reduction / (factor * factor),
+                    reference.predicted_reduction,
+                    delta=2e-10 * reference.predicted_reduction,
+                )
+                scale = (
+                    np.linalg.norm((factor * jacobian).T @ (factor * residual))
+                    + (
+                        np.linalg.norm(factor * jacobian, ord=2) ** 2
+                        + abs(result.multiplier)
+                    ) * result.step_norm
+                )
+                self.assertLessEqual(
+                    result.stationarity_norm / scale, 2e-10
+                )
 
     def test_rejects_unconverged_multiplier_bisection(self):
         jacobian = np.diag((1.0, 2.0, 4.0))

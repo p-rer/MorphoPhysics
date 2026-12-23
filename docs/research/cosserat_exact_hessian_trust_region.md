@@ -54,10 +54,15 @@ It rejects malformed/non-finite inputs, checks the returned radius and
 model reduction, and now raises an explicit failure if multiplier bisection
 exhausts its iteration budget without satisfying either stopping criterion.
 The regression suite includes a deliberately one-iteration solve that must
-fail rather than silently return an unconverged boundary step. Boundary-norm
-stopping is relative to the requested radius and is only accepted at the
-feasible upper multiplier endpoint; this avoids an absolute tolerance floor
-for small radii and prevents returning the wrong bracket endpoint.
+fail rather than silently return an unconverged boundary step. The
+multiplier bracket starts at the squared Jacobian spectral scale, rather
+than an absolute unit scale. The roundoff allowance for a negative predicted
+reduction is relative to the squared input residual norm, not an absolute
+unit-scale floor. Boundary-norm stopping is relative to the requested radius
+and is only accepted at the feasible upper multiplier endpoint;
+floating-point-resolution termination is checked separately. This preserves
+the trust-region step under common scaling of the residual and Jacobian,
+while avoiding an absolute multiplier-tolerance floor.
 
 The test file tests/test_cosserat_residual_trust_region.py covers indefinite
 symmetric Jacobians, SPD matrices, rank-deficient matrices, unconstrained
@@ -167,3 +172,24 @@ The ordinary-condition unit test verifies that residual-merit trust region conve
 
 The dense implementations are small-system research references. Their cost
 is not a proposed real-time method.
+
+
+## KKT stationarity scaling correction (2026-12-22)
+
+The nonlinear reference previously used an objective-change scale to assess the quadratic subproblem stationarity residual. That scale combined ||g|| ||p|| and ||H|| ||p||^2, which have objective units, while ||Hp + g + lambda p|| has gradient units. The diagnostic also divided the stationarity norm by the nonlinear residual norm, which was not the scale used by the acceptance check.
+
+The corrected objective-model scale is
+
+\[
+s_{\mathrm{obj}} = \|g\|_2 + (\|H\|_2 + |\lambda|)\|p\|_2.
+\]
+
+The reported relative KKT stationarity is ||Hp+g+lambda p|| / s_obj.
+
+For the residual least-squares model, with Jacobian J, residual r, and multiplier lambda, the corresponding scale is
+
+\[
+s_{\mathrm{res}} = \|J^T r\|_2 + (\|J\|_2^2 + |\lambda|)\|p\|_2.
+\]
+
+These scales follow directly from the respective KKT stationarity equations and have matching units. The same scale is used for acceptance and diagnostic reporting. A positive machine-tiny floor only prevents division by zero; it is not an absolute convergence tolerance. The scales are backward-error-style normalization choices, not rigorous floating-point error bounds or guarantees of nonlinear convergence.

@@ -296,6 +296,52 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             self.assertGreater(entry["actual_reduction"], 0.0)
             self.assertGreater(entry["predicted_reduction"], 0.0)
             self.assertGreater(entry["reduction_ratio"], 0.1)
+        kkt_records = [
+            entry for entry in residual_trust_region.diagnostics.iteration_history
+            if "subproblem_stationarity_norm" in entry
+        ]
+        self.assertTrue(kkt_records)
+        for entry in kkt_records:
+            stationarity_norm = float(entry["subproblem_stationarity_norm"])
+            model_scale = float(entry["subproblem_model_scale"])
+            relative_stationarity = float(
+                entry["subproblem_stationarity_relative"]
+            )
+            expected_scale = (
+                float(entry["subproblem_gradient_norm"])
+                + (
+                    float(entry["subproblem_operator_norm"]) ** 2
+                    + abs(float(entry["multiplier"]))
+                ) * float(entry["step_norm"])
+            )
+            self.assertAlmostEqual(
+                model_scale,
+                expected_scale,
+                delta=8.0 * np.finfo(np.float64).eps
+                * max(expected_scale, model_scale, np.finfo(np.float64).tiny),
+            )
+            self.assertGreater(model_scale, 0.0)
+            self.assertAlmostEqual(
+                relative_stationarity,
+                stationarity_norm / model_scale,
+                delta=8.0 * np.finfo(np.float64).eps
+                * max(abs(relative_stationarity), np.finfo(np.float64).tiny),
+            )
+            self.assertLessEqual(relative_stationarity, 2e-8)
+        self.assertAlmostEqual(
+            residual_trust_region.diagnostics.maximum_linear_relative_residual,
+            max(
+                float(entry["subproblem_stationarity_relative"])
+                for entry in kkt_records
+            ),
+            delta=8.0 * np.finfo(np.float64).eps
+            * max(
+                abs(
+                    residual_trust_region.diagnostics.maximum_linear_relative_residual
+                ),
+                np.finfo(np.float64).tiny,
+            ),
+        )
         np.testing.assert_allclose(
             residual_trust_region.state.positions,
             gauss_newton.state.positions,

@@ -1,8 +1,17 @@
 name: C++ PR checks
 
 on:
+  push:
+    branches: ["research/**"]
+    paths:
+      - "cpp/**"
+      - "experiments/strand_dynamics/export_cosserat_gn_system.py"
+      - "experiments/strand_dynamics/export_cosserat_dynamics.py"
+      - "experiments/strand_dynamics/cosserat_dynamics.py"
+      - ".github/workflows/cpp-tests.yml"
+      - ".github/workflows/cpp-nightly.yml"
+      - ".github/workflows/python-tests.yml"
   pull_request:
-    branches: [main]
     paths:
       - "cpp/**"
       - "experiments/strand_dynamics/export_cosserat_gn_system.py"
