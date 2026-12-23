@@ -1081,6 +1081,22 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
         self.assertEqual(reference['elastic_term'], Decimal('2.25'))
         self.assertEqual(reference['objective'], Decimal('388.75'))
 
+    def test_decimal_reference_detects_float64_product_rounding(self):
+        diagonal = np.array((((0.1,),),))
+        lower = np.empty((0, 1, 1), dtype=np.float64)
+        increment = np.array(((0.1,),))
+        rhs = np.zeros((1, 1), dtype=np.float64)
+        reference = decimal_block_objective_reference(
+            diagonal, lower, increment, rhs, 1.0,
+            np.zeros(0), np.zeros(0),
+        )
+        inertial_product = diagonal[0, 0, 0] * increment[0, 0]
+        float64_objective = 0.5 * np.sum(increment * np.array(((inertial_product,),)))
+        product_and_sum_error = abs(
+            Decimal.from_float(float(float64_objective)) - reference['objective']
+        )
+        self.assertGreater(product_and_sum_error, Decimal(0))
+
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
             (3, False, 1.0, 2e-4, 1.0 / 120.0, 0.2, 0.0),
