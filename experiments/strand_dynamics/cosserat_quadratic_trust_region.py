@@ -99,7 +99,7 @@ def solve_quadratic_trust_region(
                 coordinates[null_indices[0]] = remaining
             step = eigenvectors @ coordinates
             multiplier = lower_multiplier
-            boundary_active = remaining > relative_tolerance * radius
+            boundary_active = True
             hard_case = True
         else:
             step, multiplier, iterations = _boundary_solution(
