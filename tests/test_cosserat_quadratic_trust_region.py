@@ -12,13 +12,28 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         self.assertLessEqual(result.step_norm, radius * (1.0 + 2e-10))
         self.assertGreaterEqual(result.predicted_reduction, -1e-12)
         stationarity = hessian @ result.step + gradient + result.multiplier * result.step
-        scale = max(1.0, np.linalg.norm(gradient), np.linalg.norm(hessian) * radius)
-        self.assertLessEqual(np.linalg.norm(stationarity), 2e-9 * scale)
-        self.assertGreaterEqual(
-            np.min(np.linalg.eigvalsh(hessian)) + result.multiplier, -2e-10 * scale
+        hessian_norm = np.linalg.norm(hessian, ord=2)
+        stationarity_scale = max(
+            np.linalg.norm(gradient)
+            + (hessian_norm + abs(result.multiplier)) * result.step_norm,
+            np.finfo(np.float64).tiny,
+        )
+        curvature_scale = max(
+            hessian_norm, abs(result.multiplier), np.finfo(np.float64).tiny
+        )
+        complementarity_scale = max(
+            abs(result.multiplier) * radius, np.finfo(np.float64).tiny
         )
         self.assertLessEqual(
-            abs(result.multiplier * (result.step_norm - radius)), 2e-9 * scale
+            np.linalg.norm(stationarity), 2e-9 * stationarity_scale
+        )
+        self.assertGreaterEqual(
+            np.min(np.linalg.eigvalsh(hessian)) + result.multiplier,
+            -2e-10 * curvature_scale,
+        )
+        self.assertLessEqual(
+            abs(result.multiplier * (result.step_norm - radius)),
+            2e-9 * complementarity_scale,
         )
 
     def test_positive_definite_interior_and_boundary(self):
@@ -57,6 +72,66 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         self.assertTrue(result.hard_case)
         self.assertEqual(result.multiplier, 0.0)
         self._assert_kkt(hessian, gradient, 1.0, result)
+
+    def test_common_objective_scaling_preserves_boundary_step(self):
+        hessian = np.diag((1.0, 2.0, 4.0))
+        gradient = np.array((0.2, -0.4, 0.1))
+        radius = 0.05
+        reference = solve_quadratic_trust_region(hessian, gradient, radius)
+        self.assertTrue(reference.boundary_active)
+
+        for factor in (1e-12, 1e12):
+            with self.subTest(factor=factor):
+                result = solve_quadratic_trust_region(
+                    factor * hessian, factor * gradient, radius
+                )
+                self.assertTrue(result.boundary_active)
+                np.testing.assert_allclose(
+                    result.step, reference.step, rtol=2e-10, atol=2e-12
+                )
+                self.assertAlmostEqual(
+                    result.multiplier / factor,
+                    reference.multiplier,
+                    delta=2e-10 * reference.multiplier,
+                )
+                self.assertAlmostEqual(
+                    result.predicted_reduction / factor,
+                    reference.predicted_reduction,
+                    delta=2e-10 * reference.predicted_reduction,
+                )
+                self._assert_kkt(
+                    factor * hessian, factor * gradient, radius, result
+                )
+
+    def test_common_scaling_preserves_indefinite_hard_case(self):
+        hessian = np.diag((-2.0, 1.0))
+        gradient = np.array((0.0, -0.5))
+        radius = 1.0
+        reference = solve_quadratic_trust_region(hessian, gradient, radius)
+        self.assertTrue(reference.hard_case)
+
+        for factor in (1e-12, 1e12):
+            with self.subTest(factor=factor):
+                result = solve_quadratic_trust_region(
+                    factor * hessian, factor * gradient, radius
+                )
+                self.assertTrue(result.hard_case)
+                np.testing.assert_allclose(
+                    result.step, reference.step, rtol=2e-10, atol=2e-12
+                )
+                self.assertAlmostEqual(
+                    result.multiplier / factor,
+                    reference.multiplier,
+                    delta=2e-10 * reference.multiplier,
+                )
+                self.assertAlmostEqual(
+                    result.predicted_reduction / factor,
+                    reference.predicted_reduction,
+                    delta=2e-10 * reference.predicted_reduction,
+                )
+                self._assert_kkt(
+                    factor * hessian, factor * gradient, radius, result
+                )
 
     def test_rejects_asymmetric_and_invalid_inputs(self):
         with self.assertRaises(ValueError):
