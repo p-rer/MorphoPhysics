@@ -71,30 +71,45 @@ The targeted six-case screen varies:
 
 Across the six cases at the earlier validated head, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps, including two accepted half-length fallback steps. This completion was not robust across subsequent hosted-runner executions. At the later Python 3.12.16 / NumPy 2.5.5 run, the same target case completed three of five steps and failed at step four with `line_search_failed`. The half-length candidate reduced the residual from (4.9815354\times10^{-9}) to (2.4102979\times10^{-9}), but its objective increase was (3.4278\times10^{-17}), exceeding the combined empirical objective-error estimate (2.1883\times10^{-17}) by a factor of about 1.57. The full-step residual was smaller still ((1.6108\times10^{-10})), but objective Armijo rejected that step. The solver rolled back to the last valid state. This is a residual/objective globalization conflict near stationarity, not evidence that the objective-error estimate should be enlarged. The backtracking correction remains a specific false-rejection remedy when the objective difference is within its estimated uncertainty; it does not guarantee completion of this trajectory or resolve broader convergence limitations.
 
-## Independent objective-accumulation reference
+## Independent objective-arithmetic reference
 
-The objective assembly now reports a second scalar value accumulated with
-Python's `math.fsum`. It independently sums the already evaluated
-translational/rotational inertial products, force-work products, and per-edge
-shear/stretch and bend/twist energy contributions, then combines those three
-terms with `math.fsum`. The production objective remains the existing
-NumPy-reduction path; the reference is diagnostic only.
+The objective assembly retains a diagnostic scalar reference accumulated with
+Python's math.fsum. It sums the already evaluated inertial products,
+force-work products, and per-edge shear/stretch and bend/twist energy values.
+This isolates scalar summation sensitivity for those rounded inputs, but does
+not independently evaluate the products or the block matrix-vector operation.
 
-The difference between these two values isolates scalar accumulation
-sensitivity for the same floating-point products and per-edge energy values.
-It does **not** measure errors in the matrix-vector product, products
-themselves, SO(3) functions, constitutive contractions, or per-element energy
-evaluation. Consequently, it is a partial independent reference, not a
-complete high-precision oracle for the objective.
+An opt-in research path now evaluates the same assembled objective using
+120-digit decimal.Decimal arithmetic. Every binary64 matrix coefficient,
+increment, right-hand-side value, timestep, and per-edge energy value is
+converted exactly with Decimal.from_float. The reference independently
+recomputes the symmetric block-tridiagonal matrix-vector product, the
+quadratic and linear products, the energy-term sum, and the final objective
+combination. It reports the production-objective error and the math.fsum
+error relative to this Decimal result. This path is disabled by default and
+does not affect the nonlinear solver's objective or acceptance decisions.
 
-A regression test compares this observed accumulation difference against the
-operation-count estimate on straight and curved rods, multiple mesh sizes,
-and multiple stiffness/deformation scales. Its result is limited to these
-constructed cases and the current Python/NumPy execution path.
+The Decimal oracle is independent of NumPy's block matrix-vector and scalar
+reduction order, but it is not an exact real-arithmetic evaluation of the
+physical objective: the assembled matrix coefficients, force vector, and
+per-element constitutive energy values are still binary64 inputs. In
+particular, it does not bound errors in SO(3) functions, constitutive
+contractions, element-energy evaluation, or matrix assembly. It is therefore
+a higher-accuracy arithmetic reference for the assembled binary64 data, not
+a formal floating-point error theorem.
+
+A regression uses straight and curved rods with 3, 5, 9, 17, and 33 nodes,
+variable density, several stiffness scales, nonzero increments, and multiple
+initial-velocity scales. It compares the total production-objective error
+against the existing operation-count estimate, while separately retaining
+the original math.fsum accumulation check. A small integer-valued block
+system also checks the lower-block orientation and exact Decimal result.
+Passing these cases supports the estimator only on this constructed matrix
+and Python/NumPy execution path.
 
 ## Remaining validation
 
-1. Compare the operation-count estimate against an independent higher-accuracy accumulation reference. The current study records the estimate and candidate error bounds, but does not yet measure the full objective-evaluation error independently.
+1. Extend the Decimal arithmetic-reference comparison to accepted and rejected nonlinear-iteration candidates recorded by the multi-step fallback study. The current regression covers independently assembled test configurations, not every solver iteration.
 2. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
 3. Investigate the five remaining iteration-limit failures using iteration histories, true residuals, and energy changes. Do not treat residual reduction alone as convergence.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.
