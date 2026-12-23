@@ -119,8 +119,11 @@ jobs:
                   "steps_completed": case["steps_completed"],
                   "failed_steps": case["failed_steps"],
                   "fallback_acceptances": case["fallback_acceptances"],
-                  "fallback_rejections": case["fallback_rejections"],
-                  "final_time_reached": case["final_time_reached"],
+                  "fallback_rejections": sum(
+                      step["roundoff_residual_merit_rejections"]
+                      for step in steps
+                  ),
+                  "final_time_reached": case["final_time"],
                   "maximum_current_decimal_error_over_estimate": maximum(
                       case, "maximum_current_decimal_error_over_estimate"
                   ),
