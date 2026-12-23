@@ -89,15 +89,31 @@ multiplier \\lambda satisfying H+\\lambda I positive semidefinite,
 case is handled explicitly: when the gradient has no component in the
 minimum-eigenvalue eigenspace and the regular part lies inside the radius,
 the remaining norm is assigned to that eigenspace (the trust-region hard
-case). This gives a global minimizer of the quadratic model in exact
+case). The boundary-active diagnostic is true for this branch, including the
+limiting case where the regular component alone already has norm equal to
+the radius. This gives a global minimizer of the quadratic model in exact
 arithmetic.
 
-The implementation is
+A strictly positive computed minimum eigenvalue follows the positive-definite
+branch even when it is small relative to the largest eigenvalue; it is not
+reclassified as a zero-curvature hard case. A regression with a positive
+eigenvalue of `1e-16` and zero gradient checks that the interior minimizer
+remains the zero step. The implementation is
 experiments/strand_dynamics/cosserat_quadratic_trust_region.py. Tests cover
 positive-definite interior and boundary solutions, an indefinite regular
 boundary solution, indefinite and positive-semidefinite hard cases, and
 invalid/asymmetric inputs. The multiplier search rejects an unresolved
 floating-point endpoint rather than silently accepting a radius mismatch.
+The symmetry and eigenspace-classification tolerances are scaled by the
+Hessian spectral norm, while the hard-case null-gradient tolerance is scaled
+by the gradient norm. The multiplier bracket is initialized using both the
+Hessian spectral scale and the gradient norm divided by the trust-region
+radius. The negative predicted-reduction roundoff allowance is relative to
+the magnitudes of the two quadratic-model terms. These choices preserve the
+subproblem under common positive scaling of the Hessian and gradient, rather
+than imposing an absolute unit-scale floor. Dedicated regressions cover
+scales of 1e-16 and 1e16 for positive-definite boundary and indefinite
+hard-case systems.
 A separate nonlinear reference step now couples this subproblem to the primary
 implicit-Euler exact Hessian in
 experiments/strand_dynamics/cosserat_implicit_trust_region.py. It evaluates
