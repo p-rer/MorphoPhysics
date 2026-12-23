@@ -404,6 +404,8 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             self.assertGreater(entry["actual_reduction"], 0.0)
             self.assertGreater(entry["predicted_reduction"], 0.0)
             self.assertGreater(entry["reduction_ratio"], 0.1)
+            self.assertGreater(entry["increment_change_norm"], 0.0)
+            self.assertFalse(entry["candidate_increment_unchanged"])
         np.testing.assert_allclose(
             trust_region.state.positions, gauss_newton.state.positions,
             rtol=3e-7, atol=3e-9,
@@ -450,6 +452,8 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             self.assertGreater(entry["actual_reduction"], 0.0)
             self.assertGreater(entry["predicted_reduction"], 0.0)
             self.assertGreater(entry["reduction_ratio"], 0.1)
+            self.assertGreater(entry["increment_change_norm"], 0.0)
+            self.assertFalse(entry["candidate_increment_unchanged"])
         kkt_records = [
             entry for entry in residual_trust_region.diagnostics.iteration_history
             if "subproblem_stationarity_norm" in entry
@@ -562,6 +566,13 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         )
         self.assertEqual(
             result.diagnostics.iteration_history[-1]["radius_after"], 99.0
+        )
+        self.assertGreater(
+            result.diagnostics.iteration_history[-1]["increment_change_norm"],
+            0.0,
+        )
+        self.assertFalse(
+            result.diagnostics.iteration_history[-1]["candidate_increment_unchanged"]
         )
         np.testing.assert_array_equal(result.state.positions, state.positions)
         np.testing.assert_array_equal(result.state.rotations, state.rotations)

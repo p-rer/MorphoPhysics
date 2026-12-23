@@ -514,3 +514,10 @@ C_{ab}
 which is symmetric by construction and is algebraically equivalent to the connection-corrected expression. The implementation now evaluates this symmetric bilinear form directly. It does not symmetrize an assembled Hessian, modify tolerances, or regularize the matrix.
 
 Regression coverage checks the Maurer--Cartan identity and equivalence to the connection form, then reproduces the five-node high-stiffness second-iterate matrix and verifies that it passes the existing (100\epsilon) quadratic-solver symmetry guard. This correction addresses the chart-curvature assembly defect only. The separate outer nonlinear stagnation/radius-exhaustion cases remain unresolved; no convergence claim follows from the symmetry fix.
+
+
+## Trust-region iteration-history delta diagnostics (2026-12-23)
+
+A source review found that the trust-region history recorded `increment_change_norm` and `candidate_increment_unchanged` after committing an accepted candidate to the current increment. Consequently, every accepted record falsely reported a zero increment change and an unchanged candidate. Rejected records were measured against the pre-trial increment, so the same fields had inconsistent semantics depending on acceptance.
+
+The candidate-minus-current delta and exact-equality flag are now computed before the acceptance update and then stored unchanged. Regression assertions cover accepted objective/residual steps and a rejected chart-limit trial. Existing CI artifacts remain valid for their residual, reduction, radius, and KKT fields, but their two increment-change fields must not be interpreted for accepted steps.

@@ -270,6 +270,9 @@ def implicit_euler_exact_trust_region_reference_step(
         elif ratio > 0.75 and subproblem.step_norm >= 0.8 * old_radius:
             radius = min(maximum_radius, 2.0 * radius)
 
+        candidate_increment_delta = candidate - increment
+        increment_change_norm = float(np.linalg.norm(candidate_increment_delta))
+        candidate_increment_unchanged = bool(np.array_equal(candidate, increment))
         accepted = bool(
             np.isfinite(ratio)
             and ratio > acceptance_threshold
@@ -302,8 +305,8 @@ def implicit_euler_exact_trust_region_reference_step(
                 subproblem.predicted_reduction / math.ulp(merit_before)
             ),
             "direction_norm": float(np.linalg.norm(direction)),
-            "increment_change_norm": float(np.linalg.norm(candidate - increment)),
-            "candidate_increment_unchanged": bool(np.array_equal(candidate, increment)),
+            "increment_change_norm": increment_change_norm,
+            "candidate_increment_unchanged": candidate_increment_unchanged,
             "reduction_ratio": ratio,
             "radius_before": old_radius,
             "radius_after": radius,
