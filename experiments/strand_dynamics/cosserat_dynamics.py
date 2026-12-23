@@ -905,6 +905,13 @@ def implicit_euler_step(
                 "relative_residual": final_relative,
                 "residual_scale": scale,
                 "tolerance": tolerance,
+                "objective_decimal_abs_error": system.get("objective_decimal_abs_error"),
+                "objective_decimal_error_over_estimate": system.get(
+                    "objective_decimal_error_over_estimate"
+                ),
+                "objective_fsum_decimal_abs_error": system.get(
+                    "objective_fsum_decimal_abs_error"
+                ),
             })
             status = "converged"
             iterations = iteration
@@ -917,6 +924,13 @@ def implicit_euler_step(
                 "relative_residual": final_relative,
                 "residual_scale": scale,
                 "tolerance": tolerance,
+                "objective_decimal_abs_error": system.get("objective_decimal_abs_error"),
+                "objective_decimal_error_over_estimate": system.get(
+                    "objective_decimal_error_over_estimate"
+                ),
+                "objective_fsum_decimal_abs_error": system.get(
+                    "objective_fsum_decimal_abs_error"
+                ),
             })
             status = "nonlinear_iteration_limit"
             iterations = iteration
