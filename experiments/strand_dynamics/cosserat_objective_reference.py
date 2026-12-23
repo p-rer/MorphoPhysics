@@ -45,7 +45,9 @@ def decimal_block_objective_reference(
     if any(not np.all(np.isfinite(array)) for array in arrays):
         raise ValueError("objective reference inputs must be finite")
 
-    to_decimal = Decimal.from_float
+    def to_decimal(value: float) -> Decimal:
+        return Decimal.from_float(float(value))
+
     with localcontext() as context:
         context.prec = DECIMAL_REFERENCE_PRECISION
         decimal_delta = [
