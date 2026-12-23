@@ -14,6 +14,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     implicit_euler_step,
 )
 from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
+    _rotation_chart_curvature,
     assemble_exact_implicit_euler_hessian,
     implicit_euler_exact_newton_reference_step,
 )
@@ -24,6 +25,16 @@ from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
     so3_exp,
     so3_log,
+)
+from experiments.strand_dynamics.cosserat_discrete_momentum import (
+    so3_left_jacobian_directional_derivative,
+)
+from experiments.strand_dynamics.cosserat_dynamics import so3_left_jacobian
+from experiments.strand_dynamics.cosserat_quadratic_trust_region import (
+    solve_quadratic_trust_region,
+)
+from experiments.strand_dynamics.export_cosserat_dynamics import (
+    build_coupled_variable_density_system,
 )
 
 
@@ -104,6 +115,149 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             gravity=np.array((0.0, -9.81, 0.0)),
             options=self.options,
             increment=increment,
+        )
+
+    def test_rotation_chart_curvature_is_symmetric_and_matches_connection_form(self):
+        increments = np.zeros((2, 6), dtype=np.float64)
+        increments[:, 3:] = np.array((
+            (0.31, -0.42, 0.17),
+            (1.15, 0.48, -0.63),
+        ))
+        gradients = np.zeros((2, 6), dtype=np.float64)
+        gradients[:, 3:] = np.array((
+            (0.7, -0.1, 0.9),
+            (-1.2, 0.35, 0.6),
+        ))
+
+        curvature = _rotation_chart_curvature(increments, gradients)
+        np.testing.assert_array_equal(curvature, curvature.T)
+
+        basis = np.eye(3)
+        for node in range(2):
+            phi = increments[node, 3:]
+            gradient = gradients[node, 3:]
+            jacobian = so3_left_jacobian(phi)
+            derivatives = [
+                so3_left_jacobian_directional_derivative(phi, basis[index])
+                for index in range(3)
+            ]
+            for row in range(3):
+                for column in range(3):
+                    symmetric_form = 0.5 * float(np.dot(
+                        gradient,
+                        derivatives[column][:, row]
+                        + derivatives[row][:, column],
+                    ))
+                    connection_form = float(np.dot(
+                        gradient,
+                        derivatives[column][:, row],
+                    )) - 0.5 * float(np.dot(
+                        gradient,
+                        np.cross(jacobian[:, column], jacobian[:, row]),
+                    ))
+                    self.assertAlmostEqual(
+                        symmetric_form, connection_form,
+                        delta=2e-14 * max(1.0, abs(symmetric_form), abs(connection_form)),
+                    )
+                    identity_defect = (
+                        derivatives[column] @ basis[row]
+                        - derivatives[row] @ basis[column]
+                        + np.cross(jacobian[:, row], jacobian[:, column])
+                    )
+                    np.testing.assert_allclose(
+                        identity_defect, 0.0, rtol=0.0, atol=3e-14
+                    )
+
+    def test_high_stiffness_chart_hessian_passes_quadratic_symmetry_guard(self):
+        values = build_coupled_variable_density_system(
+            node_count=5, dt=0.1, seed=1741
+        )
+        rest_positions = np.asarray(values["rest_positions"], dtype=np.float64)
+        rest_rotations = np.asarray(values["rest_rotations"], dtype=np.float64)
+        shear_unit = np.array((
+            (3.0, 0.2, 0.0),
+            (0.2, 2.0, 0.1),
+            (0.0, 0.1, 1.5),
+        ))
+        curvature_unit = np.array((
+            (2.5, 0.1, 0.0),
+            (0.1, 1.8, 0.15),
+            (0.0, 0.15, 2.2),
+        ))
+        rod = DiscreteCosseratRod(
+            rest_positions,
+            rest_rotations,
+            shear_stiffness=1e7 * shear_unit,
+            curvature_stiffness=1e7 * curvature_unit,
+        )
+        deformation_scale = 0.5
+        positions = rest_positions + deformation_scale * (
+            np.asarray(values["positions"], dtype=np.float64) - rest_positions
+        )
+        rotations = np.stack([
+            so3_exp(
+                deformation_scale
+                * so3_log(
+                    np.asarray(values["rotations"], dtype=np.float64)[node]
+                    @ rest_rotations[node].T
+                )
+            ) @ rest_rotations[node]
+            for node in range(5)
+        ])
+        state = RodDynamicState(
+            positions,
+            rotations,
+            deformation_scale
+            * np.asarray(values["linear_velocities"], dtype=np.float64),
+            deformation_scale
+            * np.asarray(values["angular_velocities"], dtype=np.float64),
+            0.0,
+        )
+        mass = RodMassProperties(
+            0.5 * np.asarray(values["masses"], dtype=np.float64),
+            0.5 * np.asarray(values["body_rotational_inertia"], dtype=np.float64),
+        )
+        options = ImplicitEulerOptions(
+            max_iterations=100,
+            relative_tolerance=1e-9,
+            absolute_tolerance=1e-12,
+            fixed_nodes=(),
+        )
+        gravity = np.array((0.0, -9.81, 0.0))
+        zero_increment = np.zeros((5, 6), dtype=np.float64)
+        initial = assemble_exact_implicit_euler_hessian(
+            rod, state, mass, 0.1, gravity=gravity,
+            options=options, increment=zero_increment,
+        )
+        first_step = solve_quadratic_trust_region(
+            np.asarray(initial["hessian"]),
+            np.asarray(initial["residual"]).reshape(-1),
+            0.005,
+        )
+        coordinate_scale = np.asarray(initial["coordinate_scale"])
+        increment = first_step.step.reshape(5, 6) * coordinate_scale[None, :]
+        second = assemble_exact_implicit_euler_hessian(
+            rod, state, mass, 0.1, gravity=gravity,
+            options=options, increment=increment,
+        )
+        hessian = np.asarray(second["hessian"], dtype=np.float64)
+        relative_asymmetry = float(
+            np.linalg.norm(hessian - hessian.T, ord=2)
+            / np.linalg.norm(hessian, ord=2)
+        )
+        self.assertLessEqual(
+            relative_asymmetry,
+            100.0 * np.finfo(np.float64).eps,
+        )
+        next_step = solve_quadratic_trust_region(
+            hessian,
+            np.asarray(second["residual"]).reshape(-1),
+            0.01,
+        )
+        self.assertTrue(np.all(np.isfinite(next_step.step)))
+        self.assertLessEqual(
+            next_step.step_norm,
+            0.01 * (1.0 + 100.0 * np.finfo(np.float64).eps),
         )
 
     def test_exact_objective_hessian_matches_centered_residual_jacobian(self):
