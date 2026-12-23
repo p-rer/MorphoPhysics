@@ -54,10 +54,12 @@ It rejects malformed/non-finite inputs, checks the returned radius and
 model reduction, and now raises an explicit failure if multiplier bisection
 exhausts its iteration budget without satisfying either stopping criterion.
 The regression suite includes a deliberately one-iteration solve that must
-fail rather than silently return an unconverged boundary step. Boundary-norm
-stopping is relative to the requested radius and is only accepted at the
-feasible upper multiplier endpoint; this avoids an absolute tolerance floor
-for small radii and prevents returning the wrong bracket endpoint.
+fail rather than silently return an unconverged boundary step. The multiplier bracket starts at the squared Jacobian spectral scale, rather
+than an absolute unit scale. Boundary-norm stopping is relative to the
+requested radius and is only accepted at the feasible upper multiplier
+endpoint; floating-point-resolution termination is checked separately. This
+preserves the trust-region step under common scaling of the residual and
+Jacobian, while avoiding an absolute multiplier-tolerance floor.
 
 The test file tests/test_cosserat_residual_trust_region.py covers indefinite
 symmetric Jacobians, SPD matrices, rank-deficient matrices, unconstrained
