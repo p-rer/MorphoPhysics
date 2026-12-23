@@ -1441,6 +1441,18 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         for step_length in step["roundoff_fallback_step_lengths"]
         if step_length < 1.0
     ]
+    targeted_residual_merit_acceptances = [
+        event
+        for step in targeted_backtracked_case["step_records"]
+        for event in step["roundoff_fallback_events"]
+        if event.get("acceptance_mode") == "residual_merit_roundoff"
+    ]
+    targeted_residual_merit_rejections = [
+        entry
+        for step in targeted_backtracked_case["step_records"]
+        for entry in step["iteration_history_tail"]
+        if entry.get("acceptance_mode") == "roundoff_residual_merit_rejected"
+    ]
     if not targeted_backtracked_case_completed and (
         targeted_last_step["status"] not in (
             "line_search_failed", "nonlinear_iteration_limit"
@@ -1452,16 +1464,16 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
             "through a recognized nonlinear failure"
         )
     if not (
-        targeted_backtracked_acceptances or targeted_backtracked_rejections
+        targeted_residual_merit_acceptances or targeted_residual_merit_rejections
     ):
         raise AssertionError(
-            "targeted helical/twisted case did not exercise a backtracked "
+            "targeted helical/twisted case did not exercise a "
             "roundoff-residual-merit decision"
         )
 
     return {
         "case_count": len(records),
-        "scope": "single targeted backtracked-fallback case" if smoke else "six-case matrix",
+        "scope": "single targeted residual-merit fallback case" if smoke else "six-case matrix",
         "executed": True,
         "dt": dt,
         "iteration_budget_per_step": options.max_iterations,
@@ -1471,6 +1483,20 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         "targeted_backtracked_case_status": targeted_last_step["status"],
         "targeted_backtracked_acceptance_step_lengths": targeted_backtracked_acceptances,
         "targeted_backtracked_rejection_step_lengths": targeted_backtracked_rejections,
+        "targeted_roundoff_residual_merit_decision_count": (
+            len(targeted_residual_merit_acceptances)
+            + len(targeted_residual_merit_rejections)
+        ),
+        "targeted_roundoff_residual_merit_acceptance_count": len(
+            targeted_residual_merit_acceptances
+        ),
+        "targeted_roundoff_residual_merit_rejection_count": len(
+            targeted_residual_merit_rejections
+        ),
+        "targeted_roundoff_residual_merit_acceptance_step_lengths": [
+            float(event["step_length"])
+            for event in targeted_residual_merit_acceptances
+        ],
         "matrix_type": "targeted multi-step screening set; not a full factorial design",
         "fallback_definition": (
             "accepted residual-merit fallback is counted only when the objective "
