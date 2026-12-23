@@ -1477,6 +1477,25 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
             "targeted roundoff-residual-merit case did not record a "
             "Decimal candidate reference"
         )
+    targeted_decimal_ratios = [
+        float(step[field])
+        for step in targeted_backtracked_case["step_records"]
+        for field in (
+            "maximum_current_decimal_error_over_estimate",
+            "maximum_candidate_decimal_error_over_estimate",
+            "maximum_fsum_decimal_error_over_estimate",
+            "maximum_candidate_fsum_decimal_error_over_estimate",
+        )
+        if step[field] is not None
+    ]
+    targeted_decimal_estimate_coverage = all(
+        ratio <= 1.0 + 1e-12 for ratio in targeted_decimal_ratios
+    )
+    if smoke and not targeted_decimal_estimate_coverage:
+        raise AssertionError(
+            "targeted Decimal objective error exceeded the revised "
+            "roundoff estimate"
+        )
 
     return {
         "case_count": len(records),
@@ -1508,6 +1527,10 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         ],
         "targeted_decimal_candidate_reference_evaluations": (
             targeted_candidate_reference_evaluations
+        ),
+        "targeted_decimal_estimate_coverage": targeted_decimal_estimate_coverage,
+        "targeted_maximum_decimal_error_over_estimate": (
+            max(targeted_decimal_ratios) if targeted_decimal_ratios else None
         ),
         "matrix_type": "targeted multi-step screening set; not a full factorial design",
         "fallback_definition": (
