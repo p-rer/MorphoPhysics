@@ -3,12 +3,17 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 import math
+from decimal import Decimal, localcontext
 
 import numpy as np
 
 from experiments.strand_dynamics.cosserat_analytic import (
     analytic_energy_gradient,
     gauss_newton_element_hessians,
+)
+from experiments.strand_dynamics.cosserat_objective_reference import (
+    DECIMAL_REFERENCE_PRECISION,
+    decimal_block_objective_reference,
 )
 from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
@@ -726,8 +731,14 @@ def assemble_implicit_euler_newton_system(
     gravity: np.ndarray | None = None,
     options: ImplicitEulerOptions | None = None,
     increment: np.ndarray | None = None,
-) -> dict[str, np.ndarray | float]:
-    """Assemble one nonlinear Newton system; intended for reference/export tests."""
+    include_decimal_objective_reference: bool = False,
+) -> dict[str, np.ndarray | float | str]:
+    """Assemble one nonlinear Newton system; intended for reference/export tests.
+
+    The optional Decimal reference independently recomputes the block-banded
+    quadratic arithmetic from the assembled binary64 coefficients. It is a
+    diagnostic oracle, not part of the nonlinear solver's production path.
+    """
     solver_options = ImplicitEulerOptions() if options is None else options
     solver_options.validate()
     if not np.isfinite(dt) or dt <= 0.0:
@@ -761,10 +772,56 @@ def assemble_implicit_euler_newton_system(
         if increment is None
         else np.asarray(increment, dtype=np.float64)
     )
-    return _assemble_newton_system(
+    system = _assemble_newton_system(
         rod, current, delta, dt, terms[1], terms[2], terms[3],
         solver_options, free_nodes
     )
+    if include_decimal_objective_reference:
+        reduced_diagonal, reduced_lower = _restrict_path_bands(
+            terms[1], terms[2], free_nodes
+        )
+        positions, rotations = _configuration_from_increment(
+            rod, current, delta, solver_options.rotation_chart_limit
+        )
+        segment_terms = rod.segment_energies(positions, rotations)
+        reference = decimal_block_objective_reference(
+            reduced_diagonal,
+            reduced_lower,
+            delta[free_nodes],
+            terms[3][free_nodes],
+            dt,
+            np.asarray(segment_terms["shear_stretch"], dtype=np.float64),
+            np.asarray(segment_terms["bend_twist"], dtype=np.float64),
+        )
+        with localcontext() as context:
+            context.prec = DECIMAL_REFERENCE_PRECISION
+            objective_error = abs(
+                Decimal.from_float(float(system["objective"]))
+                - reference["objective"]
+            )
+            fsum_error = abs(
+                Decimal.from_float(float(system["objective_fsum_reference"]))
+                - reference["objective"]
+            )
+        objective_error_float = float(objective_error)
+        fsum_error_float = float(fsum_error)
+        estimate = float(system["objective_roundoff_estimate"])
+        system.update({
+            "objective_decimal_reference": str(reference["objective"]),
+            "objective_decimal_inertial_term": str(reference["inertial_term"]),
+            "objective_decimal_rhs_term": str(reference["rhs_term"]),
+            "objective_decimal_elastic_term": str(reference["elastic_term"]),
+            "objective_decimal_abs_error": objective_error_float,
+            "objective_fsum_decimal_abs_error": fsum_error_float,
+            "objective_decimal_error_over_estimate": (
+                objective_error_float / estimate if estimate > 0.0 else None
+            ),
+            "objective_fsum_decimal_error_over_estimate": (
+                fsum_error_float / estimate if estimate > 0.0 else None
+            ),
+            "objective_decimal_reference_precision": DECIMAL_REFERENCE_PRECISION,
+        })
+    return system
 
 
 def implicit_euler_step(

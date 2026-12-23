@@ -1,7 +1,11 @@
 import unittest
+from decimal import Decimal
 
 import numpy as np
 
+from experiments.strand_dynamics.cosserat_objective_reference import (
+    decimal_block_objective_reference,
+)
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
@@ -1063,6 +1067,36 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
 
 
 class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
+    def test_decimal_reference_recomputes_symmetric_block_tridiagonal_objective(self):
+        diagonal = np.array((((2.0, 0.0), (0.0, 3.0)), ((5.0, 0.0), (0.0, 7.0))))
+        lower = np.array((((11.0, 13.0), (17.0, 19.0)),))
+        increment = np.array(((1.0, 2.0), (3.0, 4.0)))
+        rhs = np.array(((1.0, 2.0), (3.0, 4.0)))
+        reference = decimal_block_objective_reference(
+            diagonal, lower, increment, rhs, 0.5,
+            np.array((2.0, 3.0)), np.array((4.0,)),
+        )
+        self.assertEqual(reference['inertial_term'], Decimal('416.5'))
+        self.assertEqual(reference['rhs_term'], Decimal('-30'))
+        self.assertEqual(reference['elastic_term'], Decimal('2.25'))
+        self.assertEqual(reference['objective'], Decimal('388.75'))
+
+    def test_decimal_reference_detects_float64_product_rounding(self):
+        diagonal = np.array((((0.1,),),))
+        lower = np.empty((0, 1, 1), dtype=np.float64)
+        increment = np.array(((0.1,),))
+        rhs = np.zeros((1, 1), dtype=np.float64)
+        reference = decimal_block_objective_reference(
+            diagonal, lower, increment, rhs, 1.0,
+            np.zeros(0), np.zeros(0),
+        )
+        inertial_product = diagonal[0, 0, 0] * increment[0, 0]
+        float64_objective = 0.5 * np.sum(increment * np.array(((inertial_product,),)))
+        product_and_sum_error = abs(
+            Decimal.from_float(float(float64_objective)) - reference['objective']
+        )
+        self.assertGreater(product_and_sum_error, Decimal(0))
+
     def test_operation_count_estimate_covers_fsum_accumulation_difference(self):
         cases = (
             (3, False, 1.0, 2e-4, 1.0 / 120.0, 0.2, 0.0),
@@ -1109,6 +1143,7 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                     gravity=np.array((0.0, 0.0, -9.81)),
                     options=ImplicitEulerOptions(),
                     increment=increment,
+                    include_decimal_objective_reference=True,
                 )
                 objective = float(system["objective"])
                 reference = float(system["objective_fsum_reference"])
@@ -1116,9 +1151,16 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                     system["objective_accumulation_abs_error"]
                 )
                 estimate = float(system["objective_roundoff_estimate"])
+                decimal_reference = float(system["objective_decimal_reference"])
+                decimal_error = float(system["objective_decimal_abs_error"])
+                fsum_decimal_error = float(system["objective_fsum_decimal_abs_error"])
                 self.assertTrue(np.isfinite(reference))
                 self.assertTrue(np.isfinite(accumulation_error))
                 self.assertTrue(np.isfinite(estimate))
+                self.assertTrue(np.isfinite(decimal_reference))
+                self.assertTrue(np.isfinite(decimal_error))
+                self.assertTrue(np.isfinite(fsum_decimal_error))
+                self.assertEqual(system["objective_decimal_reference_precision"], 120)
                 self.assertGreaterEqual(accumulation_error, 0.0)
                 self.assertGreaterEqual(estimate, 0.0)
                 self.assertEqual(
@@ -1127,6 +1169,12 @@ class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
                 self.assertLessEqual(
                     accumulation_error,
                     estimate + 8.0 * np.spacing(max(abs(objective), abs(reference), 1e-300)),
+                )
+                self.assertLessEqual(
+                    decimal_error,
+                    estimate + 8.0 * np.spacing(
+                        max(abs(objective), abs(decimal_reference), 1e-300)
+                    ),
                 )
 
 
