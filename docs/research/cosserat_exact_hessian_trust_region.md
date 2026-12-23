@@ -219,6 +219,13 @@ decrease under identical initial states and physical parameters. A larger
 budget is diagnostic only: it is not a convergence fix, and failure or
 rollback remains an explicit outcome.
 
+The follow-up artifact labels the inner-solve diagnostic explicitly:
+Gauss--Newton and exact Newton report the recomputed linear-system relative
+residual, whereas the dense trust-region reference reports the normalized
+KKT stationarity residual of its quadratic subproblem. These quantities are
+not interchangeable and are not combined under a generic "linear residual"
+claim. The nonlinear residual remains the common outer convergence metric.
+
 The already-recorded 30-iteration comparison gives an additional reason for
 the budget study: residual-merit trust region did not converge in any of the
 six cases, but its terminal residual was lower than objective-merit radius
