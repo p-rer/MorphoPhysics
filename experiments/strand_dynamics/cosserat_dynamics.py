@@ -602,7 +602,9 @@ def _assemble_newton_system(
     rhs_base: np.ndarray,
     options: ImplicitEulerOptions,
     free_nodes: np.ndarray,
-) -> dict[str, np.ndarray | float]:
+    *,
+    include_decimal_objective_reference: bool = False,
+) -> dict[str, np.ndarray | float | str]:
     fixed_nodes = np.setdiff1d(np.arange(len(state.positions)), free_nodes, assume_unique=True)
     if fixed_nodes.size and not np.allclose(increment[fixed_nodes], 0.0, atol=1e-14, rtol=0.0):
         raise ValueError("fixed-node increments must be zero")
@@ -699,7 +701,7 @@ def _assemble_newton_system(
         inertial_component_norm,
         np.finfo(np.float64).tiny,
     )
-    return {
+    result: dict[str, np.ndarray | float | str] = {
         "diagonal": diagonal,
         "lower": lower,
         "rhs": -residual,
@@ -720,6 +722,45 @@ def _assemble_newton_system(
         "residual_component_sum_norm": residual_component_sum_norm,
         "residual_cancellation_ratio": residual_cancellation_ratio,
     }
+    if include_decimal_objective_reference:
+        reference = decimal_block_objective_reference(
+            reduced_system_diagonal,
+            reduced_system_lower,
+            reduced_increment,
+            reduced_rhs_base,
+            dt,
+            shear_energy_terms,
+            curvature_energy_terms,
+        )
+        with localcontext() as context:
+            context.prec = DECIMAL_REFERENCE_PRECISION
+            objective_error = abs(
+                Decimal.from_float(objective) - reference["objective"]
+            )
+            fsum_error = abs(
+                Decimal.from_float(objective_fsum_reference)
+                - reference["objective"]
+            )
+        objective_error_float = float(objective_error)
+        fsum_error_float = float(fsum_error)
+        result.update({
+            "objective_decimal_reference": str(reference["objective"]),
+            "objective_decimal_inertial_term": str(reference["inertial_term"]),
+            "objective_decimal_rhs_term": str(reference["rhs_term"]),
+            "objective_decimal_elastic_term": str(reference["elastic_term"]),
+            "objective_decimal_abs_error": objective_error_float,
+            "objective_fsum_decimal_abs_error": fsum_error_float,
+            "objective_decimal_error_over_estimate": (
+                objective_error_float / objective_roundoff_estimate
+                if objective_roundoff_estimate > 0.0 else None
+            ),
+            "objective_fsum_decimal_error_over_estimate": (
+                fsum_error_float / objective_roundoff_estimate
+                if objective_roundoff_estimate > 0.0 else None
+            ),
+            "objective_decimal_reference_precision": DECIMAL_REFERENCE_PRECISION,
+        })
+    return result
 
 def assemble_implicit_euler_newton_system(
     rod: DiscreteCosseratRod,
@@ -772,56 +813,11 @@ def assemble_implicit_euler_newton_system(
         if increment is None
         else np.asarray(increment, dtype=np.float64)
     )
-    system = _assemble_newton_system(
+    return _assemble_newton_system(
         rod, current, delta, dt, terms[1], terms[2], terms[3],
-        solver_options, free_nodes
+        solver_options, free_nodes,
+        include_decimal_objective_reference=include_decimal_objective_reference,
     )
-    if include_decimal_objective_reference:
-        reduced_diagonal, reduced_lower = _restrict_path_bands(
-            terms[1], terms[2], free_nodes
-        )
-        positions, rotations = _configuration_from_increment(
-            rod, current, delta, solver_options.rotation_chart_limit
-        )
-        segment_terms = rod.segment_energies(positions, rotations)
-        reference = decimal_block_objective_reference(
-            reduced_diagonal,
-            reduced_lower,
-            delta[free_nodes],
-            terms[3][free_nodes],
-            dt,
-            np.asarray(segment_terms["shear_stretch"], dtype=np.float64),
-            np.asarray(segment_terms["bend_twist"], dtype=np.float64),
-        )
-        with localcontext() as context:
-            context.prec = DECIMAL_REFERENCE_PRECISION
-            objective_error = abs(
-                Decimal.from_float(float(system["objective"]))
-                - reference["objective"]
-            )
-            fsum_error = abs(
-                Decimal.from_float(float(system["objective_fsum_reference"]))
-                - reference["objective"]
-            )
-        objective_error_float = float(objective_error)
-        fsum_error_float = float(fsum_error)
-        estimate = float(system["objective_roundoff_estimate"])
-        system.update({
-            "objective_decimal_reference": str(reference["objective"]),
-            "objective_decimal_inertial_term": str(reference["inertial_term"]),
-            "objective_decimal_rhs_term": str(reference["rhs_term"]),
-            "objective_decimal_elastic_term": str(reference["elastic_term"]),
-            "objective_decimal_abs_error": objective_error_float,
-            "objective_fsum_decimal_abs_error": fsum_error_float,
-            "objective_decimal_error_over_estimate": (
-                objective_error_float / estimate if estimate > 0.0 else None
-            ),
-            "objective_fsum_decimal_error_over_estimate": (
-                fsum_error_float / estimate if estimate > 0.0 else None
-            ),
-            "objective_decimal_reference_precision": DECIMAL_REFERENCE_PRECISION,
-        })
-    return system
 
 
 def implicit_euler_step(
@@ -833,8 +829,13 @@ def implicit_euler_step(
     external_force: np.ndarray | None = None,
     gravity: np.ndarray | None = None,
     options: ImplicitEulerOptions | None = None,
+    include_decimal_objective_reference: bool = False,
 ) -> RodStepResult:
-    """One transactional backward-Euler step with SO(3) increments and GN Newton."""
+    """One transactional backward-Euler step with SO(3) increments and GN Newton.
+
+    The optional Decimal objective diagnostics are intended for research
+    validation and do not alter solver acceptance or state updates.
+    """
     solver_options = ImplicitEulerOptions() if options is None else options
     solver_options.validate()
     if not np.isfinite(dt) or dt <= 0.0:
@@ -881,7 +882,8 @@ def implicit_euler_step(
         try:
             system = _assemble_newton_system(
                 rod, current, increment, dt, system_diagonal, system_lower,
-                rhs_base, solver_options, free_nodes
+                rhs_base, solver_options, free_nodes,
+                include_decimal_objective_reference=include_decimal_objective_reference,
             )
         except (ValueError, FloatingPointError, np.linalg.LinAlgError) as error:
             status = f"assembly_failed: {error}"
@@ -990,6 +992,7 @@ def implicit_euler_step(
         acceptance_mode: str | None = None
         roundoff_fallback_used = False
         for _ in range(solver_options.max_line_search_iterations):
+            candidate_system: dict[str, np.ndarray | float | str] | None = None
             line_search_trials += 1
             line_search_trials_this_iteration += 1
             last_step_length = step_length
@@ -1032,6 +1035,7 @@ def implicit_euler_step(
                     candidate_system = _assemble_newton_system(
                         rod, current, candidate, dt, system_diagonal, system_lower,
                         rhs_base, solver_options, free_nodes,
+                        include_decimal_objective_reference=include_decimal_objective_reference,
                     )
                     candidate_objective = float(candidate_system["objective"])
                     last_candidate_objective = candidate_objective
@@ -1163,6 +1167,33 @@ def implicit_euler_step(
                 float(system["objective_accumulation_abs_error"])
                 / float(system["objective_roundoff_estimate"])
                 if float(system["objective_roundoff_estimate"]) > 0.0 else None
+            ),
+            "objective_decimal_reference": system.get("objective_decimal_reference"),
+            "objective_decimal_abs_error": system.get("objective_decimal_abs_error"),
+            "objective_decimal_error_over_estimate": system.get(
+                "objective_decimal_error_over_estimate"
+            ),
+            "objective_fsum_decimal_abs_error": system.get(
+                "objective_fsum_decimal_abs_error"
+            ),
+            "objective_fsum_decimal_error_over_estimate": system.get(
+                "objective_fsum_decimal_error_over_estimate"
+            ),
+            "candidate_objective_decimal_reference": (
+                candidate_system.get("objective_decimal_reference")
+                if candidate_system is not None else None
+            ),
+            "candidate_objective_decimal_abs_error": (
+                candidate_system.get("objective_decimal_abs_error")
+                if candidate_system is not None else None
+            ),
+            "candidate_objective_decimal_error_over_estimate": (
+                candidate_system.get("objective_decimal_error_over_estimate")
+                if candidate_system is not None else None
+            ),
+            "candidate_objective_fsum_decimal_abs_error": (
+                candidate_system.get("objective_fsum_decimal_abs_error")
+                if candidate_system is not None else None
             ),
             "predicted_reduction_over_objective_roundoff_estimate": (
                 predicted_reduction / float(system["objective_roundoff_estimate"])
