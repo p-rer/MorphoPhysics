@@ -821,9 +821,9 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
             # stiffness-to-mass 2e7 case. Use a fixed selection rule so the
             # longer-budget follow-up is reproducible and not hand-picked.
             focused_radii = (0.005, 0.0075, 0.01, 0.0125, 0.015, 0.02)
-            focused_budget = 100
+            focused_initial_budget = 100
             focused_options = ImplicitEulerOptions(
-                max_iterations=focused_budget,
+                max_iterations=focused_initial_budget,
                 relative_tolerance=options.relative_tolerance,
                 absolute_tolerance=options.absolute_tolerance,
                 fixed_nodes=options.fixed_nodes,
@@ -888,7 +888,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                     "dt": dt,
                 },
                 "radius_grid": list(focused_radii),
-                "initial_budget": focused_budget,
+                "initial_budget": focused_initial_budget,
                 "selection_rule": (
                     "For each merit mode, select the two initial radii with "
                     "the smallest raw final nonlinear residual at budget 100; "
