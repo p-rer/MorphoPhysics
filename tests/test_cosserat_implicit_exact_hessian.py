@@ -12,6 +12,7 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodMassProperties,
     assemble_implicit_euler_newton_system,
     implicit_euler_step,
+    so3_left_jacobian,
 )
 from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
     _rotation_chart_curvature,
@@ -29,7 +30,6 @@ from experiments.strand_dynamics.cosserat_rod import (
 from experiments.strand_dynamics.cosserat_discrete_momentum import (
     so3_left_jacobian_directional_derivative,
 )
-from experiments.strand_dynamics.cosserat_dynamics import so3_left_jacobian
 from experiments.strand_dynamics.cosserat_quadratic_trust_region import (
     solve_quadratic_trust_region,
 )
