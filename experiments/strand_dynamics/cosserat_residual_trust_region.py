@@ -140,8 +140,9 @@ def solve_residual_trust_region(
         raise FloatingPointError("trust-region solve produced non-finite diagnostics")
     if step_norm > radius * (1.0 + 10.0 * relative_tolerance):
         raise FloatingPointError("trust-region step exceeds the requested radius")
-    if predicted_reduction < -100.0 * np.finfo(np.float64).eps * max(
-        1.0, float(np.dot(vector, vector))
+    residual_squared = float(np.dot(vector, vector))
+    if predicted_reduction < (
+        -100.0 * np.finfo(np.float64).eps * residual_squared
     ):
         raise FloatingPointError("trust-region model predicted an increase")
 
