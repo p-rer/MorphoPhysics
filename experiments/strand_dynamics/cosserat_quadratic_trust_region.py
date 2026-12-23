@@ -7,18 +7,18 @@ import numpy as np
 
 class _TrustRegionMultiplierResolutionError(FloatingPointError):
     def __init__(
-        self, *, iterations: int, lower: float, upper: float,
+        self, *, iterations: int, lower_shift: float, upper_shift: float,
         radius_gap: float, radius: float,
     ) -> None:
         self.iterations = iterations
-        self.lower = lower
-        self.upper = upper
+        self.lower_shift = lower_shift
+        self.upper_shift = upper_shift
         self.radius_gap = radius_gap
         self.radius = radius
         super().__init__(
-            "trust-region multiplier reached floating-point resolution "
-            f"(iterations={iterations}, lower={lower:.17g}, "
-            f"upper={upper:.17g}, radius_gap={radius_gap:.6e}, "
+            "trust-region multiplier shift reached floating-point resolution "
+            f"(iterations={iterations}, lower_shift={lower_shift:.17g}, "
+            f"upper_shift={upper_shift:.17g}, radius_gap={radius_gap:.6e}, "
             f"relative_radius_gap={radius_gap / radius:.6e})"
         )
 
@@ -358,8 +358,8 @@ def _boundary_solution(
                 break
             raise _TrustRegionMultiplierResolutionError(
                 iterations=iterations,
-                lower=lower_shift,
-                upper=upper_shift,
+                lower_shift=lower_shift,
+                upper_shift=upper_shift,
                 radius_gap=endpoint_gap,
                 radius=radius,
             )
