@@ -173,3 +173,20 @@ A cancellation regression uses the matrix [[1,-1],[-1,1]] and increment
 (1,1): A delta is exactly zero, but the absolute product envelope is 2. The
 updated estimator must now be checked against the same Decimal configurations
 and the targeted nonlinear candidate history before it can be accepted.
+
+
+The revised targeted smoke completed all five requested steps (maximum 15
+Newton iterations in step 1; 6 in each later step) with 18 residual-merit
+fallback acceptances and no rollback. Across the current and candidate
+iterates, the maximum observed Decimal-error/estimate ratio was
+\(2.01\times10^{-4}\); the maximum math.fsum ratio was
+\(3.46\times10^{-4}\). The estimate therefore covered all measured
+arithmetic discrepancies in this target case by a large margin. This is
+conservative, not a formal guarantee: the 128-operation-per-segment
+constitutive-energy allowance remains empirical, and the full six-case
+matrix has not yet been rerun with the revised estimator.
+
+The targeted smoke now asserts that all recorded current/candidate Decimal
+and math.fsum error ratios remain at most one (with a small comparison
+tolerance), so a future regression in this case fails CI rather than merely
+appearing in an artifact.
