@@ -46,7 +46,7 @@ def solve_quadratic_trust_region(
     if not isinstance(max_iterations, int) or max_iterations < 1:
         raise ValueError("max_iterations must be a positive integer")
 
-    scale = max(1.0, float(np.linalg.norm(matrix, ord=2)))
+    scale = max(float(np.linalg.norm(matrix, ord=2)), np.finfo(np.float64).tiny)
     asymmetry = float(np.linalg.norm(matrix - matrix.T, ord=2))
     if asymmetry > 100.0 * np.finfo(np.float64).eps * scale:
         raise ValueError("hessian must be symmetric to numerical precision")
@@ -89,7 +89,7 @@ def solve_quadratic_trust_region(
         regular_norm = float(np.linalg.norm(regular_step))
         null_gradient_tolerance = (
             100.0 * np.finfo(np.float64).eps
-            * max(1.0, float(np.linalg.norm(vector)))
+            * max(float(np.linalg.norm(vector)), np.finfo(np.float64).tiny)
         )
         if null_gradient_norm <= null_gradient_tolerance and regular_norm <= radius:
             remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
@@ -129,8 +129,13 @@ def solve_quadratic_trust_region(
         multiplier, predicted_reduction, step_norm, stationarity_norm
     )):
         raise FloatingPointError("trust-region solve produced non-finite diagnostics")
-    if predicted_reduction < -100.0 * np.finfo(np.float64).eps * max(
-        1.0, abs(float(np.dot(vector, step)))
+    model_term_scale = (
+        abs(float(np.dot(vector, step)))
+        + 0.5 * abs(float(step @ symmetric @ step))
+    )
+    if predicted_reduction < (
+        -100.0 * np.finfo(np.float64).eps
+        * max(model_term_scale, np.finfo(np.float64).tiny)
     ):
         raise FloatingPointError("trust-region model predicted an increase")
 
@@ -157,15 +162,18 @@ def _boundary_solution(
     max_iterations: int,
 ) -> tuple[np.ndarray, float, int]:
     shifted = eigenvalues + lower_multiplier
-    denominator_tolerance = 100.0 * np.finfo(np.float64).eps * max(
-        1.0, float(np.max(np.abs(eigenvalues))), abs(lower_multiplier)
+    operator_scale = max(
+        float(np.max(np.abs(eigenvalues))),
+        abs(lower_multiplier),
+        np.finfo(np.float64).tiny,
     )
-    active = shifted > denominator_tolerance
-    if np.any((~active) & (np.abs(projected_gradient) > denominator_tolerance)):
-        lower = lower_multiplier
-    else:
-        lower = lower_multiplier
-    upper = lower + max(1.0, abs(lower) * 0.5)
+    denominator_tolerance = 100.0 * np.finfo(np.float64).eps * operator_scale
+    lower = lower_multiplier
+    upper = lower + max(
+        operator_scale,
+        float(np.linalg.norm(projected_gradient)) / radius,
+        np.finfo(np.float64).tiny,
+    )
     def coordinates(value: float) -> np.ndarray:
         denominator = eigenvalues + value
         return -projected_gradient / denominator
