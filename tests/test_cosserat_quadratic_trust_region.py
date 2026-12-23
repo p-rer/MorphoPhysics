@@ -90,7 +90,11 @@ class CosseratQuadraticTrustRegionTests(unittest.TestCase):
         self.assertAlmostEqual(
             result.multiplier_shift, unresolved_increment, delta=2e-15
         )
-        self.assertAlmostEqual(result.multiplier, lower_multiplier, places=3)
+        self.assertAlmostEqual(
+            result.multiplier,
+            lower_multiplier + unresolved_increment,
+            delta=multiplier_spacing,
+        )
         self.assertAlmostEqual(result.step_norm, radius, delta=2e-14)
         self.assertLess(result.step[0], 0.0)
         self._assert_kkt(hessian, gradient, radius, result)
