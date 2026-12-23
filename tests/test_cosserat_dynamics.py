@@ -11,6 +11,8 @@ from experiments.strand_dynamics.cosserat_dynamics import (
     RodDynamicState,
     _assemble_gauss_newton_bands,
     _mass_blocks,
+    _objective_component_absolute_sums,
+    _objective_evaluation_operation_count,
     _block_tridiagonal_spectral_condition,
     assemble_implicit_euler_newton_system,
     block_tridiagonal_matvec,
@@ -1067,6 +1069,49 @@ class VariableDensityMassQuadratureTests(unittest.TestCase):
 
 
 class CosseratObjectiveAccumulationReferenceTests(unittest.TestCase):
+    def test_objective_absolute_sum_retains_cancelled_block_matvec_products(self):
+        diagonal = np.array((((1.0,),), ((1.0,),)))
+        lower = np.array((((-1.0,),),))
+        increment = np.ones((2, 1), dtype=np.float64)
+        rhs = np.zeros((2, 1), dtype=np.float64)
+        inertial_product = block_tridiagonal_matvec(diagonal, lower, increment)
+        old_cancelled_sum = 0.5 * float(
+            np.sum(np.abs(increment * inertial_product))
+        )
+        total, inertial, rhs_sum, elastic = _objective_component_absolute_sums(
+            diagonal, lower, increment, rhs, 0.1,
+            np.zeros(0), np.zeros(0),
+        )
+        self.assertEqual(old_cancelled_sum, 0.0)
+        self.assertEqual(inertial, 2.0)
+        self.assertEqual(rhs_sum, 0.0)
+        self.assertEqual(elastic, 0.0)
+        self.assertGreater(total, inertial)
+
+    def test_objective_operation_count_includes_block_matvec_work(self):
+        total, matvec, dot, energy = _objective_evaluation_operation_count(
+            node_count=2,
+            block_size=1,
+            shear_term_count=1,
+            curvature_term_count=1,
+            element_energy_operation_allowance=0,
+        )
+        self.assertEqual(matvec, 6)
+        self.assertEqual(dot, 6)
+        self.assertEqual(energy, 1)
+        self.assertEqual(total, 18)
+        total, matvec, dot, energy = _objective_evaluation_operation_count(
+            node_count=2,
+            block_size=2,
+            shear_term_count=0,
+            curvature_term_count=0,
+            element_energy_operation_allowance=0,
+        )
+        self.assertEqual(matvec, 28)
+        self.assertEqual(dot, 14)
+        self.assertEqual(energy, 0)
+        self.assertEqual(total, 47)
+
     def test_decimal_reference_recomputes_symmetric_block_tridiagonal_objective(self):
         diagonal = np.array((((2.0, 0.0), (0.0, 3.0)), ((5.0, 0.0), (0.0, 7.0))))
         lower = np.array((((11.0, 13.0), (17.0, 19.0)),))

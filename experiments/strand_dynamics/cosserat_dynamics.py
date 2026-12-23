@@ -592,6 +592,101 @@ def _restrict_path_bands(
             reduced_lower[index] = lower[left]
     return reduced_diagonal, reduced_lower
 
+
+def _objective_component_absolute_sums(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+    increment: np.ndarray,
+    rhs_base: np.ndarray,
+    dt: float,
+    shear_energy_terms: np.ndarray,
+    curvature_energy_terms: np.ndarray,
+) -> tuple[float, float, float, float]:
+    """Return absolute component sums before cancellation in the block matvec."""
+    blocks = np.asarray(diagonal, dtype=np.float64)
+    off_diagonal = np.asarray(lower, dtype=np.float64)
+    delta = np.asarray(increment, dtype=np.float64)
+    rhs = np.asarray(rhs_base, dtype=np.float64)
+    shear = np.asarray(shear_energy_terms, dtype=np.float64).reshape(-1)
+    curvature = np.asarray(curvature_energy_terms, dtype=np.float64).reshape(-1)
+    node_count, block_size, _ = blocks.shape
+
+    inertial_rows = []
+    for node in range(node_count):
+        for row in range(block_size):
+            products = [
+                abs(float(blocks[node, row, column]))
+                * abs(float(delta[node, column]))
+                for column in range(block_size)
+            ]
+            if node > 0:
+                products.extend(
+                    abs(float(off_diagonal[node - 1, row, column]))
+                    * abs(float(delta[node - 1, column]))
+                    for column in range(block_size)
+                )
+            if node + 1 < node_count:
+                products.extend(
+                    abs(float(off_diagonal[node, column, row]))
+                    * abs(float(delta[node + 1, column]))
+                    for column in range(block_size)
+                )
+            inertial_rows.append(
+                0.5 * abs(float(delta[node, row])) * math.fsum(products)
+            )
+    inertial_abs_sum = math.fsum(inertial_rows)
+    rhs_abs_sum = math.fsum(
+        abs(float(delta[node, component]) * float(rhs[node, component]))
+        for node in range(node_count)
+        for component in range(block_size)
+    )
+    elastic_abs_sum = (dt * dt) * math.fsum(
+        abs(float(value)) for value in (*shear, *curvature)
+    )
+    total = math.fsum((inertial_abs_sum, rhs_abs_sum, elastic_abs_sum))
+    # The positive-product envelope itself is evaluated in binary64. Inflate
+    # it slightly before applying the operation-count gamma estimate.
+    if total > 0.0:
+        total = math.nextafter(
+            total * (1.0 + 2.0 * np.finfo(np.float64).eps),
+            math.inf,
+        )
+    return total, inertial_abs_sum, rhs_abs_sum, elastic_abs_sum
+
+
+def _objective_evaluation_operation_count(
+    node_count: int,
+    block_size: int,
+    shear_term_count: int,
+    curvature_term_count: int,
+    element_energy_operation_allowance: int,
+) -> tuple[int, int, int, int]:
+    """Count block-matvec, dot-product, energy-sum, and combination operations."""
+    diagonal_matvec_ops = (
+        node_count * block_size * (2 * block_size - 1)
+    )
+    off_diagonal_matvec_ops = (
+        4 * max(node_count - 1, 0) * block_size * block_size
+    )
+    matvec_ops = diagonal_matvec_ops + off_diagonal_matvec_ops
+    degree_count = node_count * block_size
+    dot_product_ops = 2 * max(2 * degree_count - 1, 0)
+    energy_sum_ops = (
+        max(shear_term_count - 1, 0)
+        + max(curvature_term_count - 1, 0)
+        + int(shear_term_count > 0 and curvature_term_count > 0)
+    )
+    objective_combination_ops = 5
+    total = (
+        matvec_ops
+        + dot_product_ops
+        + energy_sum_ops
+        + objective_combination_ops
+        + element_energy_operation_allowance
+    )
+    return total, matvec_ops, dot_product_ops, energy_sum_ops
+
+
 def _assemble_newton_system(
     rod: DiscreteCosseratRod,
     state: RodDynamicState,
@@ -604,7 +699,7 @@ def _assemble_newton_system(
     free_nodes: np.ndarray,
     *,
     include_decimal_objective_reference: bool = False,
-) -> dict[str, np.ndarray | float | str | None]:
+) -> dict[str, np.ndarray | float | int | str | None]:
     fixed_nodes = np.setdiff1d(np.arange(len(state.positions)), free_nodes, assume_unique=True)
     if fixed_nodes.size and not np.allclose(increment[fixed_nodes], 0.0, atol=1e-14, rtol=0.0):
         raise ValueError("fixed-node increments must be zero")
@@ -671,13 +766,34 @@ def _assemble_newton_system(
     objective_accumulation_abs_error = abs(
         objective - objective_fsum_reference
     )
-    objective_component_abs_sum = (
-        0.5 * float(np.sum(np.abs(reduced_increment * inertial_product)))
-        + float(np.sum(np.abs(reduced_increment * reduced_rhs_base)))
-        + abs(elastic_objective_term)
+    (
+        objective_component_abs_sum,
+        objective_inertial_component_abs_sum,
+        objective_rhs_component_abs_sum,
+        objective_elastic_component_abs_sum,
+    ) = _objective_component_absolute_sums(
+        reduced_system_diagonal,
+        reduced_system_lower,
+        reduced_increment,
+        reduced_rhs_base,
+        dt,
+        shear_energy_terms,
+        curvature_energy_terms,
     )
-    objective_operation_count = (
-        2 * reduced_increment.size + 128 * len(rod.rest_lengths) + 3
+    # Retain the prior empirical allowance for per-segment constitutive energy
+    # evaluation; the Decimal oracle does not independently reevaluate it.
+    element_energy_operation_allowance = 128 * len(rod.rest_lengths)
+    (
+        objective_operation_count,
+        objective_matvec_operation_count,
+        objective_dot_operation_count,
+        objective_energy_sum_operation_count,
+    ) = _objective_evaluation_operation_count(
+        len(reduced_increment),
+        reduced_increment.shape[1],
+        len(shear_energy_terms),
+        len(curvature_energy_terms),
+        element_energy_operation_allowance,
     )
     objective_operation_error = objective_operation_count * np.finfo(np.float64).eps
     objective_roundoff_estimate = (
@@ -701,7 +817,7 @@ def _assemble_newton_system(
         inertial_component_norm,
         np.finfo(np.float64).tiny,
     )
-    result: dict[str, np.ndarray | float | str | None] = {
+    result: dict[str, np.ndarray | float | int | str | None] = {
         "diagonal": diagonal,
         "lower": lower,
         "rhs": -residual,
@@ -713,6 +829,14 @@ def _assemble_newton_system(
         "objective_fsum_reference": objective_fsum_reference,
         "objective_accumulation_abs_error": objective_accumulation_abs_error,
         "objective_component_abs_sum": objective_component_abs_sum,
+        "objective_inertial_component_abs_sum": objective_inertial_component_abs_sum,
+        "objective_rhs_component_abs_sum": objective_rhs_component_abs_sum,
+        "objective_elastic_component_abs_sum": objective_elastic_component_abs_sum,
+        "objective_operation_count": objective_operation_count,
+        "objective_matvec_operation_count": objective_matvec_operation_count,
+        "objective_dot_operation_count": objective_dot_operation_count,
+        "objective_energy_sum_operation_count": objective_energy_sum_operation_count,
+        "objective_element_energy_operation_allowance": element_energy_operation_allowance,
         "objective_roundoff_estimate": objective_roundoff_estimate,
         "scale": scale,
         "relative_residual": residual_norm / scale,
@@ -773,7 +897,7 @@ def assemble_implicit_euler_newton_system(
     options: ImplicitEulerOptions | None = None,
     increment: np.ndarray | None = None,
     include_decimal_objective_reference: bool = False,
-) -> dict[str, np.ndarray | float | str | None]:
+) -> dict[str, np.ndarray | float | int | str | None]:
     """Assemble one nonlinear Newton system; intended for reference/export tests.
 
     The optional Decimal reference independently recomputes the block-banded
@@ -915,6 +1039,27 @@ def implicit_euler_step(
                 "objective_fsum_decimal_error_over_estimate": system.get(
                     "objective_fsum_decimal_error_over_estimate"
                 ),
+                "objective_component_abs_sum": system["objective_component_abs_sum"],
+                "objective_inertial_component_abs_sum": system[
+                    "objective_inertial_component_abs_sum"
+                ],
+                "objective_rhs_component_abs_sum": system[
+                    "objective_rhs_component_abs_sum"
+                ],
+                "objective_elastic_component_abs_sum": system[
+                    "objective_elastic_component_abs_sum"
+                ],
+                "objective_operation_count": system["objective_operation_count"],
+                "objective_matvec_operation_count": system[
+                    "objective_matvec_operation_count"
+                ],
+                "objective_dot_operation_count": system["objective_dot_operation_count"],
+                "objective_energy_sum_operation_count": system[
+                    "objective_energy_sum_operation_count"
+                ],
+                "objective_element_energy_operation_allowance": system[
+                    "objective_element_energy_operation_allowance"
+                ],
             })
             status = "converged"
             iterations = iteration
@@ -937,6 +1082,27 @@ def implicit_euler_step(
                 "objective_fsum_decimal_error_over_estimate": system.get(
                     "objective_fsum_decimal_error_over_estimate"
                 ),
+                "objective_component_abs_sum": system["objective_component_abs_sum"],
+                "objective_inertial_component_abs_sum": system[
+                    "objective_inertial_component_abs_sum"
+                ],
+                "objective_rhs_component_abs_sum": system[
+                    "objective_rhs_component_abs_sum"
+                ],
+                "objective_elastic_component_abs_sum": system[
+                    "objective_elastic_component_abs_sum"
+                ],
+                "objective_operation_count": system["objective_operation_count"],
+                "objective_matvec_operation_count": system[
+                    "objective_matvec_operation_count"
+                ],
+                "objective_dot_operation_count": system["objective_dot_operation_count"],
+                "objective_energy_sum_operation_count": system[
+                    "objective_energy_sum_operation_count"
+                ],
+                "objective_element_energy_operation_allowance": system[
+                    "objective_element_energy_operation_allowance"
+                ],
             })
             status = "nonlinear_iteration_limit"
             iterations = iteration
@@ -966,6 +1132,27 @@ def implicit_euler_step(
                 "objective_fsum_decimal_error_over_estimate": system.get(
                     "objective_fsum_decimal_error_over_estimate"
                 ),
+                "objective_component_abs_sum": system["objective_component_abs_sum"],
+                "objective_inertial_component_abs_sum": system[
+                    "objective_inertial_component_abs_sum"
+                ],
+                "objective_rhs_component_abs_sum": system[
+                    "objective_rhs_component_abs_sum"
+                ],
+                "objective_elastic_component_abs_sum": system[
+                    "objective_elastic_component_abs_sum"
+                ],
+                "objective_operation_count": system["objective_operation_count"],
+                "objective_matvec_operation_count": system[
+                    "objective_matvec_operation_count"
+                ],
+                "objective_dot_operation_count": system["objective_dot_operation_count"],
+                "objective_energy_sum_operation_count": system[
+                    "objective_energy_sum_operation_count"
+                ],
+                "objective_element_energy_operation_allowance": system[
+                    "objective_element_energy_operation_allowance"
+                ],
             })
             status = f"linear_solve_failed: {error}"
             iterations = iteration
@@ -990,6 +1177,27 @@ def implicit_euler_step(
                 "objective_fsum_decimal_error_over_estimate": system.get(
                     "objective_fsum_decimal_error_over_estimate"
                 ),
+                "objective_component_abs_sum": system["objective_component_abs_sum"],
+                "objective_inertial_component_abs_sum": system[
+                    "objective_inertial_component_abs_sum"
+                ],
+                "objective_rhs_component_abs_sum": system[
+                    "objective_rhs_component_abs_sum"
+                ],
+                "objective_elastic_component_abs_sum": system[
+                    "objective_elastic_component_abs_sum"
+                ],
+                "objective_operation_count": system["objective_operation_count"],
+                "objective_matvec_operation_count": system[
+                    "objective_matvec_operation_count"
+                ],
+                "objective_dot_operation_count": system["objective_dot_operation_count"],
+                "objective_energy_sum_operation_count": system[
+                    "objective_energy_sum_operation_count"
+                ],
+                "objective_element_energy_operation_allowance": system[
+                    "objective_element_energy_operation_allowance"
+                ],
             })
             status = "linear_true_residual_failed"
             iterations = iteration
@@ -1019,6 +1227,27 @@ def implicit_euler_step(
                 "objective_fsum_decimal_error_over_estimate": system.get(
                     "objective_fsum_decimal_error_over_estimate"
                 ),
+                "objective_component_abs_sum": system["objective_component_abs_sum"],
+                "objective_inertial_component_abs_sum": system[
+                    "objective_inertial_component_abs_sum"
+                ],
+                "objective_rhs_component_abs_sum": system[
+                    "objective_rhs_component_abs_sum"
+                ],
+                "objective_elastic_component_abs_sum": system[
+                    "objective_elastic_component_abs_sum"
+                ],
+                "objective_operation_count": system["objective_operation_count"],
+                "objective_matvec_operation_count": system[
+                    "objective_matvec_operation_count"
+                ],
+                "objective_dot_operation_count": system["objective_dot_operation_count"],
+                "objective_energy_sum_operation_count": system[
+                    "objective_energy_sum_operation_count"
+                ],
+                "objective_element_energy_operation_allowance": system[
+                    "objective_element_energy_operation_allowance"
+                ],
             })
             status = "non_descent_newton_direction"
             iterations = iteration
@@ -1042,7 +1271,7 @@ def implicit_euler_step(
         acceptance_mode: str | None = None
         roundoff_fallback_used = False
         for _ in range(solver_options.max_line_search_iterations):
-            candidate_system: dict[str, np.ndarray | float | str | None] | None = None
+            candidate_system: dict[str, np.ndarray | float | int | str | None] | None = None
             line_search_trials += 1
             line_search_trials_this_iteration += 1
             last_step_length = step_length
@@ -1209,6 +1438,27 @@ def implicit_euler_step(
             "predicted_reduction": predicted_reduction,
             "objective_ulp": objective_ulp,
             "objective_roundoff_estimate": float(system["objective_roundoff_estimate"]),
+            "objective_component_abs_sum": float(system["objective_component_abs_sum"]),
+            "objective_inertial_component_abs_sum": float(
+                system["objective_inertial_component_abs_sum"]
+            ),
+            "objective_rhs_component_abs_sum": float(
+                system["objective_rhs_component_abs_sum"]
+            ),
+            "objective_elastic_component_abs_sum": float(
+                system["objective_elastic_component_abs_sum"]
+            ),
+            "objective_operation_count": int(system["objective_operation_count"]),
+            "objective_matvec_operation_count": int(
+                system["objective_matvec_operation_count"]
+            ),
+            "objective_dot_operation_count": int(system["objective_dot_operation_count"]),
+            "objective_energy_sum_operation_count": int(
+                system["objective_energy_sum_operation_count"]
+            ),
+            "objective_element_energy_operation_allowance": int(
+                system["objective_element_energy_operation_allowance"]
+            ),
             "objective_fsum_reference": float(system["objective_fsum_reference"]),
             "objective_accumulation_abs_error": float(
                 system["objective_accumulation_abs_error"]
@@ -1228,6 +1478,18 @@ def implicit_euler_step(
             ),
             "objective_fsum_decimal_error_over_estimate": system.get(
                 "objective_fsum_decimal_error_over_estimate"
+            ),
+            "candidate_objective_roundoff_estimate": (
+                candidate_system.get("objective_roundoff_estimate")
+                if candidate_system is not None else None
+            ),
+            "candidate_objective_component_abs_sum": (
+                candidate_system.get("objective_component_abs_sum")
+                if candidate_system is not None else None
+            ),
+            "candidate_objective_operation_count": (
+                candidate_system.get("objective_operation_count")
+                if candidate_system is not None else None
             ),
             "candidate_objective_decimal_reference": (
                 candidate_system.get("objective_decimal_reference")

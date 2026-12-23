@@ -69,7 +69,7 @@ The targeted six-case screen varies:
 - linear density gradient \(g=\pm0.5\);
 - final time 0.05 or 0.1 s, with fixed \(\Delta t=0.01\) s.
 
-Across the six cases at the earlier validated head, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps, including two accepted half-length fallback steps. This completion was not robust across subsequent hosted-runner executions. At the later Python 3.12.16 / NumPy 2.5.5 run, the same target case completed three of five steps and failed at step four with `line_search_failed`. The half-length candidate reduced the residual from (4.9815354\times10^{-9}) to (2.4102979\times10^{-9}), but its objective increase was (3.4278\times10^{-17}), exceeding the combined empirical objective-error estimate (2.1883\times10^{-17}) by a factor of about 1.57. The full-step residual was smaller still ((1.6108\times10^{-10})), but objective Armijo rejected that step. The solver rolled back to the last valid state. This is a residual/objective globalization conflict near stationarity, not evidence that the objective-error estimate should be enlarged. The backtracking correction remains a specific false-rejection remedy when the objective difference is within its estimated uncertainty; it does not guarantee completion of this trajectory or resolve broader convergence limitations.
+Across the six cases at the earlier validated head, 50 fallback acceptances were recorded. The total requested horizon comprised 40 steps; 8 steps completed. One helical/twisted case completed all five requested steps, including two accepted half-length fallback steps. This completion was not robust across subsequent hosted-runner executions. At the later Python 3.12.16 / NumPy 2.5.5 run, the same target case completed three of five steps and failed at step four with `line_search_failed`. The half-length candidate reduced the residual from (4.9815354\times10^{-9}) to (2.4102979\times10^{-9}), but its objective increase was (3.4278\times10^{-17}), exceeding the combined empirical objective-error estimate (2.1883\times10^{-17}) by a factor of about 1.57. The full-step residual was smaller still ((1.6108\times10^{-10})), but objective Armijo rejected that step. The solver rolled back to the last valid state. At that stage this was interpreted as a residual/objective globalization conflict near stationarity, and the available evidence did not isolate an error-estimator defect. The later independent Decimal study supersedes that interpretation: the old production-objective error estimate was undercovered, so the objective increase could not be judged reliably against the previous estimate. The backtracking correction alone was insufficient; the objective arithmetic estimate also required correction.
 
 ## Independent objective-arithmetic reference
 
@@ -112,18 +112,248 @@ In this mode, every current Newton iterate is evaluated against the Decimal
 reference, and every roundoff-limited line-search candidate is evaluated as
 well, whether the candidate is accepted or rejected. The iteration history
 records current/candidate Decimal discrepancies and their ratios to the
-corresponding operation-count estimates. The six-case multi-step residual-
-merit research matrix enables this mode and reports maximum current-iterate,
-candidate, and math.fsum error ratios. The default solver path leaves this
-diagnostic disabled. Those multi-step candidate measurements still require a
-completed full research-study execution; the bounded PR smoke intentionally
-does not run that extended matrix.
+corresponding operation-count estimates. The six-case multi-step residual-merit research matrix enables this mode and
+reports maximum current-iterate, candidate, and math.fsum error ratios. The
+default solver path leaves this diagnostic disabled. The full six-case matrix
+has now been executed with the revised estimator; its results and remaining
+nonlinear convergence failures are summarized below.
+
+The targeted five-node helical/twisted case isolated the previous estimator's
+undercoverage: the old Decimal-error/estimate ratio reached 3.8853 for a
+current iterate and 1.2473 for a roundoff-limited candidate. The old
+math.fsum-error ratio reached 3.8859, while the NumPy-versus-fsum scalar
+accumulation difference was only 6.78e-21. This showed that scalar reduction
+order alone was not the dominant error source.
+
+After replacing the cancellation-prone inertial component envelope with the
+row-wise absolute block-product sum and counting the block matvec work, the
+same target case completed all five requested steps. It recorded 18
+residual-merit fallback acceptances and no rollback. The maximum corrected
+Decimal-error/estimate ratios were 2.01e-4 for current iterates and 1.60e-4
+for candidates; the maximum math.fsum ratio was 3.46e-4. The revised estimate
+is conservative by roughly 5,000x on this case. This is an observed margin,
+not a formal guarantee, and the 128-operation-per-segment energy-evaluation
+allowance remains empirical. The full six-case matrix has since been rerun
+with the revised estimator; see the matrix results below.
 
 ## Remaining validation
 
-1. Execute and inspect the full multi-step fallback matrix with the per-iteration Decimal oracle enabled. Classify accepted and rejected candidate error ratios by geometry, stiffness/mass ratio, density gradient, and step length; verify whether the operation-count estimate covers these actual solver candidates.
-2. Expand the fallback matrix to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
-3. Investigate the five remaining iteration-limit failures using iteration histories, true residuals, and energy changes. Do not treat residual reduction alone as convergence.
+1. Classify the six-case globalization comparison, including the effects of trust-region initial radius and iteration budget. The initial comparison is complete; the focused high-stiffness case still needs a stopping-criterion and radius-floor diagnosis.
+2. Determine why the objective trust-region reaches the configured radius floor after the nonlinear residual is already small in some high-stiffness cases. Inspect predicted/actual reduction, residual contraction, radius update, and the exact stopping test before changing any threshold.
+3. Expand the fallback and globalization matrices to additional rest-curvature/twist families, velocity fields, density gradients, final times, and stiffness/mass ratios.
 4. Keep contact and self-contact excluded until contact-free rod validation is complete.
 
 The matrix is a targeted screening set, not a full factorial experiment. Its synthetic stiffness scales are numerical stress parameters, not calibrated material constants. The results do not imply a general convergence theorem or a formal floating-point error guarantee.
+
+
+## Objective roundoff estimator undercoverage (2026-12-23)
+
+The targeted five-node helical/twisted smoke case (stiffness scale 1e5, mass
+scale 2, density gradient +0.5, dt=0.01 s) enabled the per-iteration Decimal
+oracle. With the previous estimator, the maximum observed production-objective
+error divided by the estimate was 3.8853; the corresponding math.fsum error
+ratio was 3.8859. A roundoff-limited candidate reached 1.2473. The case
+completed three of five requested steps and then terminated with a recognized
+line-search failure.
+
+The NumPy-objective versus math.fsum accumulation difference at the terminal
+iteration was only 6.78e-21, while the production objective differed from the
+Decimal reference by 4.25e-17. Thus scalar reduction order alone cannot explain
+the observed discrepancy. The larger error is introduced before the final
+scalar reduction, in the block matrix-vector/product path and/or the elastic
+term arithmetic.
+
+Source inspection found two weaknesses in the prior estimate:
+
+1. Its inertial absolute-component sum used |delta_i (A delta)_i|. This can
+   collapse under cancellation inside a row of A delta, even when the sum of
+   absolute matrix products is large.
+2. Its operation count included the dot products and a per-element allowance,
+   but omitted the explicit diagonal/lower/upper block matrix-vector work and
+   undercounted the two dot-product reductions.
+
+The revised component envelope uses
+
+\[
+\frac12\sum_i |\delta_i|\sum_j |A_{ij}| |\delta_j|
+\]
+
+for the inertial quadratic contribution, with the RHS and per-edge elastic
+terms accumulated separately. The operation count now includes the actual
+block-tridiagonal matvec structure, both dot products, energy-term summation,
+the final scalar combination, and retains the existing 128-operation-per-
+segment energy-evaluation allowance. The latter remains empirical; this is
+not a formal bound for constitutive evaluation or arbitrary floating-point
+implementations.
+
+A cancellation regression uses the matrix [[1,-1],[-1,1]] and increment
+(1,1): A delta is exactly zero, but the absolute product envelope is 2. The
+updated estimator must now be checked against the same Decimal configurations
+and the targeted nonlinear candidate history before it can be accepted.
+
+
+The revised targeted smoke completed all five requested steps (maximum 15
+Newton iterations in step 1; 6 in each later step) with 18 residual-merit
+fallback acceptances and no rollback. Across the current and candidate
+iterates, the maximum observed Decimal-error/estimate ratio was
+\(2.01\times10^{-4}\); the maximum math.fsum ratio was
+\(3.46\times10^{-4}\). The estimate therefore covered all measured
+arithmetic discrepancies in this target case by a large margin. This is
+conservative, not a formal guarantee: the 128-operation-per-segment
+constitutive-energy allowance remains empirical, and the full six-case
+matrix has not yet been rerun with the revised estimator.
+
+The targeted smoke now asserts that all recorded current/candidate Decimal
+and math.fsum error ratios remain at most one (with a small comparison
+tolerance), so a future regression in this case fails CI rather than merely
+appearing in an artifact.
+
+
+## Full six-case matrix after estimator correction (2026-12-23)
+
+The dedicated full-matrix run executed all six parameter cases and all 40
+requested time steps with the revised objective roundoff estimator and the
+per-iteration Decimal oracle.
+
+- Completed steps: 8/40.
+- Failed steps: 5, all `nonlinear_iteration_limit` at the 35-iteration cap.
+- Rollback was preserved for every failed step.
+- Total accepted residual-merit fallback decisions: 83.
+- Backtracked residual-merit fallback decisions: 0; all accepted fallback
+  candidates used full steps.
+- The helical/twisted case at stiffness scale 1e5 and mass scale 2 completed
+  all five requested steps. The other five cases each had one failed step.
+
+Across the complete six-case matrix, the maximum observed ratios of Decimal
+error to the revised estimate were:
+
+| Quantity | Maximum ratio |
+|---|---:|
+| Current objective | 1.0663e-3 |
+| Candidate objective | 3.0558e-4 |
+| Current math.fsum reference | 4.3268e-4 |
+| Candidate math.fsum reference | 2.8770e-4 |
+
+Thus the revised estimate covered all measured arithmetic discrepancies in
+this screening matrix. The smallest coverage margin was approximately 938x
+(the reciprocal of the maximum current-objective ratio). This remains an
+empirical result for these cases and this Python/NumPy path, not a formal
+floating-point guarantee.
+
+The remaining failures exhibit distinct local residual contraction:
+
+| Case | Failed step | Final relative residual | Tail contraction factor |
+|---|---:|---:|---:|
+| Curved, stiffness 1e5, mass 1 | 1 | 1.5054e-8 | 0.6683 |
+| Curved, stiffness 1e7, mass 0.5 | 2 | 4.7169e-4 | 0.9290 |
+| Curved, stiffness 1e7, mass 2 | 1 | 6.5456e-8 | 0.6967 |
+| Helical, stiffness 1e7, mass 1 | 2 | 1.4327e-7 | 0.6920 |
+| Helical, stiffness 1e7, mass 0.5 | 2 | 1.6899e-5 | 0.9442 |
+
+The contraction factors are geometric means over the final five observed
+residual ratios. They are not asymptotic convergence proofs. Three cases
+show relatively steady contraction around 0.67--0.70; two high-stiffness,
+low-mass cases contract much more slowly, around 0.93--0.94. The latter
+helical case also reported a Gauss--Newton condition estimate of
+3.26e7; other high-stiffness cases reported estimates between 1.26e7 and
+1.87e7. One curved high-stiffness case used repeated half-step objective
+Armijo acceptance and had no recorded condition estimate.
+
+These results change the interpretation of the remaining failures: objective
+roundoff undercoverage is no longer supported as their cause in this matrix.
+The residual histories instead indicate iteration-budget-limited local
+convergence, with materially slower contraction in the high-stiffness,
+low-mass cases. The next comparison is the already-defined six-case
+Gauss--Newton / exact-Newton / trust-region matrix with larger iteration
+budgets; no production iteration cap should be raised solely from these
+observations.
+
+
+## Six-case globalization comparison (2026-12-23)
+
+The dedicated comparison uses identical geometry, initial state, mass and
+stiffness scales, gravity, timestep, and nonlinear stopping tolerances for
+Gauss--Newton, exact Newton, objective trust-region, and residual trust-region.
+The six cases are a targeted screening set, not a factorial experiment.
+Trust-region initial radii were 0.01, 0.1, and 1.0; the objective trust-region
+was also rerun with iteration budgets 60 and 100. The focused five-node
+helical/twisted high-stiffness case was extended to budgets 200 and 500.
+
+At the standard 30-iteration budget:
+
+- Gauss--Newton converged in 3/6 cases. The other three ended with
+  `line_search_failed`; the residuals at failure were already small in two
+  cases (relative residuals 4.07e-9 and 3.69e-8), but the solver did not
+  certify convergence.
+- Exact Newton converged in 0/6 cases. Four cases reached the nonlinear
+  iteration limit; two helical high-stiffness cases stopped earlier because
+  the recomputed exact linear residual check failed.
+- Objective trust-region converged in 1/6 cases at the reference radius 0.1.
+  The curved case with stiffness 1e5, mass 1 converged in 22 iterations with
+  relative residual 5.60e-10. The other five cases did not converge within
+  30 iterations.
+- Residual trust-region converged in 0/6 cases. Its best standard-budget
+  relative residual was 2.44e-2 in the moderate-stiffness helical case; the
+  worst cases remained near their initial residual scale.
+
+Increasing the objective trust-region budget and selecting the initial radius
+materially changed the result:
+
+| Case | radius 0.01 | radius 0.1 | radius 1.0 |
+|---|---:|---:|---:|
+| Curved, k=1e5, m=1 | 18 iterations, converged | 22, converged | 49, converged |
+| Curved, k=1e5, m=0.5 | 45, converged | 34, converged | 78, converged |
+| Curved, k=1e7, m=2 | radius exhausted at 77 | radius exhausted at 74 | not converged at 100 |
+| Helical, k=1e5, m=2 | 29, converged | 35, converged | radius exhausted at 71 |
+| Helical, k=1e7, m=1 | radius exhausted at 63 | not converged at 100 | not converged at 100 |
+| Helical, k=1e7, m=0.5 | radius exhausted at 69 | not converged at 100 | not converged at 100 |
+
+The converged objective-trust-region runs achieved relative residuals below
+(6.6\times10^{-10}). A radius-exhausted status must not be relabeled as
+convergence: in the focused helical case, radius 0.01 reached relative
+residual (7.42\times10^{-8}), but the radius fell to (10^{-10}) and the
+configured minimum-radius termination fired. Increasing the iteration budget
+from 200 to 500 did not change that outcome. At radii 0.0075 and 0.01, the
+objective merit also showed very large negative minimum reduction ratios
+(-5.28e4 and -8.90e6), indicating intermittent severe disagreement between
+the local quadratic prediction and actual objective change.
+
+For the same focused helical case, residual trust-region at the two selected
+radii (0.01 and 0.02) reduced the relative residual to 1.15e-2 and 5.15e-3
+after 500 iterations, respectively, but did not satisfy the nonlinear
+stopping criterion. Its inner trust-region KKT stationarity residual remained
+around (10^{-16}), so the observed bottleneck is not the accuracy of the
+trust-region subproblem solve. It is the outer nonlinear model/acceptance
+trajectory under this stress condition.
+
+Across the six cases, the initial exact Hessian had negative minimum
+eigenvalues, while the Gauss--Newton approximation had positive minimum
+eigenvalues. This is consistent with the expected distinction between an
+indefinite exact tangent and a PSD Gauss--Newton approximation, but does not
+by itself prove that negative curvature causes a particular solver failure.
+The objective trust-region successfully converged in some cases despite
+recording negative-curvature iterations. No hard-case steps were recorded
+in this screening matrix.
+
+The mechanical energy change was negative on converged cases and zero in
+the returned result for failed cases, consistent with the solver's rollback
+contract. The zero value on failure is not evidence of physical energy
+conservation; it reflects that the attempted state was not committed. The
+matrix records inner KKT residuals but does not yet provide a sufficiently
+detailed per-candidate physical-energy/residual audit for all rejected steps.
+
+The comparison therefore supports three limited conclusions:
+
+1. Gauss--Newton is the most reliable baseline on this six-case set, but its
+   line-search failures at high stiffness remain unresolved.
+2. Objective trust-region can recover convergence for some indefinite exact
+   Hessians, provided the initial radius and iteration budget are suitable.
+   The high-stiffness cases expose a radius-floor/acceptance issue that must
+   be diagnosed rather than hidden by raising the iteration cap.
+3. Residual trust-region is not competitive on the focused high-stiffness
+   case under the tested formulation and radius selection. Its small inner
+   KKT residual does not translate into adequate outer nonlinear convergence.
+
+These are empirical observations for synthetic stress parameters and this
+Python reference implementation. They are not a general convergence result,
+a material calibration, or a reason to change production solver defaults.

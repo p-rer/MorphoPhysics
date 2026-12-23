@@ -1205,6 +1205,18 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
                 "residual_norm", "relative_residual", "objective_before",
                 "candidate_objective", "actual_reduction", "predicted_reduction",
                 "objective_roundoff_estimate",
+                "objective_component_abs_sum",
+                "objective_inertial_component_abs_sum",
+                "objective_rhs_component_abs_sum",
+                "objective_elastic_component_abs_sum",
+                "objective_operation_count",
+                "objective_matvec_operation_count",
+                "objective_dot_operation_count",
+                "objective_energy_sum_operation_count",
+                "objective_element_energy_operation_allowance",
+                "candidate_objective_roundoff_estimate",
+                "candidate_objective_component_abs_sum",
+                "candidate_objective_operation_count",
                 "objective_fsum_reference",
                 "objective_accumulation_abs_error",
                 "objective_accumulation_error_over_estimate",
@@ -1429,6 +1441,20 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         for step_length in step["roundoff_fallback_step_lengths"]
         if step_length < 1.0
     ]
+    targeted_residual_merit_acceptances = [
+        step
+        for step in targeted_backtracked_case["step_records"]
+        if step["roundoff_fallback_acceptances"] > 0
+    ]
+    targeted_residual_merit_rejections = [
+        step
+        for step in targeted_backtracked_case["step_records"]
+        if step["roundoff_residual_merit_rejections"] > 0
+    ]
+    targeted_candidate_reference_evaluations = sum(
+        step["decimal_candidate_reference_evaluations"]
+        for step in targeted_backtracked_case["step_records"]
+    )
     if not targeted_backtracked_case_completed and (
         targeted_last_step["status"] not in (
             "line_search_failed", "nonlinear_iteration_limit"
@@ -1440,16 +1466,40 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
             "through a recognized nonlinear failure"
         )
     if not (
-        targeted_backtracked_acceptances or targeted_backtracked_rejections
+        targeted_residual_merit_acceptances or targeted_residual_merit_rejections
     ):
         raise AssertionError(
-            "targeted helical/twisted case did not exercise a backtracked "
+            "targeted helical/twisted case did not exercise a "
             "roundoff-residual-merit decision"
+        )
+    if smoke and targeted_candidate_reference_evaluations == 0:
+        raise AssertionError(
+            "targeted roundoff-residual-merit case did not record a "
+            "Decimal candidate reference"
+        )
+    targeted_decimal_ratios = [
+        float(step[field])
+        for step in targeted_backtracked_case["step_records"]
+        for field in (
+            "maximum_current_decimal_error_over_estimate",
+            "maximum_candidate_decimal_error_over_estimate",
+            "maximum_fsum_decimal_error_over_estimate",
+            "maximum_candidate_fsum_decimal_error_over_estimate",
+        )
+        if step[field] is not None
+    ]
+    targeted_decimal_estimate_coverage = all(
+        ratio <= 1.0 + 1e-12 for ratio in targeted_decimal_ratios
+    )
+    if smoke and not targeted_decimal_estimate_coverage:
+        raise AssertionError(
+            "targeted Decimal objective error exceeded the revised "
+            "roundoff estimate"
         )
 
     return {
         "case_count": len(records),
-        "scope": "single targeted backtracked-fallback case" if smoke else "six-case matrix",
+        "scope": "single targeted residual-merit fallback case" if smoke else "six-case matrix",
         "executed": True,
         "dt": dt,
         "iteration_budget_per_step": options.max_iterations,
@@ -1459,6 +1509,29 @@ def _residual_merit_fallback_parameter_matrix(*, smoke: bool = False) -> dict[st
         "targeted_backtracked_case_status": targeted_last_step["status"],
         "targeted_backtracked_acceptance_step_lengths": targeted_backtracked_acceptances,
         "targeted_backtracked_rejection_step_lengths": targeted_backtracked_rejections,
+        "targeted_roundoff_residual_merit_decision_count": (
+            len(targeted_residual_merit_acceptances)
+            + len(targeted_residual_merit_rejections)
+        ),
+        "targeted_roundoff_residual_merit_acceptance_count": len(
+            targeted_residual_merit_acceptances
+        ),
+        "targeted_roundoff_residual_merit_rejection_count": sum(
+            step["roundoff_residual_merit_rejections"]
+            for step in targeted_residual_merit_rejections
+        ),
+        "targeted_roundoff_residual_merit_acceptance_step_lengths": [
+            float(step_length)
+            for step in targeted_residual_merit_acceptances
+            for step_length in step["roundoff_fallback_step_lengths"]
+        ],
+        "targeted_decimal_candidate_reference_evaluations": (
+            targeted_candidate_reference_evaluations
+        ),
+        "targeted_decimal_estimate_coverage": targeted_decimal_estimate_coverage,
+        "targeted_maximum_decimal_error_over_estimate": (
+            max(targeted_decimal_ratios) if targeted_decimal_ratios else None
+        ),
         "matrix_type": "targeted multi-step screening set; not a full factorial design",
         "fallback_definition": (
             "accepted residual-merit fallback is counted only when the objective "
