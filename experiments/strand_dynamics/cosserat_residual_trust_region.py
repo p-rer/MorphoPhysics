@@ -77,7 +77,7 @@ def solve_residual_trust_region(
             return -(right_transpose.T @ (factors * projected_residual))
 
         lower = 0.0
-        upper = max(1.0, largest * largest)
+        upper = max(largest * largest, np.finfo(np.float64).tiny)
         while float(np.linalg.norm(step_for_multiplier(upper))) > radius:
             upper *= 2.0
             if not np.isfinite(upper):
@@ -98,9 +98,19 @@ def solve_residual_trust_region(
             ):
                 converged = True
                 break
-            if upper - lower <= relative_tolerance * max(1.0, upper):
-                converged = True
-                break
+            if np.nextafter(lower, upper) >= upper:
+                endpoint_norm = float(np.linalg.norm(step_for_multiplier(upper)))
+                if (
+                    endpoint_norm <= radius
+                    and radius - endpoint_norm
+                    <= 100.0 * np.finfo(np.float64).eps * radius
+                ):
+                    converged = True
+                    break
+                raise FloatingPointError(
+                    "trust-region multiplier reached floating-point resolution "
+                    "before satisfying the radius tolerance"
+                )
         if not converged:
             raise FloatingPointError(
                 "trust-region multiplier bisection did not converge "
