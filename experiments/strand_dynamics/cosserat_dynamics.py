@@ -592,6 +592,99 @@ def _restrict_path_bands(
             reduced_lower[index] = lower[left]
     return reduced_diagonal, reduced_lower
 
+def _objective_component_absolute_sums(
+    diagonal: np.ndarray,
+    lower: np.ndarray,
+    increment: np.ndarray,
+    rhs_base: np.ndarray,
+    dt: float,
+    shear_energy_terms: np.ndarray,
+    curvature_energy_terms: np.ndarray,
+) -> tuple[float, float, float, float]:
+    """Return absolute component sums before cancellation in the block matvec."""
+    blocks = np.asarray(diagonal, dtype=np.float64)
+    off_diagonal = np.asarray(lower, dtype=np.float64)
+    delta = np.asarray(increment, dtype=np.float64)
+    rhs = np.asarray(rhs_base, dtype=np.float64)
+    shear = np.asarray(shear_energy_terms, dtype=np.float64).reshape(-1)
+    curvature = np.asarray(curvature_energy_terms, dtype=np.float64).reshape(-1)
+    node_count, block_size, _ = blocks.shape
+
+    inertial_rows = []
+    for node in range(node_count):
+        for row in range(block_size):
+            products = [
+                abs(float(blocks[node, row, column]))
+                * abs(float(delta[node, column]))
+                for column in range(block_size)
+            ]
+            if node > 0:
+                products.extend(
+                    abs(float(off_diagonal[node - 1, row, column]))
+                    * abs(float(delta[node - 1, column]))
+                    for column in range(block_size)
+                )
+            if node + 1 < node_count:
+                products.extend(
+                    abs(float(off_diagonal[node, column, row]))
+                    * abs(float(delta[node + 1, column]))
+                    for column in range(block_size)
+                )
+            inertial_rows.append(
+                0.5 * abs(float(delta[node, row])) * math.fsum(products)
+            )
+    inertial_abs_sum = math.fsum(inertial_rows)
+    rhs_abs_sum = math.fsum(
+        abs(float(delta[node, component]) * float(rhs[node, component]))
+        for node in range(node_count)
+        for component in range(block_size)
+    )
+    elastic_abs_sum = (dt * dt) * math.fsum(
+        abs(float(value)) for value in (*shear, *curvature)
+    )
+    total = math.fsum((inertial_abs_sum, rhs_abs_sum, elastic_abs_sum))
+    # The positive-product envelope itself is evaluated in binary64. Inflate
+    # it slightly before applying the operation-count gamma estimate.
+    total = math.nextafter(
+        total * (1.0 + 2.0 * np.finfo(np.float64).eps),
+        math.inf,
+    )
+    return total, inertial_abs_sum, rhs_abs_sum, elastic_abs_sum
+
+
+def _objective_evaluation_operation_count(
+    node_count: int,
+    block_size: int,
+    shear_term_count: int,
+    curvature_term_count: int,
+    element_energy_operation_allowance: int,
+) -> tuple[int, int, int, int]:
+    """Count block-matvec, dot-product, energy-sum, and combination operations."""
+    diagonal_matvec_ops = (
+        node_count * block_size * (2 * block_size - 1)
+    )
+    off_diagonal_matvec_ops = (
+        2 * max(node_count - 1, 0) * block_size * (3 * block_size - 1)
+    )
+    matvec_ops = diagonal_matvec_ops + off_diagonal_matvec_ops
+    degree_count = node_count * block_size
+    dot_product_ops = 2 * max(2 * degree_count - 1, 0)
+    energy_sum_ops = (
+        max(shear_term_count - 1, 0)
+        + max(curvature_term_count - 1, 0)
+        + int(shear_term_count > 0 and curvature_term_count > 0)
+    )
+    objective_combination_ops = 5
+    total = (
+        matvec_ops
+        + dot_product_ops
+        + energy_sum_ops
+        + objective_combination_ops
+        + element_energy_operation_allowance
+    )
+    return total, matvec_ops, dot_product_ops, energy_sum_ops
+
+
 def _assemble_newton_system(
     rod: DiscreteCosseratRod,
     state: RodDynamicState,
@@ -671,13 +764,32 @@ def _assemble_newton_system(
     objective_accumulation_abs_error = abs(
         objective - objective_fsum_reference
     )
-    objective_component_abs_sum = (
-        0.5 * float(np.sum(np.abs(reduced_increment * inertial_product)))
-        + float(np.sum(np.abs(reduced_increment * reduced_rhs_base)))
-        + abs(elastic_objective_term)
+    (
+        objective_component_abs_sum,
+        objective_inertial_component_abs_sum,
+        objective_rhs_component_abs_sum,
+        objective_elastic_component_abs_sum,
+    ) = _objective_component_absolute_sums(
+        reduced_system_diagonal,
+        reduced_system_lower,
+        reduced_increment,
+        reduced_rhs_base,
+        dt,
+        shear_energy_terms,
+        curvature_energy_terms,
     )
-    objective_operation_count = (
-        2 * reduced_increment.size + 128 * len(rod.rest_lengths) + 3
+    element_energy_operation_allowance = 128 * len(rod.rest_lengths)
+    (
+        objective_operation_count,
+        objective_matvec_operation_count,
+        objective_dot_operation_count,
+        objective_energy_sum_operation_count,
+    ) = _objective_evaluation_operation_count(
+        len(reduced_increment),
+        reduced_increment.shape[1],
+        len(shear_energy_terms),
+        len(curvature_energy_terms),
+        element_energy_operation_allowance,
     )
     objective_operation_error = objective_operation_count * np.finfo(np.float64).eps
     objective_roundoff_estimate = (
@@ -713,6 +825,14 @@ def _assemble_newton_system(
         "objective_fsum_reference": objective_fsum_reference,
         "objective_accumulation_abs_error": objective_accumulation_abs_error,
         "objective_component_abs_sum": objective_component_abs_sum,
+        "objective_inertial_component_abs_sum": objective_inertial_component_abs_sum,
+        "objective_rhs_component_abs_sum": objective_rhs_component_abs_sum,
+        "objective_elastic_component_abs_sum": objective_elastic_component_abs_sum,
+        "objective_operation_count": objective_operation_count,
+        "objective_matvec_operation_count": objective_matvec_operation_count,
+        "objective_dot_operation_count": objective_dot_operation_count,
+        "objective_energy_sum_operation_count": objective_energy_sum_operation_count,
+        "objective_element_energy_operation_allowance": element_energy_operation_allowance,
         "objective_roundoff_estimate": objective_roundoff_estimate,
         "scale": scale,
         "relative_residual": residual_norm / scale,
