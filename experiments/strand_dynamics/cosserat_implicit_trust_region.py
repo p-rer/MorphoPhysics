@@ -286,7 +286,7 @@ def implicit_euler_exact_trust_region_reference_step(
             residual_model_defect_relative = (
                 residual_model_defect_norm
                 / max(
-                    candidate_residual_norm,
+                    residual_norm,
                     float(np.linalg.norm(linearized_residual)),
                     np.finfo(np.float64).tiny,
                 )
