@@ -888,6 +888,56 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             + json.dumps(result, sort_keys=True)
         )
 
+    def test_trust_region_radius_policy_parameters_preserve_defaults(self):
+        options = ImplicitEulerOptions(max_iterations=3)
+        baseline = implicit_euler_exact_trust_region_reference_step(
+            self.rod,
+            self.state,
+            self.mass,
+            self.dt,
+            options=options,
+            initial_radius=0.01,
+            merit_mode="residual",
+        )
+        explicit_defaults = implicit_euler_exact_trust_region_reference_step(
+            self.rod,
+            self.state,
+            self.mass,
+            self.dt,
+            options=options,
+            initial_radius=0.01,
+            merit_mode="residual",
+            radius_shrink_threshold=0.25,
+            radius_growth_threshold=0.75,
+            radius_shrink_factor=0.25,
+            radius_growth_factor=2.0,
+        )
+        self.assertEqual(
+            baseline.diagnostics.status,
+            explicit_defaults.diagnostics.status,
+        )
+        self.assertEqual(
+            baseline.diagnostics.iteration_history,
+            explicit_defaults.diagnostics.iteration_history,
+        )
+        invalid_policies = (
+            {"radius_shrink_threshold": -0.1},
+            {"radius_growth_threshold": 0.25},
+            {"radius_shrink_factor": 1.0},
+            {"radius_growth_factor": 1.0},
+        )
+        for parameters in invalid_policies:
+            with self.subTest(parameters=parameters):
+                with self.assertRaises(ValueError):
+                    implicit_euler_exact_trust_region_reference_step(
+                        self.rod,
+                        self.state,
+                        self.mass,
+                        self.dt,
+                        options=options,
+                        **parameters,
+                    )
+
 
 if __name__ == "__main__":
     unittest.main()
