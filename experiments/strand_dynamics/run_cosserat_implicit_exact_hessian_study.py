@@ -634,6 +634,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 "predicted_reduction_in_merit_ulps", "direction_norm",
                 "increment_change_norm", "candidate_increment_unchanged",
                 "reduction_ratio", "radius_before", "radius_after",
+                "radius_shrink_threshold", "radius_growth_threshold",
+                "radius_shrink_factor", "radius_growth_factor",
                 "step_norm", "multiplier",
                 "multiplier_shift", "minimum_hessian_eigenvalue", "hard_case",
                 "multiplier_resolution_limited",
@@ -677,6 +679,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 "predicted_reduction_in_merit_ulps", "direction_norm",
                 "increment_change_norm", "candidate_increment_unchanged",
                 "reduction_ratio", "radius_before", "radius_after",
+                "radius_shrink_threshold", "radius_growth_threshold",
+                "radius_shrink_factor", "radius_growth_factor",
                 "step_norm", "multiplier",
                 "multiplier_shift", "minimum_hessian_eigenvalue", "hard_case",
                 "multiplier_resolution_limited",
@@ -748,6 +752,30 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 _finite_or_none(float(history[-1]["radius_after"]))
                 if history and history[-1].get("radius_after") is not None
                 else None
+            ),
+            "radius_expansions": sum(
+                float(entry["radius_after"]) > float(entry["radius_before"])
+                for entry in history
+                if entry.get("radius_after") is not None
+                and entry.get("radius_before") is not None
+            ),
+            "radius_contractions": sum(
+                float(entry["radius_after"]) < float(entry["radius_before"])
+                for entry in history
+                if entry.get("radius_after") is not None
+                and entry.get("radius_before") is not None
+            ),
+            "minimum_observed_radius": (
+                min(
+                    [float(entry["radius_before"]) for entry in history]
+                    + [float(entry["radius_after"]) for entry in history]
+                ) if history else None
+            ),
+            "maximum_observed_radius": (
+                max(
+                    [float(entry["radius_before"]) for entry in history]
+                    + [float(entry["radius_after"]) for entry in history]
+                ) if history else None
             ),
             "iteration_history_head": history_head,
             "iteration_history_tail": history_tail,
@@ -935,6 +963,118 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                                 inner_residual_kind="trust_region_kkt_stationarity",
                             ),
                         })
+
+            # The baseline policy doubles the radius after rho > 0.75. The
+            # first two steps in the target case had rho ~= 1, but the resulting
+            # radius 0.08 overshot severely. Compare smaller growth factors and
+            # delayed expansion without changing the acceptance rule.
+            radius_policy_specs = (
+                {
+                    "name": "growth_factor_1_25",
+                    "radius_growth_factor": 1.25,
+                    "radius_growth_threshold": 0.75,
+                },
+                {
+                    "name": "growth_factor_1_5",
+                    "radius_growth_factor": 1.5,
+                    "radius_growth_threshold": 0.75,
+                },
+                {
+                    "name": "delayed_expansion",
+                    "radius_growth_factor": 2.0,
+                    "radius_growth_threshold": 1.1,
+                },
+            )
+            policy_budget = 200
+            policy_options = ImplicitEulerOptions(
+                max_iterations=policy_budget,
+                relative_tolerance=options.relative_tolerance,
+                absolute_tolerance=options.absolute_tolerance,
+                fixed_nodes=options.fixed_nodes,
+            )
+            policy_budget_200 = []
+            policy_results_200 = []
+            for policy in radius_policy_specs:
+                parameters = {
+                    "radius_growth_factor": policy["radius_growth_factor"],
+                    "radius_growth_threshold": policy["radius_growth_threshold"],
+                }
+                result = implicit_euler_exact_trust_region_reference_step(
+                    rod, state, mass, dt, gravity=GRAVITY,
+                    options=policy_options,
+                    initial_radius=0.02,
+                    merit_mode="residual",
+                    **parameters,
+                )
+                policy_results_200.append((policy, result))
+                policy_budget_200.append({
+                    "radius_policy": policy["name"],
+                    "parameters": parameters,
+                    **outcome(
+                        result, state,
+                        inner_residual_kind="trust_region_kkt_stationarity",
+                    ),
+                })
+            selected_policies = sorted(
+                policy_results_200,
+                key=lambda item: (
+                    item[1].diagnostics.final_residual,
+                    item[1].diagnostics.iterations,
+                    item[0]["name"],
+                ),
+            )[:2]
+            policy_options_500 = ImplicitEulerOptions(
+                max_iterations=500,
+                relative_tolerance=options.relative_tolerance,
+                absolute_tolerance=options.absolute_tolerance,
+                fixed_nodes=options.fixed_nodes,
+            )
+            policy_budget_500 = []
+            for policy, _ in selected_policies:
+                parameters = {
+                    "radius_growth_factor": policy["radius_growth_factor"],
+                    "radius_growth_threshold": policy["radius_growth_threshold"],
+                }
+                result = implicit_euler_exact_trust_region_reference_step(
+                    rod, state, mass, dt, gravity=GRAVITY,
+                    options=policy_options_500,
+                    initial_radius=0.02,
+                    merit_mode="residual",
+                    **parameters,
+                )
+                policy_budget_500.append({
+                    "radius_policy": policy["name"],
+                    "parameters": parameters,
+                    **outcome(
+                        result, state,
+                        inner_residual_kind="trust_region_kkt_stationarity",
+                    ),
+                })
+            baseline_budget_500 = next(
+                result for result in extended_results
+                if result["iteration_budget"] == 500
+                and result["merit_mode"] == "residual"
+                and result["initial_radius"] == 0.02
+            )
+            radius_policy_sweep = {
+                "initial_radius": 0.02,
+                "selection_rule": (
+                    "Run three alternative radius-growth policies for 200 "
+                    "iterations; extend the two with the smallest final "
+                    "nonlinear residual to 500 iterations. Compare against "
+                    "the existing baseline policy at the same initial radius."
+                ),
+                "baseline_budget_100": outcome(
+                    focused_initial["residual"][0.02], state,
+                    inner_residual_kind="trust_region_kkt_stationarity",
+                ),
+                "baseline_budget_500": baseline_budget_500,
+                "alternative_policy_budget_200": policy_budget_200,
+                "selected_alternative_policies": [
+                    policy["name"] for policy, _ in selected_policies
+                ],
+                "alternative_policy_budget_500": policy_budget_500,
+            }
             focused_radius_followup = {
                 "target_case": {
                     "geometry": geometry,
@@ -966,6 +1106,7 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 ],
                 "selected_radii": selected_radii,
                 "extended_budget_results": extended_results,
+                "radius_policy_sweep": radius_policy_sweep,
             }
 
         records.append({
