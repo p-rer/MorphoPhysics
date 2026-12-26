@@ -283,6 +283,9 @@ def implicit_euler_exact_trust_region_reference_step(
             residual_model_defect_norm = float(
                 np.linalg.norm(residual_model_defect)
             )
+            # Normalize by the current residual scale. Using the candidate
+            # residual would make an accurate Newton linearization appear to
+            # have unit relative defect when its predicted residual is near zero.
             residual_model_defect_relative = (
                 residual_model_defect_norm
                 / max(
