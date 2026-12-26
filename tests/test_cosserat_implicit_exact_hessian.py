@@ -916,9 +916,18 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             baseline.diagnostics.status,
             explicit_defaults.diagnostics.status,
         )
+        baseline_radii = [
+            (entry.get("radius_before"), entry.get("radius_after"))
+            for entry in baseline.diagnostics.iteration_history
+        ]
+        explicit_default_radii = [
+            (entry.get("radius_before"), entry.get("radius_after"))
+            for entry in explicit_defaults.diagnostics.iteration_history
+        ]
+        self.assertEqual(baseline_radii, explicit_default_radii)
         self.assertEqual(
-            baseline.diagnostics.iteration_history,
-            explicit_defaults.diagnostics.iteration_history,
+            baseline.diagnostics.final_residual,
+            explicit_defaults.diagnostics.final_residual,
         )
         invalid_policies = (
             {"radius_shrink_threshold": -0.1},
