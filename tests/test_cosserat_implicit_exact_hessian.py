@@ -24,6 +24,9 @@ from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
 from experiments.strand_dynamics.cosserat_implicit_trust_region import (
     implicit_euler_exact_trust_region_reference_step,
 )
+from experiments.strand_dynamics.cosserat_residual_jacobian_sweep import (
+    run_high_stiffness_residual_jacobian_sweep,
+)
 from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
     so3_exp,
@@ -861,6 +864,26 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             exact["hessian"], exact["hessian"].T, rtol=2e-10, atol=2e-9
         )
 
+
+    def test_high_stiffness_residual_jacobian_finite_difference_sweep(self):
+        result = run_high_stiffness_residual_jacobian_sweep()
+        self.assertEqual(result["case_count"], 8)
+        for record in result["records"]:
+            self.assertTrue(record["exact_hessian_finite"])
+            self.assertTrue(np.isfinite(record["best_relative_frobenius_error"]))
+            self.assertTrue(np.isfinite(record["best_maximum_column_relative_error"]))
+            self.assertLessEqual(
+                record["exact_hessian_relative_asymmetry"],
+                2e-9,
+            )
+            self.assertEqual(
+                len(record["finite_difference_step_sweep"]),
+                len(result["step_sizes_scaled_coordinates"]),
+            )
+        print(
+            "HIGH_STIFFNESS_RESIDUAL_JACOBIAN_SWEEP="
+            + __import__("json").dumps(result, sort_keys=True)
+        )
 
 if __name__ == "__main__":
     unittest.main()
