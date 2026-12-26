@@ -42,6 +42,10 @@ def implicit_euler_exact_trust_region_reference_step(
     maximum_radius: float = 100.0,
     minimum_radius: float = 1e-10,
     acceptance_threshold: float = 0.1,
+    radius_shrink_threshold: float = 0.25,
+    radius_growth_threshold: float = 0.75,
+    radius_shrink_factor: float = 0.25,
+    radius_growth_factor: float = 2.0,
     merit_mode: str = "objective",
 ) -> RodStepResult:
     """Dense exact-Jacobian implicit-Euler reference with trust-region globalization.
@@ -65,6 +69,14 @@ def implicit_euler_exact_trust_region_reference_step(
         or minimum_radius >= initial_radius
         or not np.isfinite(acceptance_threshold)
         or not 0.0 < acceptance_threshold < 0.25
+        or not np.isfinite(radius_shrink_threshold)
+        or radius_shrink_threshold < 0.0
+        or not np.isfinite(radius_growth_threshold)
+        or radius_growth_threshold <= radius_shrink_threshold
+        or not np.isfinite(radius_shrink_factor)
+        or not 0.0 < radius_shrink_factor < 1.0
+        or not np.isfinite(radius_growth_factor)
+        or radius_growth_factor <= 1.0
     ):
         raise ValueError("invalid trust-region radius or acceptance parameters")
 
@@ -347,10 +359,13 @@ def implicit_euler_exact_trust_region_reference_step(
             ratio = residual_reduction_ratio
 
         old_radius = radius
-        if not np.isfinite(ratio) or ratio < 0.25:
-            radius = max(minimum_radius, 0.25 * radius)
-        elif ratio > 0.75 and subproblem.step_norm >= 0.8 * old_radius:
-            radius = min(maximum_radius, 2.0 * radius)
+        if not np.isfinite(ratio) or ratio < radius_shrink_threshold:
+            radius = max(minimum_radius, radius_shrink_factor * radius)
+        elif (
+            ratio > radius_growth_threshold
+            and subproblem.step_norm >= 0.8 * old_radius
+        ):
+            radius = min(maximum_radius, radius_growth_factor * radius)
 
         candidate_increment_delta = candidate - increment
         increment_change_norm = float(np.linalg.norm(candidate_increment_delta))
@@ -428,6 +443,10 @@ def implicit_euler_exact_trust_region_reference_step(
             "reduction_ratio": ratio,
             "radius_before": old_radius,
             "radius_after": radius,
+            "radius_shrink_threshold": radius_shrink_threshold,
+            "radius_growth_threshold": radius_growth_threshold,
+            "radius_shrink_factor": radius_shrink_factor,
+            "radius_growth_factor": radius_growth_factor,
             "step_norm": subproblem.step_norm,
             "multiplier": subproblem.multiplier,
             "multiplier_shift": getattr(subproblem, "multiplier_shift", 0.0),
