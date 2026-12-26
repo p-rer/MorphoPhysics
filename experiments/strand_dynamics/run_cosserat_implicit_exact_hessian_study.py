@@ -701,6 +701,12 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 elif value is not None:
                     summary[key] = value
             history_head.append(summary)
+        observed_radii = [
+            float(entry[key])
+            for entry in history
+            for key in ("radius", "radius_before", "radius_after")
+            if entry.get(key) is not None
+        ]
         return {
             "success": result.success,
             "status": result.diagnostics.status,
@@ -766,16 +772,10 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 and entry.get("radius_before") is not None
             ),
             "minimum_observed_radius": (
-                min(
-                    [float(entry["radius_before"]) for entry in history]
-                    + [float(entry["radius_after"]) for entry in history]
-                ) if history else None
+                min(observed_radii) if observed_radii else None
             ),
             "maximum_observed_radius": (
-                max(
-                    [float(entry["radius_before"]) for entry in history]
-                    + [float(entry["radius_after"]) for entry in history]
-                ) if history else None
+                max(observed_radii) if observed_radii else None
             ),
             "iteration_history_head": history_head,
             "iteration_history_tail": history_tail,
