@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -872,6 +873,8 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             self.assertTrue(record["exact_hessian_finite"])
             self.assertTrue(np.isfinite(record["best_relative_frobenius_error"]))
             self.assertTrue(np.isfinite(record["best_maximum_column_relative_error"]))
+            self.assertLessEqual(record["best_relative_frobenius_error"], 1e-9)
+            self.assertLessEqual(record["best_maximum_column_relative_error"], 1e-8)
             self.assertLessEqual(
                 record["exact_hessian_relative_asymmetry"],
                 2e-9,
@@ -882,8 +885,9 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             )
         print(
             "HIGH_STIFFNESS_RESIDUAL_JACOBIAN_SWEEP="
-            + __import__("json").dumps(result, sort_keys=True)
+            + json.dumps(result, sort_keys=True)
         )
+
 
 if __name__ == "__main__":
     unittest.main()
