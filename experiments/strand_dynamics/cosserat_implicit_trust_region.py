@@ -53,8 +53,11 @@ def implicit_euler_exact_trust_region_reference_step(
     Objective mode solves the exact-Hessian quadratic model, including indefinite
     hard cases, and accepts by actual/predicted objective reduction. Residual mode
     solves the least-squares model min ||r + H p|| using the exact residual
-    Jacobian H and accepts by squared-residual reduction. Both are small-system
-    dense research references.
+    Jacobian H and accepts by squared-residual reduction. Radius-update
+    thresholds and factors are configurable for controlled globalization
+    experiments; a growth threshold above one delays expansion until actual
+    reduction exceeds the model prediction. Both modes are dense research
+    references.
     """
     solver_options = ImplicitEulerOptions() if options is None else options
     solver_options.validate()
