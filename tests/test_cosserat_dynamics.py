@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 
+from experiments.strand_dynamics.cosserat_analytic import analytic_energy_gradient
 from experiments.strand_dynamics.cosserat_dynamics import (
     ImplicitEulerOptions,
     RodDynamicState,
@@ -344,6 +345,103 @@ class CosseratDynamicsTests(unittest.TestCase):
             np.array((1.0, 1.0, 1.0, expected_scale, expected_scale, expected_scale)),
             rtol=1e-14,
             atol=1e-14,
+        )
+
+    def test_backward_euler_energy_remainder_matches_discrete_balance(self):
+        rod = make_rod(5, curvature=True, stiffness=5.0)
+        state = make_state(rod, velocity_scale=0.03, perturb=True)
+        mass = make_mass(rod)
+        dt = 1.0 / 240.0
+        external_force = np.zeros((5, 6))
+        external_force[:, 0] = np.linspace(1e-4, 3e-4, 5)
+        external_force[:, 4] = np.linspace(-2e-5, 1e-5, 5)
+        options = ImplicitEulerOptions(
+            mass_damping=0.08, stiffness_damping=0.002
+        )
+
+        result = implicit_euler_step(
+            rod, state, mass, dt,
+            external_force=external_force,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=options,
+        )
+        self.assertTrue(result.success, result.diagnostics.status)
+
+        increment = dt * np.column_stack((
+            result.state.linear_velocities,
+            result.state.angular_velocities,
+        ))
+        system = assemble_implicit_euler_newton_system(
+            rod, state, mass, dt,
+            external_force=external_force,
+            gravity=np.array((0.0, -9.81, 0.0)),
+            options=options,
+            increment=increment,
+        )
+
+        mass_matrix = _mass_blocks(state, mass)
+        velocity_old = np.column_stack((
+            state.linear_velocities, state.angular_velocities
+        ))
+        velocity_new = increment / dt
+        velocity_change = velocity_new - velocity_old
+        backward_euler_dissipation = 0.5 * float(np.einsum(
+            "ni,nij,nj->", velocity_change, mass_matrix, velocity_change
+        ))
+
+        inertia_change = 0.0
+        for node in range(len(increment)):
+            inertia_old = (
+                state.rotations[node]
+                @ mass.body_rotational_inertia[node]
+                @ state.rotations[node].T
+            )
+            inertia_new = (
+                result.state.rotations[node]
+                @ mass.body_rotational_inertia[node]
+                @ result.state.rotations[node].T
+            )
+            omega_new = velocity_new[node, 3:]
+            inertia_change += 0.5 * float(
+                omega_new @ (inertia_new - inertia_old) @ omega_new
+            )
+
+        endpoint_gradient = analytic_energy_gradient(
+            rod, result.state.positions, result.state.rotations
+        )
+        elastic_chain_defect = float(np.sum(endpoint_gradient * increment)) - (
+            result.diagnostics.elastic_energy_after
+            - result.diagnostics.elastic_energy_before
+        )
+        coordinate_scale = np.asarray(system["coordinate_scale"])
+        physical_residual = (
+            np.asarray(system["residual"]) / coordinate_scale[None, :]
+        )
+        residual_work = float(np.sum(physical_residual * increment)) / dt**2
+
+        observed_remainder = (
+            result.diagnostics.external_work_estimate
+            - result.diagnostics.damping_dissipation_estimate
+            - result.diagnostics.mechanical_energy_change
+        )
+        predicted_remainder = (
+            backward_euler_dissipation
+            + elastic_chain_defect
+            - inertia_change
+            - residual_work
+        )
+        scale = max(
+            abs(observed_remainder),
+            abs(predicted_remainder),
+            backward_euler_dissipation,
+            abs(elastic_chain_defect),
+            abs(inertia_change),
+            abs(residual_work),
+            1e-14,
+        )
+        self.assertAlmostEqual(
+            observed_remainder, predicted_remainder,
+            delta=2e-8 * scale + 2e-13,
         )
 
     def test_free_uniform_translation_is_integrated_exactly(self):
