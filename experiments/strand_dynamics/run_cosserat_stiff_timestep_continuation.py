@@ -121,6 +121,7 @@ def _run_trajectory(
                 dt,
                 gravity=GRAVITY,
                 options=options,
+                initial_radius=0.1,
                 merit_mode="residual",
             )
         else:
