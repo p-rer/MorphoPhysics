@@ -162,9 +162,34 @@ class DiscreteCosseratRod:
         curvature_energy = 0.5 * self.rest_lengths * np.einsum(
             "ni,ij,nj->n", curvature, self.curvature_stiffness, curvature
         )
+
+        # The rod's material third axis is the tangent axis. For diagonal
+        # sectional stiffnesses, these are the four independently measurable
+        # constitutive modes. Off-diagonal terms are reported separately so
+        # the decomposition remains exact for a general symmetric stiffness.
+        axial = 0.5 * self.rest_lengths * self.shear_stiffness[2, 2] * shear[:, 2] ** 2
+        transverse_shear = 0.5 * self.rest_lengths * (
+            self.shear_stiffness[0, 0] * shear[:, 0] ** 2
+            + self.shear_stiffness[1, 1] * shear[:, 1] ** 2
+        )
+        bending = 0.5 * self.rest_lengths * (
+            self.curvature_stiffness[0, 0] * curvature[:, 0] ** 2
+            + self.curvature_stiffness[1, 1] * curvature[:, 1] ** 2
+        )
+        twist = 0.5 * self.rest_lengths * (
+            self.curvature_stiffness[2, 2] * curvature[:, 2] ** 2
+        )
+        constitutive_coupling = (
+            shear_energy + curvature_energy - axial - transverse_shear - bending - twist
+        )
         return {
             "shear_stretch": shear_energy,
             "bend_twist": curvature_energy,
+            "axial": axial,
+            "transverse_shear": transverse_shear,
+            "bending": bending,
+            "twist": twist,
+            "constitutive_coupling": constitutive_coupling,
             "total": shear_energy + curvature_energy,
         }
 
@@ -179,5 +204,10 @@ class DiscreteCosseratRod:
         return {
             "shear_stretch": shear,
             "bend_twist": curvature,
+            "axial": float(np.sum(energies["axial"])),
+            "transverse_shear": float(np.sum(energies["transverse_shear"])),
+            "bending": float(np.sum(energies["bending"])),
+            "twist": float(np.sum(energies["twist"])),
+            "constitutive_coupling": float(np.sum(energies["constitutive_coupling"])),
             "total": shear + curvature,
         }

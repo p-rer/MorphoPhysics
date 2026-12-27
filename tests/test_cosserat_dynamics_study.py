@@ -21,7 +21,9 @@ class CosseratDynamicsStudyTests(unittest.TestCase):
         )
         self.assertEqual(len(result["spatial_refinement_errors"]), 1)
         self.assertEqual(len(result["time_refinement_errors"]), 2)
-        self.assertTrue(result["reference_is_finest_computed_run_not_exact_solution"])
+        self.assertTrue(result["reference_run_completed"])
+        self.assertTrue(result["reference_is_finest_successful_run_not_exact_solution"])
+        self.assertEqual(result["reference_nodes"], 4)
         for entry in result["independent_strand_batch_runs"]:
             self.assertEqual(entry["failure_count"], 0)
             self.assertEqual(entry["execution"], "sequential_independent_reference")

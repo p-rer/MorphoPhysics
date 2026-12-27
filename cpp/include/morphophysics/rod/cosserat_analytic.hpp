@@ -222,11 +222,22 @@ inline SegmentStrains segment_strains(
   return result;
 }
 
-inline double elastic_energy(
+struct ElasticEnergyComponents {
+  double shear_stretch = 0.0;
+  double bend_twist = 0.0;
+  double axial = 0.0;
+  double transverse_shear = 0.0;
+  double bending = 0.0;
+  double twist = 0.0;
+  double constitutive_coupling = 0.0;
+  double total = 0.0;
+};
+
+inline ElasticEnergyComponents elastic_energy_components(
     const DiscreteCosseratRod& rod, const std::vector<Vec3>& positions,
     const std::vector<Mat3>& rotations) {
   const SegmentStrains strains = segment_strains(rod, positions, rotations);
-  double energy = 0.0;
+  ElasticEnergyComponents result;
   for (std::size_t edge = 0; edge < strains.shear.size(); ++edge) {
     const Vec3 shear_force = multiply(rod.shear_stiffness, strains.shear[edge]);
     const Vec3 curvature_moment = multiply(rod.curvature_stiffness, strains.curvature[edge]);
@@ -236,10 +247,38 @@ inline double elastic_energy(
       shear_quadratic += strains.shear[edge][axis] * shear_force[axis];
       curvature_quadratic += strains.curvature[edge][axis] * curvature_moment[axis];
     }
-    energy += 0.5 * rod.rest_lengths[edge] * (shear_quadratic + curvature_quadratic);
+    const double length_scale = 0.5 * rod.rest_lengths[edge];
+    const double shear_energy = length_scale * shear_quadratic;
+    const double curvature_energy = length_scale * curvature_quadratic;
+    result.shear_stretch += shear_energy;
+    result.bend_twist += curvature_energy;
+    result.axial += length_scale * rod.shear_stiffness[8] *
+                    strains.shear[edge][2] * strains.shear[edge][2];
+    result.transverse_shear += length_scale * (
+        rod.shear_stiffness[0] * strains.shear[edge][0] * strains.shear[edge][0] +
+        rod.shear_stiffness[4] * strains.shear[edge][1] * strains.shear[edge][1]);
+    result.bending += length_scale * (
+        rod.curvature_stiffness[0] * strains.curvature[edge][0] * strains.curvature[edge][0] +
+        rod.curvature_stiffness[4] * strains.curvature[edge][1] * strains.curvature[edge][1]);
+    result.twist += length_scale * rod.curvature_stiffness[8] *
+                    strains.curvature[edge][2] * strains.curvature[edge][2];
   }
-  if (!std::isfinite(energy)) throw std::overflow_error("elastic energy became non-finite");
-  return energy;
+  result.constitutive_coupling = result.shear_stretch + result.bend_twist -
+      result.axial - result.transverse_shear - result.bending - result.twist;
+  result.total = result.shear_stretch + result.bend_twist;
+  const double values[] = {result.shear_stretch, result.bend_twist, result.axial,
+      result.transverse_shear, result.bending, result.twist,
+      result.constitutive_coupling, result.total};
+  for (double value : values) {
+    if (!std::isfinite(value)) throw std::overflow_error("elastic energy became non-finite");
+  }
+  return result;
+}
+
+inline double elastic_energy(
+    const DiscreteCosseratRod& rod, const std::vector<Vec3>& positions,
+    const std::vector<Mat3>& rotations) {
+  return elastic_energy_components(rod, positions, rotations).total;
 }
 
 inline std::vector<StrainJacobian> segment_strain_jacobians(

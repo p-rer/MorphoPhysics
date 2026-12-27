@@ -146,3 +146,144 @@ The phase figures are per-strand elapsed times, not exclusive CPU times; paralle
 These measurements are specific to the listed runner, compiler, thread count, strand counts, and discretizations. They demonstrate scaling in these independent-strand cases only; they do not establish a general performance guarantee or include inter-strand contact and shared constraints.
 
 The full Python unit-test workflow is skipped for C++-only changes, deterministic reference-exporter changes, and this research report. The C++ workflow still runs the Python exporters as fixture generators and performs native C++ build, CTest, Python-oracle parity, and benchmark verification.
+
+
+## Discrete mechanical-energy balance
+
+The implemented backward-Euler residual, written in physical increment
+coordinates with h denoting the time step, is
+
+    r_delta = (M_0 + h C_0) delta - h M_0 u_0
+              - h^2 f + h^2 grad_delta E(q(delta)).
+
+Here M_0 is the spatial mass/inertia matrix assembled at the beginning-of-step
+orientation, C_0 = alpha M_0 + beta K_GN(q_0) is frozen for the step, and
+u_1 = delta/h. The gradient is with respect to the finite increment chart,
+including the SO(3) left-Jacobian map. Multiplying the residual equation by
+delta^T/h^2 gives the discrete work identity below.
+
+Let M_1 be the spatial inertia matrix evaluated at the final orientation,
+and define
+
+    Delta K = 1/2 u_1^T M_1 u_1 - 1/2 u_0^T M_0 u_0
+    D_alg = 1/2 (u_1-u_0)^T M_0 (u_1-u_0)
+    D_Rayleigh = h u_1^T C_0 u_1
+    W_ext = delta^T f
+    R_E = delta^T grad_delta E(q(delta)) - (E(q_1)-E(q_0))
+    I_update = 1/2 u_1^T (M_1-M_0) u_1.
+
+The exact algebraic identity for the nonlinear residual is
+
+    Delta K + D_alg + D_Rayleigh - W_ext
+      + R_E - I_update = delta^T r_delta / h^2.
+
+The terms have distinct meanings. D_alg is the backward-Euler kinetic
+algorithmic dissipation and is non-negative when M_0 is positive definite.
+D_Rayleigh is the work of the frozen Rayleigh operator and is non-negative
+when alpha,beta are non-negative and K_GN is positive semidefinite. R_E is
+the finite-increment elastic work defect; it is not a material damping term.
+I_update accounts for the difference between the frozen rotational inertia
+used by the residual and the final-orientation inertia used to report physical
+kinetic energy. It can have either sign. The right-hand side is the work of the remaining nonlinear residual. It is
+zero for an exactly solved nonlinear system, but can also vanish when a
+nonzero residual is orthogonal to the increment; it is therefore not a
+residual-norm convergence certificate.
+
+For fixed nodes, increments and velocities are zero, so their contributions
+to this identity vanish; external reactions are not reconstructed. This
+identity is specific to the stated frozen-inertia, frozen-Rayleigh,
+backward-Euler formulation. It is not a continuous-time conservation law and
+does not establish physical energy conservation. The regression
+`test_discrete_energy_balance_separates_algorithmic_and_inertia_terms`
+evaluates every term independently and compares the decomposition with the
+assembled, coordinate-scaled nonlinear residual work.
+
+
+## Expanded Python/C++ trajectory correspondence
+
+The PR native-verification workflow exports 20 matched Newton-system fixtures.
+It compares native C++ diagonal/lower blocks, right-hand side, and block-LDLT
+solution against the Python assembly and dense reference. The latest expanded
+matrix contains nine multi-step trajectory fixtures:
+
+- Three seeded baseline cases spanning 3, 5, and 8 nodes and two time steps.
+- A 9-node helical case with off-diagonal sectional stiffness and linearly
+  varying density.
+- A 7-node high-curvature, negatively twisted-rest case with decreasing density.
+- A 7-node straight-rest limiting case with uniform density.
+- An 8-node twisted-rest case with positive density gradient.
+- A 9-node case with both the root and a deformed interior node fixed. The
+  interior constraint splits the reduced free-node path; the inter-segment
+  lower block is exactly zero.
+- The 33-node foundation trajectory advanced for eight steps.
+
+At every trajectory step, C++ state and selected diagnostics are compared with
+the Python reference. The interior-anchor reference additionally asserts that
+fixed positions and orientations remain unchanged and fixed-node velocities
+remain zero. Two failure fixtures separately compare chart-boundary line-search
+failure and nonlinear iteration-limit failure, requiring exact preservation
+of positions, rotations, linear/angular velocities, and time.
+
+At PR head
+`6be69d95c3b6ece8c2e45f0ff9ba5a97ec50f956`, C++ PR checks passed the Release
+build, all CTest targets, 20 native assembly/block-solve comparisons, all nine
+multi-step trajectories, and both rollback fixtures. The native/Python relative
+assembly errors in the added interior-anchor case were approximately
+`1.2e-16` (diagonal blocks), `1.6e-16` (lower blocks),
+`2.0e-14` (right-hand side), and `2.7e-15` (dense-reference solution).
+These are observed discrepancies for this test matrix, not general error
+bounds. The matrix broadens tested fixed-node and geometry families but does
+not establish parity for arbitrary rods, materials, or time steps.
+
+
+## Stepwise backward-Euler energy remainder identity
+
+The production step solves the chart-coordinate residual
+```
+R = (M_n + dt C_n) delta - dt M_n u_n
+    - dt^2 f + dt^2 grad_delta E(q(delta)) = 0,
+u_{n+1} = delta / dt.
+```
+Here `M_n` contains the start-of-step spatial rotary inertia,
+`C_n = alpha M_n + beta K_0` is the frozen Rayleigh operator, and
+`grad_delta E` is the derivative in the translational / SO(3) increment
+coordinates. This identity is for an unconstrained step; fixed-node reactions
+would add reaction work.
+
+Taking the inner product with `delta / dt^2` and using
+`a^T M(a-b) = (a^TMa-b^TMb)/2 + (a-b)^TM(a-b)/2` gives
+```
+W_ext - D_damp - delta_K_n - delta_E_grad
+    = D_BE - R^T delta / dt^2,
+D_BE = 1/2 (u_{n+1}-u_n)^T M_n (u_{n+1}-u_n),
+D_damp = dt u_{n+1}^T C_n u_{n+1},
+W_ext = f^T delta,
+delta_E_grad = grad_delta E(q_{n+1})^T delta.
+```
+The reported mechanical kinetic energy uses the endpoint spatial inertia,
+whereas the residual uses the frozen start-of-step inertia. Define
+```
+D_I = 1/2 sum_i omega_{i,n+1}^T
+      (I_{i,n+1} - I_{i,n}) omega_{i,n+1},
+D_E = grad_delta E(q_{n+1})^T delta - (E_{n+1}-E_n).
+```
+Then the reported energy remainder obeys
+```
+W_ext - D_damp - delta_K_physical - delta_E
+    = D_BE + D_E - D_I - R^T delta / dt^2.
+```
+This is an algebraic decomposition of the implemented residual and energy
+diagnostics, not a conservation theorem. `D_BE` is backward-Euler algorithmic
+dissipation, `D_E` is the endpoint-gradient chain-rule defect, and `D_I`
+is the difference between endpoint and frozen inertia metrics. The residual
+term accounts for finite nonlinear stopping error. In particular, the
+remainder must not be interpreted as an additional physical damping term.
+
+The regression `test_backward_euler_energy_remainder_matches_discrete_balance`
+checks this decomposition on a curved five-node rod with nonzero initial
+velocity, gravity, external force and torque, and both Rayleigh damping terms.
+It reconstructs the final increment from the accepted endpoint velocities and
+uses the assembled residual to retain the finite stopping-error correction.
+The check validates this selected Python case; broader geometry, stiffness,
+and timestep coverage is still required. The identity assumes no fixed nodes
+and uses the same constant-in-step external generalized load as the residual.

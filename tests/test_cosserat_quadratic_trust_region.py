@@ -1,0 +1,71 @@
+import unittest
+
+import numpy as np
+
+from experiments.strand_dynamics.cosserat_quadratic_trust_region import (
+    solve_quadratic_trust_region,
+)
+
+
+class CosseratQuadraticTrustRegionTests(unittest.TestCase):
+    def _assert_kkt(self, hessian, gradient, radius, result):
+        self.assertLessEqual(result.step_norm, radius * (1.0 + 2e-10))
+        self.assertGreaterEqual(result.predicted_reduction, -1e-12)
+        stationarity = hessian @ result.step + gradient + result.multiplier * result.step
+        scale = max(1.0, np.linalg.norm(gradient), np.linalg.norm(hessian) * radius)
+        self.assertLessEqual(np.linalg.norm(stationarity), 2e-9 * scale)
+        self.assertGreaterEqual(
+            np.min(np.linalg.eigvalsh(hessian)) + result.multiplier, -2e-10 * scale
+        )
+        self.assertLessEqual(
+            abs(result.multiplier * (result.step_norm - radius)), 2e-9 * scale
+        )
+
+    def test_positive_definite_interior_and_boundary(self):
+        hessian = np.diag((1.0, 2.0, 4.0))
+        gradient = np.array((0.2, -0.4, 0.1))
+        interior = solve_quadratic_trust_region(hessian, gradient, 10.0)
+        expected = -np.linalg.solve(hessian, gradient)
+        self.assertFalse(interior.boundary_active)
+        np.testing.assert_allclose(interior.step, expected, rtol=1e-13, atol=1e-13)
+        boundary = solve_quadratic_trust_region(hessian, gradient, 0.05)
+        self.assertTrue(boundary.boundary_active)
+        self._assert_kkt(hessian, gradient, 0.05, boundary)
+
+    def test_indefinite_hard_case(self):
+        hessian = np.diag((-2.0, 1.0))
+        gradient = np.array((0.0, -0.5))
+        radius = 1.0
+        result = solve_quadratic_trust_region(hessian, gradient, radius)
+        self.assertTrue(result.hard_case)
+        self.assertAlmostEqual(result.multiplier, 2.0, places=12)
+        self.assertAlmostEqual(result.step_norm, radius, places=12)
+        self._assert_kkt(hessian, gradient, radius, result)
+
+    def test_indefinite_regular_boundary_case(self):
+        hessian = np.diag((-2.0, 1.0))
+        gradient = np.array((0.4, -0.5))
+        radius = 0.7
+        result = solve_quadratic_trust_region(hessian, gradient, radius)
+        self.assertTrue(result.boundary_active)
+        self._assert_kkt(hessian, gradient, radius, result)
+
+    def test_positive_semidefinite_singular_hard_case(self):
+        hessian = np.diag((0.0, 2.0))
+        gradient = np.array((0.0, -0.5))
+        result = solve_quadratic_trust_region(hessian, gradient, 1.0)
+        self.assertTrue(result.hard_case)
+        self.assertEqual(result.multiplier, 0.0)
+        self._assert_kkt(hessian, gradient, 1.0, result)
+
+    def test_rejects_asymmetric_and_invalid_inputs(self):
+        with self.assertRaises(ValueError):
+            solve_quadratic_trust_region(np.array(((1.0, 1.0), (0.0, 1.0))), np.ones(2), 1.0)
+        with self.assertRaises(ValueError):
+            solve_quadratic_trust_region(np.eye(2), np.ones(3), 1.0)
+        with self.assertRaises(ValueError):
+            solve_quadratic_trust_region(np.eye(2), np.ones(2), 0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

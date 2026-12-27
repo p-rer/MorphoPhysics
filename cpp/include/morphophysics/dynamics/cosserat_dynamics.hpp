@@ -101,6 +101,56 @@ inline RodMassProperties lumped_mass_properties(
   return result;
 }
 
+inline RodMassProperties lumped_mass_properties_variable_density(
+    const DiscreteCosseratRod& model, const std::vector<double>& nodal_density,
+    double cross_section_area, const std::array<double, 2>& second_moments) {
+  model.validate();
+  const std::size_t count = model.rest_positions.size();
+  if (nodal_density.size() != count) {
+    throw std::invalid_argument("nodal density must have one value per rod node");
+  }
+  if (!std::isfinite(cross_section_area) || !(cross_section_area > 0.0)) {
+    throw std::invalid_argument("cross-sectional area must be finite and positive");
+  }
+  for (double density : nodal_density) {
+    if (!std::isfinite(density) || !(density > 0.0)) {
+      throw std::invalid_argument("nodal density must be finite and positive");
+    }
+  }
+  for (double moment : second_moments) {
+    if (!std::isfinite(moment) || !(moment > 0.0)) {
+      throw std::invalid_argument("principal area moments must be finite and positive");
+    }
+  }
+
+  RodMassProperties result;
+  result.masses.assign(count, 0.0);
+  result.body_rotational_inertia.assign(count, std::array<double, 9>{});
+  for (std::size_t edge = 0; edge + 1 < count; ++edge) {
+    const double length = model.rest_lengths[edge];
+    const double rho_left = nodal_density[edge];
+    const double rho_right = nodal_density[edge + 1];
+    const double left_weight = length * (rho_left / 3.0 + rho_right / 6.0);
+    const double right_weight = length * (rho_left / 6.0 + rho_right / 3.0);
+    result.masses[edge] += cross_section_area * left_weight;
+    result.masses[edge + 1] += cross_section_area * right_weight;
+    const double left_moments[3] = {
+        second_moments[0] * left_weight,
+        second_moments[1] * left_weight,
+        (second_moments[0] + second_moments[1]) * left_weight};
+    const double right_moments[3] = {
+        second_moments[0] * right_weight,
+        second_moments[1] * right_weight,
+        (second_moments[0] + second_moments[1]) * right_weight};
+    for (std::size_t axis = 0; axis < 3; ++axis) {
+      result.body_rotational_inertia[edge][3 * axis + axis] += left_moments[axis];
+      result.body_rotational_inertia[edge + 1][3 * axis + axis] += right_moments[axis];
+    }
+  }
+  result.validate(count);
+  return result;
+}
+
 inline std::vector<Vec6> gravity_forces(
     const RodMassProperties& mass, const Vec3& gravity) {
   mass.validate(mass.masses.size());
@@ -185,6 +235,7 @@ struct NewtonSystem {
   std::vector<std::size_t> free_nodes;
   Vec6 coordinate_scale{};
   double objective = 0.0;
+  double objective_roundoff_estimate = 0.0;
   double scale = 0.0;
   double relative_residual = 0.0;
 };
@@ -535,23 +586,48 @@ inline NewtonSystem assemble_newton_system(
     }
   }
   const double energy = rod::elastic_energy(model, positions, rotations);
+  double objective_component_abs_sum = 0.0;
   for (std::size_t node = 0; node < free_nodes.size(); ++node) {
     const Vec6 inertial = multiply6(reduced_system.first[node], reduced_increment[node]);
     for (std::size_t dof = 0; dof < 6; ++dof) {
-      result.objective += 0.5 * reduced_increment[node][dof] * inertial[dof] -
-                          reduced_increment[node][dof] * reduced_rhs[node][dof];
+      const double inertial_term =
+          0.5 * reduced_increment[node][dof] * inertial[dof];
+      const double rhs_term =
+          -reduced_increment[node][dof] * reduced_rhs[node][dof];
+      result.objective += inertial_term + rhs_term;
+      objective_component_abs_sum += std::abs(inertial_term) + std::abs(rhs_term);
     }
   }
   for (std::size_t edge = 0; edge + 1 < free_nodes.size(); ++edge) {
     const std::size_t left = free_nodes[edge];
     if (free_nodes[edge + 1] == left + 1) {
-      const Vec6 product = multiply6(reduced_system.second[edge], reduced_increment[edge]);
+      const Vec6 product_left = multiply6(
+          reduced_system.second[edge], reduced_increment[edge]);
+      const Vec6 product_right = multiply6(
+          transpose6(reduced_system.second[edge]), reduced_increment[edge + 1]);
       for (std::size_t dof = 0; dof < 6; ++dof) {
-        result.objective += reduced_increment[edge + 1][dof] * product[dof];
+        const double coupling_term =
+            reduced_increment[edge + 1][dof] * product_left[dof];
+        result.objective += coupling_term;
+        objective_component_abs_sum +=
+            0.5 * std::abs(reduced_increment[edge][dof] * product_right[dof]) +
+            0.5 * std::abs(coupling_term);
       }
     }
   }
-  result.objective += dt * dt * energy;
+  const double elastic_term = dt * dt * energy;
+  result.objective += elastic_term;
+  objective_component_abs_sum += std::abs(elastic_term);
+  const std::size_t operation_count =
+      2 * reduced_increment.size() * 6 + 128 * model.rest_lengths.size() + 3;
+  const double operation_error =
+      static_cast<double>(operation_count) * std::numeric_limits<double>::epsilon();
+  if (operation_error < 1.0) {
+    result.objective_roundoff_estimate =
+        operation_error / (1.0 - operation_error) * objective_component_abs_sum;
+  } else {
+    result.objective_roundoff_estimate = std::numeric_limits<double>::infinity();
+  }
   result.scale = std::max({norm2(scaled_rhs), dt * dt * norm2(scaled_gradient),
                            norm2(scaled_inertial), std::numeric_limits<double>::min()});
   const double residual_norm = [&]() {
@@ -560,8 +636,9 @@ inline NewtonSystem assemble_newton_system(
     return std::sqrt(static_cast<double>(sum));
   }();
   result.relative_residual = residual_norm / result.scale;
-  if (!std::isfinite(result.objective) || !std::isfinite(result.scale) ||
-      !std::isfinite(result.relative_residual)) {
+  if (!std::isfinite(result.objective) ||
+      !std::isfinite(result.objective_roundoff_estimate) ||
+      !std::isfinite(result.scale) || !std::isfinite(result.relative_residual)) {
     throw std::overflow_error("Newton system diagnostics became non-finite");
   }
   return result;
@@ -623,6 +700,16 @@ struct StepDiagnostics {
   double linear_solve_time_seconds = 0.0;
   double line_search_time_seconds = 0.0;
   double total_time_seconds = 0.0;
+  std::size_t roundoff_residual_fallback_count = 0;
+  double last_objective_ulp = 0.0;
+  double last_predicted_reduction = 0.0;
+  double last_objective_difference = 0.0;
+  double last_objective_difference_error = 0.0;
+  double last_candidate_residual_norm = 0.0;
+  double last_residual_merit_bound = 0.0;
+  double last_step_length = 0.0;
+  double last_directional_derivative = 0.0;
+  double last_objective_roundoff_estimate = 0.0;
 };
 
 struct RodStepResult {
@@ -729,7 +816,16 @@ inline StepDiagnostics failed_diagnostics(
     double maximum_linear_relative_residual, std::size_t line_search_trials,
     double elastic_energy, double kinetic, double assembly_time = 0.0,
     double factorization_time = 0.0, double linear_solve_time = 0.0,
-    double line_search_time = 0.0, double total_time = 0.0) {
+    double line_search_time = 0.0, double total_time = 0.0,
+    std::size_t roundoff_residual_fallback_count = 0,
+    double last_objective_ulp = 0.0, double last_predicted_reduction = 0.0,
+    double last_objective_difference = 0.0,
+    double last_objective_difference_error = 0.0,
+    double last_candidate_residual_norm = 0.0,
+    double last_residual_merit_bound = 0.0,
+    double last_step_length = 0.0,
+    double last_directional_derivative = 0.0,
+    double last_objective_roundoff_estimate = 0.0) {
   const double infinity = std::numeric_limits<double>::infinity();
   return {status, iterations,
           std::isnan(initial_residual) ? infinity : initial_residual,
@@ -738,7 +834,11 @@ inline StepDiagnostics failed_diagnostics(
           maximum_linear_relative_residual, line_search_trials,
           elastic_energy, elastic_energy, kinetic, kinetic, 0.0, 0.0, 0.0,
           assembly_time, factorization_time, linear_solve_time,
-          line_search_time, total_time};
+          line_search_time, total_time, roundoff_residual_fallback_count,
+          last_objective_ulp, last_predicted_reduction, last_objective_difference,
+          last_objective_difference_error, last_candidate_residual_norm,
+          last_residual_merit_bound, last_step_length, last_directional_derivative,
+          last_objective_roundoff_estimate};
 }
 
 inline RodStepResult implicit_euler_step(
@@ -787,6 +887,16 @@ inline RodStepResult implicit_euler_step(
   double final_relative = std::numeric_limits<double>::quiet_NaN();
   double maximum_linear_relative_residual = 0.0;
   std::size_t line_search_trials = 0;
+  std::size_t roundoff_residual_fallback_count = 0;
+  double last_objective_ulp = 0.0;
+  double last_predicted_reduction = 0.0;
+  double last_objective_difference = 0.0;
+  double last_objective_difference_error = 0.0;
+  double last_candidate_residual_norm = 0.0;
+  double last_residual_merit_bound = 0.0;
+  double last_step_length = 0.0;
+  double last_directional_derivative = 0.0;
+  double last_objective_roundoff_estimate = 0.0;
   std::size_t iterations = 0;
   std::string status = "nonlinear_iteration_limit";
 
@@ -897,6 +1007,10 @@ inline RodStepResult implicit_euler_step(
 
     bool accepted = false;
     double step_length = 1.0;
+    const double objective_magnitude = std::abs(system.objective);
+    const double objective_ulp =
+        std::nextafter(objective_magnitude, std::numeric_limits<double>::infinity()) -
+        objective_magnitude;
     const auto line_search_start = std::chrono::steady_clock::now();
     for (std::size_t trial = 0; trial < options.max_line_search_iterations; ++trial) {
       ++line_search_trials;
@@ -920,6 +1034,43 @@ inline RodStepResult implicit_euler_step(
         accepted = true;
         break;
       }
+      if (trial == 0) {
+        last_objective_ulp = objective_ulp;
+        last_predicted_reduction = -step_length * directional_derivative;
+        last_step_length = step_length;
+        last_directional_derivative = directional_derivative;
+        last_objective_roundoff_estimate = system.objective_roundoff_estimate;
+        last_objective_difference = system.objective - candidate_objective;
+        last_residual_merit_bound =
+            (1.0 - options.armijo * step_length) * residual_norm;
+      }
+      if (trial == 0 &&
+          last_predicted_reduction < system.objective_roundoff_estimate) {
+        try {
+          const NewtonSystem candidate_system = assemble_newton_system(
+              model, state, candidate, dt, terms, options, free_nodes);
+          const double candidate_residual_norm = vector_norm(candidate_system.residual);
+          const double objective_difference =
+              system.objective - candidate_system.objective;
+          const double objective_difference_error =
+              system.objective_roundoff_estimate +
+              candidate_system.objective_roundoff_estimate;
+          const double residual_merit_bound =
+              (1.0 - options.armijo * step_length) * residual_norm;
+          last_objective_difference = objective_difference;
+          last_objective_difference_error = objective_difference_error;
+          last_candidate_residual_norm = candidate_residual_norm;
+          last_residual_merit_bound = residual_merit_bound;
+          if (std::abs(objective_difference) <= objective_difference_error &&
+              candidate_residual_norm <= residual_merit_bound) {
+            increment = std::move(candidate);
+            accepted = true;
+            ++roundoff_residual_fallback_count;
+            break;
+          }
+        } catch (const std::exception&) {
+        }
+      }
       step_length *= options.backtracking;
     }
     line_search_time += std::chrono::duration<double>(
@@ -940,7 +1091,12 @@ inline RodStepResult implicit_euler_step(
         maximum_linear_relative_residual, line_search_trials, energy_before, kinetic_before,
         assembly_time, factorization_time, linear_solve_time, line_search_time,
         std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - step_start).count());
+            std::chrono::steady_clock::now() - step_start).count(),
+        roundoff_residual_fallback_count, last_objective_ulp,
+        last_predicted_reduction, last_objective_difference,
+        last_objective_difference_error, last_candidate_residual_norm,
+        last_residual_merit_bound, last_step_length, last_directional_derivative,
+        last_objective_roundoff_estimate);
     return result;
   }
 
@@ -988,7 +1144,8 @@ inline RodStepResult implicit_euler_step(
         external_work, mechanical_change, assembly_time, factorization_time,
         linear_solve_time, line_search_time,
         std::chrono::duration<double>(
-            std::chrono::steady_clock::now() - step_start).count()};
+            std::chrono::steady_clock::now() - step_start).count(),
+        roundoff_residual_fallback_count};
     return result;
   } catch (const std::exception& error) {
     RodStepResult result;
@@ -996,7 +1153,8 @@ inline RodStepResult implicit_euler_step(
     result.diagnostics = failed_diagnostics(
         std::string("commit_failed: ") + error.what(), iterations, initial_residual,
         final_residual, final_relative, maximum_linear_relative_residual,
-        line_search_trials, energy_before, kinetic_before);
+        line_search_trials, energy_before, kinetic_before, 0.0, 0.0, 0.0,
+        0.0, 0.0, roundoff_residual_fallback_count);
     return result;
   }
 }

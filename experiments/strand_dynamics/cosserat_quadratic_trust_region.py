@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class QuadraticTrustRegionResult:
+    step: np.ndarray
+    multiplier: float
+    predicted_reduction: float
+    step_norm: float
+    minimum_eigenvalue: float
+    stationarity_norm: float
+    boundary_active: bool
+    hard_case: bool
+    iterations: int
+
+
+def solve_quadratic_trust_region(
+    hessian: np.ndarray,
+    gradient: np.ndarray,
+    radius: float,
+    *,
+    relative_tolerance: float = 1e-12,
+    max_iterations: int = 200,
+) -> QuadraticTrustRegionResult:
+    """Globally minimize g.T p + 0.5 p.T H p over ||p|| <= radius.
+
+    Dense symmetric-eigendecomposition reference. Supports indefinite H and
+    the trust-region hard case; intended for small research systems.
+    """
+    matrix = np.asarray(hessian, dtype=np.float64)
+    vector = np.asarray(gradient, dtype=np.float64)
+    if matrix.ndim != 2 or matrix.shape[0] < 1 or matrix.shape[0] != matrix.shape[1]:
+        raise ValueError("hessian must be a non-empty square matrix")
+    if vector.shape != (matrix.shape[0],):
+        raise ValueError("gradient must match the hessian dimension")
+    if not np.all(np.isfinite(matrix)) or not np.all(np.isfinite(vector)):
+        raise ValueError("hessian and gradient must be finite")
+    if not np.isfinite(radius) or radius <= 0.0:
+        raise ValueError("radius must be finite and positive")
+    if not np.isfinite(relative_tolerance) or relative_tolerance <= 0.0:
+        raise ValueError("relative_tolerance must be finite and positive")
+    if not isinstance(max_iterations, int) or max_iterations < 1:
+        raise ValueError("max_iterations must be a positive integer")
+
+    scale = max(1.0, float(np.linalg.norm(matrix, ord=2)))
+    asymmetry = float(np.linalg.norm(matrix - matrix.T, ord=2))
+    if asymmetry > 100.0 * np.finfo(np.float64).eps * scale:
+        raise ValueError("hessian must be symmetric to numerical precision")
+    symmetric = 0.5 * (matrix + matrix.T)
+    eigenvalues, eigenvectors = np.linalg.eigh(symmetric)
+    projected_gradient = eigenvectors.T @ vector
+    minimum_eigenvalue = float(eigenvalues[0])
+    spectral_tolerance = 100.0 * np.finfo(np.float64).eps * scale
+    lower_multiplier = max(0.0, -minimum_eigenvalue)
+
+    def step_at(multiplier: float) -> np.ndarray:
+        denominators = eigenvalues + multiplier
+        return eigenvectors @ (-projected_gradient / denominators)
+
+    iterations = 0
+    hard_case = False
+    if minimum_eigenvalue > spectral_tolerance:
+        unconstrained = step_at(0.0)
+        if float(np.linalg.norm(unconstrained)) <= radius:
+            step = unconstrained
+            multiplier = 0.0
+            boundary_active = False
+        else:
+            step, multiplier, iterations = _boundary_solution(
+                eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
+                radius, relative_tolerance, max_iterations,
+            )
+            boundary_active = True
+    else:
+        shifted = eigenvalues + lower_multiplier
+        null_mask = shifted <= spectral_tolerance
+        regular_mask = ~null_mask
+        projected_null = projected_gradient[null_mask]
+        null_gradient_norm = float(np.linalg.norm(projected_null))
+        regular_coordinates = np.zeros_like(projected_gradient)
+        regular_coordinates[regular_mask] = (
+            -projected_gradient[regular_mask] / shifted[regular_mask]
+        )
+        regular_step = eigenvectors @ regular_coordinates
+        regular_norm = float(np.linalg.norm(regular_step))
+        null_gradient_tolerance = (
+            100.0 * np.finfo(np.float64).eps
+            * max(1.0, float(np.linalg.norm(vector)))
+        )
+        if null_gradient_norm <= null_gradient_tolerance and regular_norm <= radius:
+            remaining = float(np.sqrt(max(0.0, radius * radius - regular_norm * regular_norm)))
+            coordinates = regular_coordinates.copy()
+            if remaining > 0.0:
+                null_indices = np.flatnonzero(null_mask)
+                coordinates[null_indices[0]] = remaining
+            step = eigenvectors @ coordinates
+            multiplier = lower_multiplier
+            boundary_active = remaining > relative_tolerance * radius
+            hard_case = True
+        else:
+            step, multiplier, iterations = _boundary_solution(
+                eigenvalues, eigenvectors, projected_gradient, lower_multiplier,
+                radius, relative_tolerance, max_iterations,
+            )
+            boundary_active = True
+
+    step_norm = float(np.linalg.norm(step))
+    stationarity = symmetric @ step + vector + multiplier * step
+    stationarity_norm = float(np.linalg.norm(stationarity))
+    predicted_reduction = -(
+        float(np.dot(vector, step))
+        + 0.5 * float(step @ symmetric @ step)
+    )
+    feasibility_tolerance = 100.0 * np.finfo(np.float64).eps * radius
+    if step_norm > radius + feasibility_tolerance:
+        raise FloatingPointError("trust-region step exceeds the requested radius")
+    if boundary_active and abs(step_norm - radius) > max(
+        20.0 * relative_tolerance * radius,
+        feasibility_tolerance,
+    ):
+        raise FloatingPointError("trust-region boundary solve did not reach the radius")
+    if multiplier < lower_multiplier - spectral_tolerance:
+        raise FloatingPointError("trust-region multiplier violates the PSD shift condition")
+    if not all(np.isfinite(value) for value in (
+        multiplier, predicted_reduction, step_norm, stationarity_norm
+    )):
+        raise FloatingPointError("trust-region solve produced non-finite diagnostics")
+    if predicted_reduction < -100.0 * np.finfo(np.float64).eps * max(
+        1.0, abs(float(np.dot(vector, step)))
+    ):
+        raise FloatingPointError("trust-region model predicted an increase")
+
+    return QuadraticTrustRegionResult(
+        step=step,
+        multiplier=float(multiplier),
+        predicted_reduction=max(0.0, predicted_reduction),
+        step_norm=step_norm,
+        minimum_eigenvalue=minimum_eigenvalue,
+        stationarity_norm=stationarity_norm,
+        boundary_active=boundary_active,
+        hard_case=hard_case,
+        iterations=iterations,
+    )
+
+
+def _boundary_solution(
+    eigenvalues: np.ndarray,
+    eigenvectors: np.ndarray,
+    projected_gradient: np.ndarray,
+    lower_multiplier: float,
+    radius: float,
+    relative_tolerance: float,
+    max_iterations: int,
+) -> tuple[np.ndarray, float, int]:
+    shifted = eigenvalues + lower_multiplier
+    denominator_tolerance = 100.0 * np.finfo(np.float64).eps * max(
+        1.0, float(np.max(np.abs(eigenvalues))), abs(lower_multiplier)
+    )
+    active = shifted > denominator_tolerance
+    if np.any((~active) & (np.abs(projected_gradient) > denominator_tolerance)):
+        lower = lower_multiplier
+    else:
+        lower = lower_multiplier
+    upper = lower + max(1.0, abs(lower) * 0.5)
+    def coordinates(value: float) -> np.ndarray:
+        denominator = eigenvalues + value
+        return -projected_gradient / denominator
+    def norm_at(value: float) -> float:
+        return float(np.linalg.norm(coordinates(value)))
+    while norm_at(upper) > radius:
+        upper = lower + 2.0 * (upper - lower)
+        if not np.isfinite(upper):
+            raise FloatingPointError("failed to bracket trust-region multiplier")
+    converged = False
+    iterations = 0
+    for iterations in range(1, max_iterations + 1):
+        midpoint = lower + 0.5 * (upper - lower)
+        candidate_norm = norm_at(midpoint)
+        if candidate_norm > radius:
+            lower = midpoint
+        else:
+            upper = midpoint
+        if candidate_norm <= radius and radius - candidate_norm <= relative_tolerance * radius:
+            converged = True
+            break
+        if np.nextafter(lower, upper) >= upper:
+            endpoint_gap = radius - norm_at(upper)
+            if endpoint_gap <= 100.0 * np.finfo(np.float64).eps * radius:
+                converged = True
+                break
+            raise FloatingPointError(
+                "trust-region multiplier reached floating-point resolution "
+                "before satisfying the radius tolerance"
+            )
+    if not converged:
+        raise FloatingPointError(
+            f"trust-region multiplier bisection did not converge within {max_iterations} iterations"
+        )
+    multiplier = upper
+    step = eigenvectors @ coordinates(multiplier)
+    return step, multiplier, iterations

@@ -118,3 +118,9 @@ Jung et al. (2011) provide a discrete-mechanics treatment of Cosserat rod static
 ## Validation boundary
 
 The residual/Jacobian pair provides an independently finite-differenced local nonlinear system for the chosen nodal discrete energy and endpoint momentum balance. The dense exact-Newton step is a small-system reference and is not intended as a production solver. It does not yet establish a long-time dynamic error envelope, a DER trajectory match, exact conservation under finite-step integration, or performance superiority. Those require reproducible multi-resolution experiments and a scheme-matched external reference. No production solver or C++ implementation is changed by this work.
+
+## Finite-precision angular-momentum regression
+
+The residual-mediated angular-momentum identity is checked against the finite-precision backward-Euler endpoint reconstruction in `tests/test_cosserat_angular_momentum_balance.py`. The regression now spans 24 one-step cases: 3/5 nodes × `dt` in `{0.00025, 0.0005}` s × curved/twisted rest geometry × density gradient `g` in `{-0.5, 0, +0.5}`. The mesh and timestep dimensions are varied independently; this is a two-value sensitivity check, not a measured temporal convergence order.
+
+Each case independently checks the linearly varying-density mass integral, the residual-corrected angular-momentum defect, and discrete elastic objectivity. The finite-precision envelope uses `gamma_k = ku/(1-ku)`, `u = eps/2`, and `k = 4096 N`, scaled by the sum of contributing term norms. This is an empirical regression envelope for the tested NumPy operations, not a rigorous floating-point error theorem or a bound for arbitrary BLAS/LAPACK implementations. The 24-case regression passed in the Python unit-test stage at code head `1e0b88701a45861f21a20b93e243e191c0739569` (271 tests total).
