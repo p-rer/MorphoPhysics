@@ -328,10 +328,13 @@ def spatial_momentum_jacobian(
         inertia_body = masses.body_rotational_inertia[node]
         inertia_n = rotations_n[node] @ inertia_body @ rotations_n[node].T
         inertia_next = rotations[node] @ inertia_body @ rotations[node].T
+        inertia_for_step = (
+            inertia_next if inertia_mode == "configuration_dependent" else inertia_n
+        )
         phi = delta[node, 3:]
         left_jacobian = so3_left_jacobian(phi)
         spatial_balance = (
-            damping_factor * (inertia_next @ phi)
+            damping_factor * (inertia_for_step @ phi)
             - dt * (inertia_n @ state.angular_velocities[node])
             - dt**2 * torque[node]
         )
