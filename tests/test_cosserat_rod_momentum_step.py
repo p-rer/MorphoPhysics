@@ -6,6 +6,7 @@ from experiments.strand_dynamics.cosserat_dynamics import RodDynamicState, RodMa
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
 from experiments.strand_dynamics.cosserat_rod_momentum import (
     implicit_euler_spatial_momentum_step,
+    spatial_momentum_jacobian,
     spatial_momentum_residual,
 )
 
@@ -55,6 +56,34 @@ class CosseratRodMomentumStepTests(unittest.TestCase):
                       (0.13, -0.06, 0.1))),
             0.25,
         )
+
+    def test_frozen_inertia_jacobian_matches_its_residual(self):
+        dt = 0.002
+        increment = dt * np.column_stack((
+            self.state.linear_velocities,
+            self.state.angular_velocities,
+        ))
+        kwargs = {
+            "inertia_mode": "frozen",
+            "elastic_hessian_mode": "exact",
+            "mass_damping": 0.15,
+        }
+        analytic = spatial_momentum_jacobian(
+            self.rod, self.state, self.mass, dt, increment, **kwargs
+        ).reshape(18, 18)
+        numerical = np.empty_like(analytic)
+        step = 2e-7
+        for column in range(18):
+            direction = np.zeros_like(increment)
+            direction.reshape(-1)[column] = step
+            plus = spatial_momentum_residual(
+                self.rod, self.state, self.mass, dt, increment + direction, **kwargs
+            )
+            minus = spatial_momentum_residual(
+                self.rod, self.state, self.mass, dt, increment - direction, **kwargs
+            )
+            numerical[:, column] = ((plus - minus) / (2.0 * step)).reshape(-1)
+        np.testing.assert_allclose(analytic, numerical, rtol=3e-6, atol=3e-8)
 
     def test_dense_momentum_step_converges_and_commits_consistent_velocity(self):
         dt = 0.001
