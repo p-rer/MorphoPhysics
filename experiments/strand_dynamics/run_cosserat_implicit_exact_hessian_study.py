@@ -1056,6 +1056,35 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                 and result["merit_mode"] == "residual"
                 and result["initial_radius"] == 0.02
             )
+            # Hold the maximum trust-region radius fixed to separate poor
+            # radius expansion from a local-model/conditioning floor. These
+            # runs use the same residual merit, acceptance threshold, and
+            # nonlinear iteration budget; only the radius cap changes.
+            radius_cap_budget = 500
+            radius_cap_options = ImplicitEulerOptions(
+                max_iterations=radius_cap_budget,
+                relative_tolerance=options.relative_tolerance,
+                absolute_tolerance=options.absolute_tolerance,
+                fixed_nodes=options.fixed_nodes,
+            )
+            radius_cap_results = []
+            for radius_cap in (0.001, 0.003, 0.01):
+                result = implicit_euler_exact_trust_region_reference_step(
+                    rod, state, mass, dt, gravity=GRAVITY,
+                    options=radius_cap_options,
+                    initial_radius=radius_cap,
+                    maximum_radius=radius_cap,
+                    merit_mode="residual",
+                )
+                radius_cap_results.append({
+                    "maximum_radius": radius_cap,
+                    "initial_radius": radius_cap,
+                    "iteration_budget": radius_cap_budget,
+                    **outcome(
+                        result, state,
+                        inner_residual_kind="trust_region_kkt_stationarity",
+                    ),
+                })
             radius_policy_sweep = {
                 "initial_radius": 0.02,
                 "selection_rule": (
@@ -1074,6 +1103,8 @@ def _globalization_parameter_matrix() -> dict[str, Any]:
                     policy["name"] for policy, _ in selected_policies
                 ],
                 "alternative_policy_budget_500": policy_budget_500,
+                "fixed_radius_cap_budget": radius_cap_budget,
+                "fixed_radius_cap_results": radius_cap_results,
             }
             focused_radius_followup = {
                 "target_case": {
