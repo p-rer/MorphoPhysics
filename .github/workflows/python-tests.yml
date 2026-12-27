@@ -218,3 +218,14 @@ jobs:
           path: build/cosserat-roundoff-globalization-full.json
           if-no-files-found: error
           retention-days: 30
+      - name: Run high-stiffness timestep continuation study
+        run: |
+          python -m experiments.strand_dynamics.run_cosserat_stiff_timestep_continuation \
+            --substeps 1 2 4 8 16 --iteration-budget 30 \
+            --output build/cosserat-stiff-timestep-continuation.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-stiff-timestep-continuation
+          path: build/cosserat-stiff-timestep-continuation.json
+          if-no-files-found: error
+          retention-days: 30
