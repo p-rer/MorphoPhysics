@@ -33,6 +33,14 @@ jobs:
       - run: cmake -S cpp -B build/cpp -DCMAKE_BUILD_TYPE=Release
       - run: cmake --build build/cpp --config Release --parallel 2
       - run: ctest --test-dir build/cpp --output-on-failure
+      - name: Benchmark heterogeneous Cosserat batch scheduling
+        run: |
+          build/cpp/benchmark_cosserat_batch_scheduling \
+            --strands 40 --samples 7 > build/cosserat-batch-scheduling.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cosserat-batch-scheduling
+          path: build/cosserat-batch-scheduling.csv
       - name: Verify native assembly and block solves against small Python references
         run: |
           python -m experiments.strand_dynamics.export_cosserat_dynamics \
