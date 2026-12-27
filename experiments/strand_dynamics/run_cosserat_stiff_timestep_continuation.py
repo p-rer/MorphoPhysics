@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,11 @@ def _target_case() -> tuple[DiscreteCosseratRod, RodMassProperties, RodDynamicSt
     return rod, mass, state
 
 
+def _finite_or_none(value: float) -> float | None:
+    result = float(value)
+    return result if math.isfinite(result) else None
+
+
 def _same_state(left: RodDynamicState, right: RodDynamicState) -> bool:
     return (
         np.array_equal(left.positions, right.positions)
@@ -127,15 +133,15 @@ def _run_trajectory(
                 "success": result.success,
                 "status": result.diagnostics.status,
                 "iterations": result.diagnostics.iterations,
-                "initial_residual": float(result.diagnostics.initial_residual),
-                "final_residual": float(result.diagnostics.final_residual),
-                "final_relative_residual": float(
+                "initial_residual": _finite_or_none(result.diagnostics.initial_residual),
+                "final_residual": _finite_or_none(result.diagnostics.final_residual),
+                "final_relative_residual": _finite_or_none(
                     result.diagnostics.final_relative_residual
                 ),
-                "maximum_linear_relative_residual": float(
+                "maximum_linear_relative_residual": _finite_or_none(
                     result.diagnostics.maximum_linear_relative_residual
                 ),
-                "mechanical_energy_change": float(
+                "mechanical_energy_change": _finite_or_none(
                     result.diagnostics.mechanical_energy_change
                 ),
                 "rollback_preserved": (
