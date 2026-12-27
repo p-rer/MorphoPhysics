@@ -234,3 +234,56 @@ assembly errors in the added interior-anchor case were approximately
 These are observed discrepancies for this test matrix, not general error
 bounds. The matrix broadens tested fixed-node and geometry families but does
 not establish parity for arbitrary rods, materials, or time steps.
+
+
+## Stepwise backward-Euler energy remainder identity
+
+The production step solves the chart-coordinate residual
+```
+R = (M_n + dt C_n) delta - dt M_n u_n
+    - dt^2 f + dt^2 grad_delta E(q(delta)) = 0,
+u_{n+1} = delta / dt.
+```
+Here `M_n` contains the start-of-step spatial rotary inertia,
+`C_n = alpha M_n + beta K_0` is the frozen Rayleigh operator, and
+`grad_delta E` is the derivative in the translational / SO(3) increment
+coordinates. This identity is for an unconstrained step; fixed-node reactions
+would add reaction work.
+
+Taking the inner product with `delta / dt^2` and using
+`a^T M(a-b) = (a^TMa-b^TMb)/2 + (a-b)^TM(a-b)/2` gives
+```
+W_ext - D_damp - delta_K_n - delta_E_grad
+    = D_BE - R^T delta / dt^2,
+D_BE = 1/2 (u_{n+1}-u_n)^T M_n (u_{n+1}-u_n),
+D_damp = dt u_{n+1}^T C_n u_{n+1},
+W_ext = f^T delta,
+delta_E_grad = grad_delta E(q_{n+1})^T delta.
+```
+The reported mechanical kinetic energy uses the endpoint spatial inertia,
+whereas the residual uses the frozen start-of-step inertia. Define
+```
+D_I = 1/2 sum_i omega_{i,n+1}^T
+      (I_{i,n+1} - I_{i,n}) omega_{i,n+1},
+D_E = grad_delta E(q_{n+1})^T delta - (E_{n+1}-E_n).
+```
+Then the reported energy remainder obeys
+```
+W_ext - D_damp - delta_K_physical - delta_E
+    = D_BE + D_E - D_I - R^T delta / dt^2.
+```
+This is an algebraic decomposition of the implemented residual and energy
+diagnostics, not a conservation theorem. `D_BE` is backward-Euler algorithmic
+dissipation, `D_E` is the endpoint-gradient chain-rule defect, and `D_I`
+is the difference between endpoint and frozen inertia metrics. The residual
+term accounts for finite nonlinear stopping error. In particular, the
+remainder must not be interpreted as an additional physical damping term.
+
+The regression `test_backward_euler_energy_remainder_matches_discrete_balance`
+checks this decomposition on a curved five-node rod with nonzero initial
+velocity, gravity, external force and torque, and both Rayleigh damping terms.
+It reconstructs the final increment from the accepted endpoint velocities and
+uses the assembled residual to retain the finite stopping-error correction.
+The check validates this selected Python case; broader geometry, stiffness,
+and timestep coverage is still required. The identity assumes no fixed nodes
+and uses the same constant-in-step external generalized load as the residual.
