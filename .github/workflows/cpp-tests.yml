@@ -36,7 +36,7 @@ jobs:
       - name: Benchmark heterogeneous Cosserat batch scheduling
         run: |
           build/cpp/benchmark_cosserat_batch_scheduling \
-            --strands 40 --samples 7 > build/cosserat-batch-scheduling.csv
+            --strands 40 --samples 7 | tee build/cosserat-batch-scheduling.csv
       - uses: actions/upload-artifact@v4
         with:
           name: cosserat-batch-scheduling
