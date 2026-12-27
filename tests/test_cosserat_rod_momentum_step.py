@@ -6,6 +6,7 @@ from experiments.strand_dynamics.cosserat_dynamics import RodDynamicState, RodMa
 from experiments.strand_dynamics.cosserat_rod import DiscreteCosseratRod, so3_exp
 from experiments.strand_dynamics.cosserat_rod_momentum import (
     implicit_euler_spatial_momentum_step,
+    spatial_momentum_jacobian,
     spatial_momentum_residual,
 )
 
@@ -88,6 +89,47 @@ class CosseratRodMomentumStepTests(unittest.TestCase):
                 result.state.angular_velocities[node], phi / dt,
                 rtol=2e-9, atol=2e-9,
             )
+
+    def test_frozen_inertia_jacobian_matches_its_residual(self):
+        dt = 0.002
+        increment = dt * np.column_stack((
+            self.state.linear_velocities,
+            self.state.angular_velocities,
+        ))
+        analytic = spatial_momentum_jacobian(
+            self.rod,
+            self.state,
+            self.mass,
+            dt,
+            increment,
+            inertia_mode="frozen",
+            elastic_hessian_mode="exact",
+        )
+        numerical = np.empty_like(analytic)
+        step = 2e-7
+        for column in range(increment.size):
+            direction = np.zeros_like(increment)
+            direction.flat[column] = step
+            plus = spatial_momentum_residual(
+                self.rod,
+                self.state,
+                self.mass,
+                dt,
+                increment + direction,
+                inertia_mode="frozen",
+                elastic_hessian_mode="exact",
+            )
+            minus = spatial_momentum_residual(
+                self.rod,
+                self.state,
+                self.mass,
+                dt,
+                increment - direction,
+                inertia_mode="frozen",
+                elastic_hessian_mode="exact",
+            )
+            numerical[:, column] = ((plus - minus) / (2.0 * step)).reshape(-1)
+        np.testing.assert_allclose(analytic, numerical, rtol=3e-6, atol=3e-8)
 
     def test_failed_step_rolls_back_state_without_mutation(self):
         original_positions = self.state.positions.copy()
