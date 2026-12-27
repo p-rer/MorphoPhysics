@@ -1013,19 +1013,14 @@ struct RodBatchInput {
 };
 
 inline std::vector<RodStepResult> implicit_euler_batch(
-    const std::vector<RodBatchInput>& inputs, double dt, bool parallel = false) {
+    const std::vector<RodBatchInput>& inputs, double dt, bool parallel = false,
+    bool dynamic_schedule = false) {
   if (!std::isfinite(dt) || !(dt > 0.0)) {
     throw std::invalid_argument("batch dt must be finite and positive");
   }
   std::vector<std::string> validation_errors(inputs.size());
-#ifdef _OPENMP
-#pragma omp parallel for if(parallel) schedule(static)
-#else
-  (void)parallel;
-#endif
-  for (std::ptrdiff_t index = 0;
-       index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
-    const auto& input = inputs[static_cast<std::size_t>(index)];
+  const auto validate_input = [&](std::size_t index) {
+    const auto& input = inputs[index];
     try {
       input.model.validate();
       validate_state(input.model, input.state);
@@ -1055,7 +1050,27 @@ inline std::vector<RodStepResult> implicit_euler_batch(
         }
       }
     } catch (const std::exception& error) {
-      validation_errors[static_cast<std::size_t>(index)] = error.what();
+      validation_errors[index] = error.what();
+    }
+  };
+  if (parallel && dynamic_schedule) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1)
+#endif
+    for (std::ptrdiff_t index = 0;
+         index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
+      validate_input(static_cast<std::size_t>(index));
+    }
+  } else {
+#ifdef _OPENMP
+#pragma omp parallel for if(parallel) schedule(static)
+#else
+    (void)parallel;
+    (void)dynamic_schedule;
+#endif
+    for (std::ptrdiff_t index = 0;
+         index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
+      validate_input(static_cast<std::size_t>(index));
     }
   }
   for (std::size_t index = 0; index < validation_errors.size(); ++index) {
@@ -1080,14 +1095,22 @@ inline std::vector<RodStepResult> implicit_euler_batch(
           infinity, infinity, 0, infinity, infinity);
     }
   };
+  if (parallel && dynamic_schedule) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1)
+#endif
+    for (std::ptrdiff_t index = 0;
+         index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
+      advance(static_cast<std::size_t>(index));
+    }
+  } else {
 #ifdef _OPENMP
 #pragma omp parallel for if(parallel) schedule(static)
-#else
-  (void)parallel;
 #endif
-  for (std::ptrdiff_t index = 0;
-       index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
-    advance(static_cast<std::size_t>(index));
+    for (std::ptrdiff_t index = 0;
+         index < static_cast<std::ptrdiff_t>(inputs.size()); ++index) {
+      advance(static_cast<std::size_t>(index));
+    }
   }
   return results;
 }

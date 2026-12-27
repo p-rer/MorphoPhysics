@@ -78,6 +78,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 
 add_executable(benchmark_cosserat_batch benchmarks/benchmark_cosserat_batch.cpp)
+
+add_executable(benchmark_cosserat_batch_scheduling benchmarks/benchmark_cosserat_batch_scheduling.cpp)
+target_link_libraries(benchmark_cosserat_batch_scheduling PRIVATE morphophysics)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(benchmark_cosserat_batch_scheduling PRIVATE -Wall -Wextra -Wpedantic -Werror)
+endif()
 target_link_libraries(benchmark_cosserat_batch PRIVATE morphophysics)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(benchmark_cosserat_batch PRIVATE -Wall -Wextra -Wpedantic -Werror)
