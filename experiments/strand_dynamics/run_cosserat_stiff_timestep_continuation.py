@@ -148,6 +148,13 @@ def _run_trajectory(
                 "rollback_preserved": (
                     _same_state(result.state, current) if not result.success else None
                 ),
+                "iteration_history": [
+                    {
+                        key: _finite_or_none(value) if isinstance(value, float) else value
+                        for key, value in item.items()
+                    }
+                    for item in result.diagnostics.iteration_history
+                ],
             }
         )
         if not result.success:
