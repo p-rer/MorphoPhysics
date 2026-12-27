@@ -350,7 +350,7 @@ def spatial_momentum_jacobian(
                 else np.zeros((3, 3), dtype=np.float64)
             )
             balance_direction = damping_factor * (
-                inertia_direction @ phi + inertia_next @ direction
+                inertia_direction @ phi + inertia_for_step @ direction
             )
             left_jacobian_direction = so3_left_jacobian_directional_derivative(
                 phi, direction
