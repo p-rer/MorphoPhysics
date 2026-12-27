@@ -263,18 +263,23 @@ void test_batch_failure_isolation_and_parallel_parity() {
   inputs.push_back({model, make_state(model), mass, zero_force, failing_options});
   const auto serial = dynamics::implicit_euler_batch(inputs, 0.004, false);
   const auto parallel = dynamics::implicit_euler_batch(inputs, 0.004, true);
-  require(serial.size() == 2 && parallel.size() == 2,
+  const auto dynamic = dynamics::implicit_euler_batch(inputs, 0.004, true, true);
+  require(serial.size() == 2 && parallel.size() == 2 && dynamic.size() == 2,
           "batch step returned an incorrect number of strand results");
   require(serial[0].success && !serial[1].success,
           "one strand's nonlinear failure was not isolated");
   for (std::size_t index = 0; index < serial.size(); ++index) {
-    require(serial[index].success == parallel[index].success &&
-            serial[index].diagnostics.status == parallel[index].diagnostics.status,
-            "serial and parallel batch statuses differ");
-    require(serial[index].state.positions == parallel[index].state.positions &&
-            serial[index].state.rotations == parallel[index].state.rotations &&
-            serial[index].state.time == parallel[index].state.time,
-            "serial and parallel independent-strand results differ");
+    for (const auto* scheduled : {&parallel[index], &dynamic[index]}) {
+      require(serial[index].success == scheduled->success &&
+              serial[index].diagnostics.status == scheduled->diagnostics.status,
+              "serial and parallel batch statuses differ");
+      require(serial[index].state.positions == scheduled->state.positions &&
+              serial[index].state.rotations == scheduled->state.rotations &&
+              serial[index].state.linear_velocities == scheduled->state.linear_velocities &&
+              serial[index].state.angular_velocities == scheduled->state.angular_velocities &&
+              serial[index].state.time == scheduled->state.time,
+              "serial and scheduled independent-strand results differ");
+    }
   }
   auto malformed = inputs;
   malformed[1].external_force.clear();
