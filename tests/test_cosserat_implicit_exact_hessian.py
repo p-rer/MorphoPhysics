@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -23,6 +24,9 @@ from experiments.strand_dynamics.cosserat_implicit_exact_hessian import (
 )
 from experiments.strand_dynamics.cosserat_implicit_trust_region import (
     implicit_euler_exact_trust_region_reference_step,
+)
+from experiments.strand_dynamics.cosserat_residual_jacobian_sweep import (
+    run_high_stiffness_residual_jacobian_sweep,
 )
 from experiments.strand_dynamics.cosserat_rod import (
     DiscreteCosseratRod,
@@ -658,6 +662,24 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
             self.assertLess(
                 entry["candidate_residual_norm"], entry["residual_norm"]
             )
+            self.assertTrue(np.isfinite(entry["linearized_residual_norm"]))
+            self.assertTrue(np.isfinite(entry["residual_model_defect_norm"]))
+            self.assertTrue(np.isfinite(entry["residual_model_defect_relative"]))
+            self.assertGreaterEqual(entry["residual_model_defect_norm"], 0.0)
+            self.assertGreaterEqual(entry["residual_model_defect_relative"], 0.0)
+            model_scale = max(
+                float(entry["residual_norm"]),
+                float(entry["linearized_residual_norm"]),
+                np.finfo(np.float64).tiny,
+            )
+            self.assertEqual(
+                entry["residual_model_defect_relative"],
+                entry["residual_model_defect_norm"] / model_scale,
+            )
+            self.assertGreaterEqual(entry["residual_cancellation_ratio"], 0.0)
+            self.assertGreaterEqual(
+                entry["candidate_residual_cancellation_ratio"], 0.0
+            )
         if not result.success:
             np.testing.assert_array_equal(result.state.positions, state.positions)
             np.testing.assert_array_equal(result.state.rotations, state.rotations)
@@ -842,6 +864,88 @@ class CosseratImplicitExactHessianTests(unittest.TestCase):
         np.testing.assert_allclose(
             exact["hessian"], exact["hessian"].T, rtol=2e-10, atol=2e-9
         )
+
+
+    def test_high_stiffness_residual_jacobian_finite_difference_sweep(self):
+        result = run_high_stiffness_residual_jacobian_sweep()
+        self.assertEqual(result["case_count"], 8)
+        for record in result["records"]:
+            self.assertTrue(record["exact_hessian_finite"])
+            self.assertTrue(np.isfinite(record["best_relative_frobenius_error"]))
+            self.assertTrue(np.isfinite(record["best_maximum_column_relative_error"]))
+            self.assertLessEqual(record["best_relative_frobenius_error"], 1e-9)
+            self.assertLessEqual(record["best_maximum_column_relative_error"], 1e-8)
+            self.assertLessEqual(
+                record["exact_hessian_relative_asymmetry"],
+                2e-9,
+            )
+            self.assertEqual(
+                len(record["finite_difference_step_sweep"]),
+                len(result["step_sizes_scaled_coordinates"]),
+            )
+        print(
+            "HIGH_STIFFNESS_RESIDUAL_JACOBIAN_SWEEP="
+            + json.dumps(result, sort_keys=True)
+        )
+
+    def test_trust_region_radius_policy_parameters_preserve_defaults(self):
+        options = ImplicitEulerOptions(max_iterations=3)
+        baseline = implicit_euler_exact_trust_region_reference_step(
+            self.rod,
+            self.state,
+            self.mass,
+            self.dt,
+            options=options,
+            initial_radius=0.01,
+            merit_mode="residual",
+        )
+        explicit_defaults = implicit_euler_exact_trust_region_reference_step(
+            self.rod,
+            self.state,
+            self.mass,
+            self.dt,
+            options=options,
+            initial_radius=0.01,
+            merit_mode="residual",
+            radius_shrink_threshold=0.25,
+            radius_growth_threshold=0.75,
+            radius_shrink_factor=0.25,
+            radius_growth_factor=2.0,
+        )
+        self.assertEqual(
+            baseline.diagnostics.status,
+            explicit_defaults.diagnostics.status,
+        )
+        baseline_radii = [
+            (entry.get("radius_before"), entry.get("radius_after"))
+            for entry in baseline.diagnostics.iteration_history
+        ]
+        explicit_default_radii = [
+            (entry.get("radius_before"), entry.get("radius_after"))
+            for entry in explicit_defaults.diagnostics.iteration_history
+        ]
+        self.assertEqual(baseline_radii, explicit_default_radii)
+        self.assertEqual(
+            baseline.diagnostics.final_residual,
+            explicit_defaults.diagnostics.final_residual,
+        )
+        invalid_policies = (
+            {"radius_shrink_threshold": -0.1},
+            {"radius_growth_threshold": 0.25},
+            {"radius_shrink_factor": 1.0},
+            {"radius_growth_factor": 1.0},
+        )
+        for parameters in invalid_policies:
+            with self.subTest(parameters=parameters):
+                with self.assertRaises(ValueError):
+                    implicit_euler_exact_trust_region_reference_step(
+                        self.rod,
+                        self.state,
+                        self.mass,
+                        self.dt,
+                        options=options,
+                        **parameters,
+                    )
 
 
 if __name__ == "__main__":

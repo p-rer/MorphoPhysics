@@ -236,6 +236,12 @@ def assemble_exact_implicit_euler_hessian(
         "residual": np.asarray(reference_system["residual"], dtype=np.float64),
         "residual_scale": float(reference_system["scale"]),
         "relative_residual": float(reference_system["relative_residual"]),
+        "residual_component_sum_norm": float(
+            reference_system["residual_component_sum_norm"]
+        ),
+        "residual_cancellation_ratio": float(
+            reference_system["residual_cancellation_ratio"]
+        ),
         "objective": float(reference_system["objective"]),
         "objective_roundoff_estimate": float(
             reference_system["objective_roundoff_estimate"]

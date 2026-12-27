@@ -42,6 +42,10 @@ def implicit_euler_exact_trust_region_reference_step(
     maximum_radius: float = 100.0,
     minimum_radius: float = 1e-10,
     acceptance_threshold: float = 0.1,
+    radius_shrink_threshold: float = 0.25,
+    radius_growth_threshold: float = 0.75,
+    radius_shrink_factor: float = 0.25,
+    radius_growth_factor: float = 2.0,
     merit_mode: str = "objective",
 ) -> RodStepResult:
     """Dense exact-Jacobian implicit-Euler reference with trust-region globalization.
@@ -49,8 +53,11 @@ def implicit_euler_exact_trust_region_reference_step(
     Objective mode solves the exact-Hessian quadratic model, including indefinite
     hard cases, and accepts by actual/predicted objective reduction. Residual mode
     solves the least-squares model min ||r + H p|| using the exact residual
-    Jacobian H and accepts by squared-residual reduction. Both are small-system
-    dense research references.
+    Jacobian H and accepts by squared-residual reduction. Radius-update
+    thresholds and factors are configurable for controlled globalization
+    experiments; a growth threshold above one delays expansion until actual
+    reduction exceeds the model prediction. Both modes are dense research
+    references.
     """
     solver_options = ImplicitEulerOptions() if options is None else options
     solver_options.validate()
@@ -65,6 +72,14 @@ def implicit_euler_exact_trust_region_reference_step(
         or minimum_radius >= initial_radius
         or not np.isfinite(acceptance_threshold)
         or not 0.0 < acceptance_threshold < 0.25
+        or not np.isfinite(radius_shrink_threshold)
+        or radius_shrink_threshold < 0.0
+        or not np.isfinite(radius_growth_threshold)
+        or radius_growth_threshold <= radius_shrink_threshold
+        or not np.isfinite(radius_shrink_factor)
+        or not 0.0 < radius_shrink_factor < 1.0
+        or not np.isfinite(radius_growth_factor)
+        or radius_growth_factor <= 1.0
     ):
         raise ValueError("invalid trust-region radius or acceptance parameters")
 
@@ -239,6 +254,10 @@ def implicit_euler_exact_trust_region_reference_step(
         candidate_relative_residual: float | None = None
         candidate_residual_merit: float | None = None
         candidate_objective_roundoff_estimate: float | None = None
+        candidate_system: dict[str, np.ndarray | float | int | str | None] | None = None
+        linearized_residual: np.ndarray | None = None
+        residual_model_defect_norm: float | None = None
+        residual_model_defect_relative: float | None = None
         objective_actual_reduction = -math.inf
         objective_reduction_ratio = -math.inf
         residual_actual_reduction = -math.inf
@@ -274,6 +293,21 @@ def implicit_euler_exact_trust_region_reference_step(
             linearized_residual = gradient + hessian @ subproblem.step
             linearized_residual_merit = 0.5 * float(
                 np.dot(linearized_residual, linearized_residual)
+            )
+            residual_model_defect = candidate_residual - linearized_residual
+            residual_model_defect_norm = float(
+                np.linalg.norm(residual_model_defect)
+            )
+            # Normalize by the current residual scale. Using the candidate
+            # residual would make an accurate Newton linearization appear to
+            # have unit relative defect when its predicted residual is near zero.
+            residual_model_defect_relative = (
+                residual_model_defect_norm
+                / max(
+                    residual_norm,
+                    float(np.linalg.norm(linearized_residual)),
+                    np.finfo(np.float64).tiny,
+                )
             )
             residual_predicted_reduction = (
                 residual_merit_before - linearized_residual_merit
@@ -328,10 +362,13 @@ def implicit_euler_exact_trust_region_reference_step(
             ratio = residual_reduction_ratio
 
         old_radius = radius
-        if not np.isfinite(ratio) or ratio < 0.25:
-            radius = max(minimum_radius, 0.25 * radius)
-        elif ratio > 0.75 and subproblem.step_norm >= 0.8 * old_radius:
-            radius = min(maximum_radius, 2.0 * radius)
+        if not np.isfinite(ratio) or ratio < radius_shrink_threshold:
+            radius = max(minimum_radius, radius_shrink_factor * radius)
+        elif (
+            ratio > radius_growth_threshold
+            and subproblem.step_norm >= 0.8 * old_radius
+        ):
+            radius = min(maximum_radius, radius_growth_factor * radius)
 
         candidate_increment_delta = candidate - increment
         increment_change_norm = float(np.linalg.norm(candidate_increment_delta))
@@ -370,6 +407,26 @@ def implicit_euler_exact_trust_region_reference_step(
             "residual_actual_reduction": residual_actual_reduction,
             "residual_predicted_reduction": residual_predicted_reduction,
             "residual_reduction_ratio": residual_reduction_ratio,
+            "linearized_residual_norm": (
+                float(np.linalg.norm(linearized_residual))
+                if linearized_residual is not None else None
+            ),
+            "residual_model_defect_norm": residual_model_defect_norm,
+            "residual_model_defect_relative": residual_model_defect_relative,
+            "residual_cancellation_ratio": float(
+                system["residual_cancellation_ratio"]
+            ),
+            "candidate_residual_cancellation_ratio": (
+                float(candidate_system["residual_cancellation_ratio"])
+                if candidate_system is not None else None
+            ),
+            "residual_component_sum_norm": float(
+                system["residual_component_sum_norm"]
+            ),
+            "candidate_residual_component_sum_norm": (
+                float(candidate_system["residual_component_sum_norm"])
+                if candidate_system is not None else None
+            ),
             "merit_before": merit_before,
             "candidate_merit": candidate_merit,
             "actual_reduction": actual_reduction,
@@ -389,6 +446,10 @@ def implicit_euler_exact_trust_region_reference_step(
             "reduction_ratio": ratio,
             "radius_before": old_radius,
             "radius_after": radius,
+            "radius_shrink_threshold": radius_shrink_threshold,
+            "radius_growth_threshold": radius_growth_threshold,
+            "radius_shrink_factor": radius_shrink_factor,
+            "radius_growth_factor": radius_growth_factor,
             "step_norm": subproblem.step_norm,
             "multiplier": subproblem.multiplier,
             "multiplier_shift": getattr(subproblem, "multiplier_shift", 0.0),
