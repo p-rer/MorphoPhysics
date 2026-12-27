@@ -48,6 +48,25 @@ DiscreteCosseratRod make_rod() {
   return model;
 }
 
+DiscreteCosseratRod make_straight_rod(std::size_t node_count) {
+  DiscreteCosseratRod model;
+  model.rest_positions.resize(node_count);
+  model.rest_rotations.assign(node_count, geometry::identity3());
+  for (std::size_t node = 0; node < node_count; ++node) {
+    model.rest_positions[node] = {
+        0.0, 0.0, static_cast<double>(node) /
+            static_cast<double>(node_count - 1)};
+  }
+  model.rest_lengths.assign(node_count - 1, 1.0 / static_cast<double>(node_count - 1));
+  model.rest_shear.assign(node_count - 1, Vec3{0.0, 0.0, 1.0});
+  model.rest_relative_rotations.assign(
+      node_count - 1, geometry::identity3());
+  model.shear_stiffness = diagonal3(12.0, 9.0, 15.0);
+  model.curvature_stiffness = diagonal3(0.8, 1.1, 0.6);
+  model.validate();
+  return model;
+}
+
 dynamics::RodMassProperties make_mass(std::size_t count) {
   dynamics::RodMassProperties mass;
   mass.masses.assign(count, 0.2);
@@ -261,10 +280,19 @@ void test_batch_failure_isolation_and_parallel_parity() {
   std::vector<dynamics::RodBatchInput> inputs;
   inputs.push_back({model, rest, mass, zero_force, good_options});
   inputs.push_back({model, make_state(model), mass, zero_force, failing_options});
+  const auto large_model = make_straight_rod(17);
+  dynamics::RodDynamicState large_state;
+  large_state.positions = large_model.rest_positions;
+  large_state.rotations = large_model.rest_rotations;
+  large_state.linear_velocities.resize(large_model.rest_positions.size());
+  large_state.angular_velocities.resize(large_model.rest_positions.size());
+  inputs.push_back({
+      large_model, large_state, make_mass(large_model.rest_positions.size()),
+      std::vector<Vec6>(large_model.rest_positions.size()), good_options});
   const auto serial = dynamics::implicit_euler_batch(inputs, 0.004, false);
   const auto parallel = dynamics::implicit_euler_batch(inputs, 0.004, true);
   const auto dynamic = dynamics::implicit_euler_batch(inputs, 0.004, true, true);
-  require(serial.size() == 2 && parallel.size() == 2 && dynamic.size() == 2,
+  require(serial.size() == 3 && parallel.size() == 3 && dynamic.size() == 3,
           "batch step returned an incorrect number of strand results");
   require(serial[0].success && !serial[1].success,
           "one strand's nonlinear failure was not isolated");
